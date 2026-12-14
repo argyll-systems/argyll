@@ -1,6 +1,12 @@
 package policy
 
-import "github.com/argyll-systems/argyll/engine/pkg/api"
+import (
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/argyll-systems/argyll/engine/pkg/api"
+)
 
 type (
 	// RequiredMatchStep carries layer facts needed to evaluate required match gates for a step
@@ -20,38 +26,56 @@ type (
 		Provider ProviderSummary
 	}
 
-	// MatchStatus classifies whether a step's required match gates are open, closed, still waiting
-	// for more candidate values, or absent
+	// MatchGate is a step's combined required match decision, with the inputs whose gates closed it
+	// in name order
+	MatchGate struct {
+		Unmatched []api.Name
+		Status    MatchStatus
+	}
+
+	// MatchStatus classifies a required match gate as absent, pending, open, or closed
 	MatchStatus int
 )
 
+// Match gate statuses, from no gate to a closed gate
 const (
 	MatchNotGated MatchStatus = iota
 	MatchUnknown
 	MatchMatched
 	MatchUnmatched
-)
 
-const (
+	// RequiredMatchSkipReason identifies a Step skipped by a required match
 	RequiredMatchSkipReason = "required match did not match"
 )
 
-// InputHasMatch reports whether an input (required or optional) has a non-empty match predicate
-// that should filter its candidate values
+var (
+	ErrMatcherMissing = errors.New("match evaluator missing")
+)
+
+// InputHasMatch reports whether an input (required, optional, or feed) has a non-empty match
+// predicate that should filter its candidate values
 func InputHasMatch(attr *api.AttributeSpec) bool {
-	cfg := attr.Match()
-	return attr.IsConsumer() && cfg != nil && cfg.Source != ""
+	return attr.IsMatchable() && attr.Match != nil && attr.Match.Source != ""
 }
 
-// RequiredMatchStepStatus combines all required match gates on a step. Any unmatched gate closes
-// the step, any unknown gate delays normal demand, and a matched result opens demand for the
-// remaining required inputs
-func RequiredMatchStepStatus(facts RequiredMatchStep) (MatchStatus, error) {
-	status := MatchNotGated
-	for name, attr := range facts.Step.Attributes {
-		if !RequiredInputHasMatch(attr) {
-			continue
+// MatchGateNames returns the required and Feed inputs that gate a Step, in name order
+func MatchGateNames(st *api.Step) []api.Name {
+	var names []api.Name
+	for name, attr := range st.Attributes {
+		if RequiredInputHasMatch(attr) {
+			names = append(names, name)
 		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// RequiredMatchStepGate combines a step's required match gates, evaluated once each in name order.
+// An error outranks every decision, then UNMATCHED, then UNKNOWN, then MATCHED
+func RequiredMatchStepGate(facts RequiredMatchStep) (MatchGate, error) {
+	res := MatchGate{Status: MatchNotGated}
+	for _, name := range MatchGateNames(facts.Step) {
+		attr := facts.Step.Attributes[name]
 		decision, err := RequiredMatchStatus(RequiredMatchSpec{
 			Attr:     attr,
 			Values:   facts.Values(name),
@@ -59,26 +83,30 @@ func RequiredMatchStepStatus(facts RequiredMatchStep) (MatchStatus, error) {
 			Match:    facts.Match,
 		})
 		if err != nil {
-			return MatchUnknown, err
+			return MatchGate{Status: MatchUnknown}, fmt.Errorf("%w: input %s", err, name)
 		}
-		if decision == MatchUnmatched {
-			return MatchUnmatched, nil
-		}
-		if decision == MatchUnknown {
-			status = MatchUnknown
-		}
-		if decision == MatchMatched && status == MatchNotGated {
-			status = MatchMatched
+		switch decision {
+		case MatchUnmatched:
+			res.Unmatched = append(res.Unmatched, name)
+		case MatchUnknown:
+			res.Status = MatchUnknown
+		case MatchMatched:
+			if res.Status == MatchNotGated {
+				res.Status = MatchMatched
+			}
 		}
 	}
-	return status, nil
+	if len(res.Unmatched) > 0 {
+		res.Status = MatchUnmatched
+	}
+	return res, nil
 }
 
-// RequiredInputHasMatch reports whether a required input has a match predicate that gates
+// RequiredInputHasMatch reports whether a required or feed input has a match predicate that gates
 // step-level readiness and skip decisions. An optional input's match predicate filters its
 // candidates but never gates the step
 func RequiredInputHasMatch(attr *api.AttributeSpec) bool {
-	return attr.IsRequired() && InputHasMatch(attr)
+	return (attr.IsRequired() || attr.IsFeed()) && InputHasMatch(attr)
 }
 
 // RequiredMatchStatus evaluates one required input's match predicate against each candidate value
@@ -158,12 +186,14 @@ func MatchCandidateValues(
 	if !InputHasMatch(attr) {
 		return values, 0, nil
 	}
+	if match == nil {
+		return nil, 0, ErrMatcherMissing
+	}
 
-	cfg := attr.Match()
 	matched := make([]*api.AttributeValue, 0, len(values))
 	unmatched := 0
 	for _, val := range values {
-		ok, err := match(cfg, val.Value)
+		ok, err := match(attr.Match, val.Value)
 		if err != nil {
 			return nil, 0, err
 		}

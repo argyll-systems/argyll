@@ -91,9 +91,7 @@ func (tx *flowTx) startPlan(pl *api.ExecutionPlan, opts *flow.Options) error {
     if tx.Value().ID != "" {
         // ... match the already started flow, or return ErrFlowExists
     }
-    if err := events.Raise(
-        tx.FlowAggregator, api.EventTypeFlowStarted, ...,
-    ); err != nil {
+    if err := events.Raise(tx.FlowAggregator, api.EventTypeFlowStarted, ...); err != nil {
         return err
     }
     // Starts ready steps (which may register OnSuccess) and arms deadlines
@@ -128,9 +126,7 @@ Flow completion (inside flowTx checkTerminal):
 func (tx *flowTx) checkTerminal() error {
     fl := tx.Value()
     if isFlowComplete(fl) {
-        if err := events.Raise(
-            tx.FlowAggregator, api.EventTypeFlowCompleted, ...,
-        ); err != nil {
+        if err := events.Raise(tx.FlowAggregator, api.EventTypeFlowCompleted, ...); err != nil {
             return err
         }
         return tx.maybeDeactivate()
@@ -242,9 +238,10 @@ Example:
 ```text
 POST /engine/flows (server)
   ↓
-Server validates request, builds the plan, calls engine.StartFlow()
+Server validates request, calls engine.StartFlow()
   ↓
-engine.StartFlow() calls flowTx(), which joins the flow to Store.Transact()
+engine.StartFlow() checks for an existing Flow, builds the plan, and calls flowTx(),
+which joins the flow to Store.Transact()
   ↓
 Inside the executor command:
   - Raise FlowStartedEvent

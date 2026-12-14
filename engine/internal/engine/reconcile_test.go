@@ -20,6 +20,8 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
+const duplicateWorkWait = 300 * time.Millisecond
+
 var (
 	errTransient = fmt.Errorf("%w: transient failure", api.ErrWorkNotCompleted)
 )
@@ -75,7 +77,6 @@ func TestRecoverSatisfiedGoal(t *testing.T) {
 				Data: api.FlowStartedEvent{
 					FlowID: fid,
 					Plan:   pl,
-					Init:   req.Init,
 				},
 			},
 		)
@@ -94,10 +95,10 @@ func TestRecoverBrokenMatch(t *testing.T) {
 		st := helpers.NewStepWithOutputs("broken-match", "result")
 		st.Attributes["value"] = &api.AttributeSpec{
 			Role: api.RoleRequired,
-			Required: &api.RequiredConfig{Match: &api.ScriptConfig{
+			Match: &api.ScriptConfig{
 				Language: api.ScriptLangLua,
 				Source:   "return value.nonexistent.field == 1",
-			}},
+			},
 		}
 		fid := api.FlowID("recover-match")
 		assert.NoError(t, env.RaiseFlowEvents(fid, helpers.FlowEvent{
@@ -105,10 +106,10 @@ func TestRecoverBrokenMatch(t *testing.T) {
 			Data: api.FlowStartedEvent{
 				FlowID: fid,
 				Plan: &api.ExecutionPlan{
+					Init:  api.InitArgs{"value": {map[string]any{}}},
 					Goals: api.Goals{Steps: []api.StepID{st.ID}},
 					Steps: api.Steps{st.ID: st},
 				},
-				Init: api.InitArgs{"value": {map[string]any{}}},
 			},
 		}))
 		assert.NoError(t, env.Engine.RecoverFlow(fid))
@@ -328,8 +329,8 @@ func TestDuplicateRecoveryStartsWorkOnce(t *testing.T) {
 		assert.Equal(t, st.ID, <-invocations)
 		select {
 		case <-invocations:
-			t.Fatal("work was started more than once")
-		case <-time.After(300 * time.Millisecond):
+			assert.Fail(t, "work started twice")
+		case <-time.After(duplicateWorkWait):
 		}
 	})
 }
@@ -372,8 +373,8 @@ func TestBatchUsesFinalState(t *testing.T) {
 
 		select {
 		case <-invocations:
-			t.Fatal("settled work was dispatched from an intermediate state")
-		case <-time.After(300 * time.Millisecond):
+			assert.Fail(t, "settled work dispatched from an intermediate state")
+		case <-time.After(duplicateWorkWait):
 		}
 
 		fl, err := env.Engine.GetFlowState(id)
@@ -543,7 +544,7 @@ func TestDeferredDispatchResumesWhenHealthy(t *testing.T) {
 		}
 		assert.NoError(t, env.Engine.StartPlan(id, pl))
 
-		assert.False(t, env.MockClient.WaitForInvocation(st.ID, 300*time.Millisecond))
+		assert.False(t, env.MockClient.WaitForInvocation(st.ID, duplicateWorkWait))
 
 		assert.NoError(t, env.Engine.UpdateStepHealth(st.ID, api.HealthHealthy, ""))
 		assert.True(t, env.MockClient.WaitForInvocation(st.ID, wait.DefaultTimeout))
@@ -563,7 +564,6 @@ func seedRetryScheduledFlow(
 			Data: api.FlowStartedEvent{
 				FlowID: fs.FlowID,
 				Plan:   pl,
-				Init:   api.InitArgs{},
 			},
 		},
 		{

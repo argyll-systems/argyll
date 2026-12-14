@@ -272,7 +272,6 @@ func (e *TestEngineEnv) SeedStartedWork(
 			Data: api.FlowStartedEvent{
 				FlowID: fs.FlowID,
 				Plan:   pl,
-				Init:   api.InitArgs{},
 			},
 		},
 		FlowEvent{

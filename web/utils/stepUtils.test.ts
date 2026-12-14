@@ -137,7 +137,7 @@ describe("stepUtils", () => {
     [
       "match",
       attr(AttributeRole.Required, {
-        required: { match: { language: "argyll", script: "value.kind" } },
+        match: { language: "argyll", script: "value.kind" },
       }),
       [
         {
@@ -195,8 +195,8 @@ describe("stepUtils", () => {
     expect(
       getAttributeModifiers(
         attr(AttributeRole.Required, {
+          match: { language: "argyll", script: "value" },
           required: {
-            match: { language: "argyll", script: "value" },
             mapping: { name: "mapped" },
             collect: "all",
             for_each: true,
@@ -204,6 +204,15 @@ describe("stepUtils", () => {
         })
       ).map(({ kind }) => kind)
     ).toEqual(["match", "icon", "collect", "icon"]);
+
+    expect(
+      getAttributeModifiers(
+        attr(AttributeRole.Feed, {
+          feed: { id: "order-total" },
+          match: { language: "argyll", source: "value < 5" },
+        })
+      ).map(({ kind }) => kind)
+    ).toEqual(["match"]);
 
     expect(
       getAttributeModifiers(

@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState } from "react";
-import { Step } from "@/app/api";
+import { SCRIPT_LANGUAGE_ARGYLL, Step } from "@/app/api";
 import {
   Attribute,
   AttributeRoleType,
   buildAttributesFromStep,
 } from "./stepEditorUtils";
+import { isMatchableRole } from "./stepEditorConstants";
 import { validateDefaultValue } from "@/utils/stepUtils";
 
 interface FieldUpdate {
@@ -18,11 +19,10 @@ const applyAttributeFieldSideEffects = (
   t: (key: string) => string
 ): Attribute => {
   const { field, value } = update;
-  if (
+  const isDefaultEdit =
     field === "defaultValue" &&
-    (updated.role === "optional" || updated.role === "const") &&
-    updated.defaultValue
-  ) {
+    (updated.role === "optional" || updated.role === "const");
+  if (isDefaultEdit && updated.defaultValue) {
     const validation = validateDefaultValue(updated.defaultValue);
     updated.validationError = validation.valid
       ? undefined
@@ -33,7 +33,7 @@ const applyAttributeFieldSideEffects = (
     if (value !== "optional" && value !== "const") {
       updated.validationError = undefined;
     }
-    if (value !== "required" && value !== "optional") {
+    if (!isMatchableRole(value)) {
       updated.matchLanguage = undefined;
       updated.matchScript = undefined;
     }
@@ -54,7 +54,17 @@ const applyAttributeFieldSideEffects = (
     }
   }
 
-  if (field === "collect" && value !== "all" && value !== "some") {
+  const isFirstMatch =
+    field === "matchScript" &&
+    isMatchableRole(updated.role) &&
+    !updated.matchLanguage;
+  if (isFirstMatch) {
+    updated.matchLanguage = SCRIPT_LANGUAGE_ARGYLL;
+  }
+
+  const isSingleCollect =
+    field === "collect" && value !== "all" && value !== "some";
+  if (isSingleCollect) {
     updated.forEach = false;
   }
 

@@ -37,7 +37,6 @@ export enum AttributeRole {
   Metric = "metric",
 }
 
-// A producer supplies its Attribute's value to the Flow, as an output or a metric
 export const isProducerRole = (role?: AttributeRole): boolean =>
   role === AttributeRole.Output || role === AttributeRole.Metric;
 
@@ -51,14 +50,12 @@ export type InputCollect = "first" | "last" | "some" | "all" | "none";
 export interface RequiredConfig {
   collect?: InputCollect;
   for_each?: boolean;
-  match?: ScriptConfig;
   mapping?: MappingConfig;
 }
 
 export interface OptionalConfig {
   collect?: InputCollect;
   for_each?: boolean;
-  match?: ScriptConfig;
   default?: string;
   deadline?: number;
   mapping?: MappingConfig;
@@ -127,6 +124,7 @@ export interface AttributeSpec {
   feed?: FeedConfig;
   output?: OutputConfig;
   metric?: MetricConfig;
+  match?: ScriptConfig;
   compensated?: boolean;
 }
 
@@ -148,8 +146,8 @@ export interface ScriptConfig {
   source: string;
 }
 
-// A chain of fallback goal sets: every one of `steps` must succeed, and `else`
-// is attempted only when `steps` becomes impossible
+// A chain of fallback goal sets: every one of `steps` must complete or skip,
+// and `else` is attempted only when `steps` becomes impossible
 export interface Goals {
   steps: string[];
   else?: Goals;
@@ -289,11 +287,14 @@ export interface ExcludedSteps {
 }
 
 export interface ExecutionPlan {
+  init: Record<string, any[]>;
   goals: Goals;
   required: string[];
   steps: Record<string, Step>;
   attributes: Record<string, Dependencies>;
   excluded?: ExcludedSteps;
+  feed_values?: Record<string, unknown>;
+  children?: Record<string, ExecutionPlan>;
 }
 
 export interface FlowContext {
@@ -369,7 +370,7 @@ export interface Feed {
   id: string;
   name: string;
   description?: string;
-  value: string;
+  seed: string;
   fold: ScriptConfig;
   attributes: string[];
   space_id?: string;

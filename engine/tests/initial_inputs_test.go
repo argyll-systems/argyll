@@ -8,7 +8,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/internal/engine"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
-	"github.com/argyll-systems/argyll/engine/pkg/flow"
 )
 
 // TestInitialFlowInputs verifies that flows can start with pre-populated attributes that aren't
@@ -61,7 +60,7 @@ func TestInitialFlowInputs(t *testing.T) {
 
 		id := api.FlowID("test-initial-inputs")
 		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl, flow.WithInit(initialInputs))
+			err := env.Engine.StartPlan(id, pl.SetInit(initialInputs))
 			assert.NoError(t, err)
 		})
 

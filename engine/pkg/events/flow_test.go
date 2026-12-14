@@ -1,7 +1,9 @@
 package events_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -12,6 +14,8 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/events"
 )
+
+const failedIndexSequence = 7
 
 func TestNewFlowState(t *testing.T) {
 	fl := events.NewFlowState()
@@ -51,6 +55,10 @@ func TestFlowStarted(t *testing.T) {
 	now := scheduler.Now()
 
 	pl := &api.ExecutionPlan{
+		Init: api.InitArgs{
+			"input1": {"value1"},
+			"input2": {float64(42)},
+		},
 		Steps: api.Steps{
 			"step1": {
 				ID:   "step1",
@@ -66,10 +74,6 @@ func TestFlowStarted(t *testing.T) {
 	eventData := api.FlowStartedEvent{
 		FlowID: "test-flow",
 		Plan:   pl,
-		Init: api.InitArgs{
-			"input1": {"value1"},
-			"input2": {42},
-		},
 	}
 	data, err := json.Marshal(eventData)
 	assert.NoError(t, err)
@@ -140,6 +144,32 @@ func TestFlowDeactivatedIndex(t *testing.T) {
 		assert.NotNil(t, indexes[0].Status)
 		assert.Equal(t, string(api.FlowCompleted), *indexes[0].Status)
 		assert.Nil(t, indexes[0].Tags)
+	}
+}
+
+func TestFlowIndexDecodeFailure(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	defer slog.SetDefault(prev)
+
+	for _, typ := range []api.EventType{
+		api.EventTypeFlowStarted, api.EventTypeFlowDeactivated,
+	} {
+		buf.Reset()
+		indexes := events.FlowIndexer([]*timebox.Event{{
+			Sequence:    failedIndexSequence,
+			AggregateID: events.FlowKey("bad-flow"),
+			Type:        timebox.EventType(typ),
+			Data:        json.RawMessage(`"not an event"`),
+		}})
+		assert.Empty(t, indexes)
+
+		var entry map[string]any
+		assert.NoError(t, json.Unmarshal(buf.Bytes(), &entry))
+		assert.Equal(t, events.FlowKey("bad-flow").String(), entry["aggregate_id"])
+		assert.EqualValues(t, failedIndexSequence, entry["sequence"])
+		assert.Equal(t, string(typ), entry["event_type"])
 	}
 }
 

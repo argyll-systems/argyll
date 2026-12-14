@@ -71,7 +71,6 @@ type (
 		Metadata      Metadata        `json:"metadata,omitempty"`
 		Tags          Tags            `json:"tags,omitempty"`
 		Attributes    AttributeValues `json:"attributes"`
-		Feeds         FeedValues      `json:"feeds,omitempty"`
 		Init          Slice[Name]     `json:"init,omitempty"`
 		DeactivatedAt time.Time       `json:"deactivated_at"`
 		Executions    Executions      `json:"executions"`
@@ -385,6 +384,7 @@ func (f FlowState) SetAttribute(name Name, attr *AttributeValue) FlowState {
 	return f
 }
 
+// FirstAttribute returns the earliest value recorded for an attribute
 func (f *FlowState) FirstAttribute(name Name) (*AttributeValue, bool) {
 	values, ok := f.Attributes[name]
 	if !ok || len(values) == 0 {
@@ -393,6 +393,7 @@ func (f *FlowState) FirstAttribute(name Name) (*AttributeValue, bool) {
 	return values[0], true
 }
 
+// LastAttribute returns the latest value recorded for an attribute
 func (f *FlowState) LastAttribute(name Name) (*AttributeValue, bool) {
 	values, ok := f.Attributes[name]
 	if !ok || len(values) == 0 {
@@ -401,6 +402,7 @@ func (f *FlowState) LastAttribute(name Name) (*AttributeValue, bool) {
 	return values[len(values)-1], true
 }
 
+// AttributeValues returns every value recorded for an attribute, in arrival order
 func (f *FlowState) AttributeValues(name Name) []*AttributeValue {
 	return f.Attributes[name]
 }
@@ -410,6 +412,7 @@ func (f *FlowState) HasInit(name Name) bool {
 	return slices.Contains(f.Init, name)
 }
 
+// SetExecution returns a new FlowState with the Step's execution replaced
 func (f FlowState) SetExecution(id StepID, ex ExecutionState) FlowState {
 	f.Executions = f.Executions.Set(id, ex)
 	return f

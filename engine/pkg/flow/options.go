@@ -8,7 +8,6 @@ import (
 type (
 	// Options contains optional parameters for starting a flow
 	Options struct {
-		Init     api.InitArgs
 		Metadata api.Metadata
 		Tags     api.Tags
 	}
@@ -20,18 +19,10 @@ type (
 // Defaults returns an Options instance with defaults applied
 var Defaults = call.Defaults(func() *Options {
 	return &Options{
-		Init:     api.InitArgs{},
 		Metadata: api.Metadata{},
 		Tags:     api.Tags{},
 	}
 })
-
-// WithInit sets the initial flow inputs
-func WithInit(initState api.InitArgs) Applier {
-	return func(opt *Options) {
-		opt.Init = initState
-	}
-}
 
 // WithMetadata sets the flow metadata
 func WithMetadata(meta api.Metadata) Applier {

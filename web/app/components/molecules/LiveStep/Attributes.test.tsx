@@ -503,9 +503,7 @@ describe("Attributes", () => {
       attributes: {
         gate: {
           role: AttributeRole.Required,
-          required: {
-            match: { language: "lua", source: "return value == 'match'" },
-          },
+          match: { language: "lua", source: "return value == 'match'" },
         },
         opt1: {
           role: AttributeRole.Optional,

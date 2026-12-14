@@ -7,7 +7,6 @@ import (
 
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
-	"github.com/argyll-systems/argyll/engine/pkg/flow"
 )
 
 func TestMemoizationHit(t *testing.T) {
@@ -69,9 +68,9 @@ func TestMemoizationMiss(t *testing.T) {
 
 		env.MockClient.SetResponse("memo", api.Args{"out": "a"})
 		id1 := api.FlowID("f1")
-		err := env.Engine.StartPlan(id1, pl,
-			flow.WithInit(api.InitArgs{"in": {"a"}}),
-		)
+		err := env.Engine.StartPlan(id1, pl.SetInit(api.InitArgs{
+			"in": {"a"},
+		}))
 		assert.NoError(t, err)
 		f1 := env.WaitForTerminalFlow(id1)
 		assert.Equal(t, api.FlowCompleted, f1.Status)
@@ -79,9 +78,9 @@ func TestMemoizationMiss(t *testing.T) {
 
 		env.MockClient.SetResponse("memo", api.Args{"out": "b"})
 		id2 := api.FlowID("f2")
-		err = env.Engine.StartPlan(id2, pl,
-			flow.WithInit(api.InitArgs{"in": {"b"}}),
-		)
+		err = env.Engine.StartPlan(id2, pl.SetInit(api.InitArgs{
+			"in": {"b"},
+		}))
 		assert.NoError(t, err)
 		f2 := env.WaitForTerminalFlow(id2)
 		assert.Equal(t, api.FlowCompleted, f2.Status)

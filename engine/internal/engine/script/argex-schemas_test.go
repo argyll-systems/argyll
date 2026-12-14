@@ -119,6 +119,12 @@ func TestArgExSchemasAccept(t *testing.T) {
 		"match value read": typedPredicateStep(
 			"count", matchAttr(`value > 1`), `true`,
 		),
+		"feed match read": typedPredicateStep(
+			"count", feedAttr(`value > 1`), `true`,
+		),
+		"feed value read": typedPredicateStep(
+			"count", feedAttr(`true`), `count > 1`,
+		),
 		"bare alias read": typedPredicateStep(
 			"acme.count", requiredAttr(), `count > 1`,
 		),
@@ -194,6 +200,16 @@ func TestArgExSchemasReject(t *testing.T) {
 			step: typedPredicateStep("count", matchAttr(`value.x == 1`), `true`),
 			want: script.ErrArgExInput,
 			msg:  `value is object in the expression and number in the schema`,
+		},
+		"feed match access": {
+			step: typedPredicateStep("count", feedAttr(`value.x == 1`), `true`),
+			want: script.ErrArgExInput,
+			msg:  `value is object in the expression and number in the schema`,
+		},
+		"feed value access": {
+			step: typedPredicateStep("count", feedAttr(`true`), `count.x == 1`),
+			want: script.ErrArgExInput,
+			msg:  `count is object in the expression and number in the schema`,
 		},
 		"bare alias access": {
 			step: typedPredicateStep("acme.count", requiredAttr(), `count.x == 1`),
@@ -313,11 +329,20 @@ func optionalAttr() *api.AttributeSpec {
 func matchAttr(src string) *api.AttributeSpec {
 	return &api.AttributeSpec{
 		Role: api.RoleRequired,
-		Required: &api.RequiredConfig{
-			Match: &api.ScriptConfig{
-				Language: api.ScriptLangArgyll,
-				Source:   src,
-			},
+		Match: &api.ScriptConfig{
+			Language: api.ScriptLangArgyll,
+			Source:   src,
+		},
+	}
+}
+
+func feedAttr(src string) *api.AttributeSpec {
+	return &api.AttributeSpec{
+		Role: api.RoleFeed,
+		Feed: &api.FeedConfig{ID: "counter"},
+		Match: &api.ScriptConfig{
+			Language: api.ScriptLangArgyll,
+			Source:   src,
 		},
 	}
 }

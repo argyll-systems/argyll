@@ -19,13 +19,20 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
-type atomicFlowBackend struct {
-	timebox.Backend
-	mu            sync.Mutex
-	childConflict bool
-	conflicts     util.Set[api.EventType]
-	commits       map[api.EventType][]timebox.AppendRequest
-}
+type (
+	atomicFlowBackend struct {
+		timebox.Backend
+		mu            sync.Mutex
+		childConflict bool
+		conflicts     util.Set[api.EventType]
+		commits       map[api.EventType][]timebox.AppendRequest
+	}
+
+	competingStartBackend struct {
+		timebox.Backend
+		start func()
+	}
+)
 
 func TestStartSatisfiedGoals(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
@@ -169,6 +176,258 @@ func TestStartDuplicate(t *testing.T) {
 			err = eng.StartPlan("wf-conflict", pl2)
 			assert.ErrorIs(t, err, api.ErrFlowExists)
 		})
+	})
+
+	t.Run("equal plan is idempotent", func(t *testing.T) {
+		helpers.WithStartedEngine(t, func(eng *engine.Engine) {
+			st := helpers.NewSimpleStep("step-1")
+			assert.NoError(t, eng.RegisterStep(st))
+			pl := &api.ExecutionPlan{
+				Init:  api.InitArgs{"x": {float64(1)}},
+				Goals: api.Goals{Steps: []api.StepID{st.ID}},
+				Steps: api.Steps{st.ID: st},
+			}
+
+			assert.NoError(t, eng.StartPlan("wf-equal", pl))
+			assert.NoError(t, eng.StartPlan("wf-equal", pl.SetInit(api.InitArgs{
+				"x": {1},
+			})))
+			assert.ErrorIs(t, eng.StartPlan("wf-equal", pl.SetInit(api.InitArgs{
+				"x": {2},
+			})), api.ErrFlowExists)
+		})
+	})
+
+	t.Run("start flow retry does not replan", func(t *testing.T) {
+		helpers.WithStartedEngine(t, func(eng *engine.Engine) {
+			st := helpers.NewSimpleStep("step-1")
+			assert.NoError(t, eng.RegisterStep(st))
+			req := api.CreateFlowRequest{
+				ID:    "wf-retry",
+				Goals: api.Goals{Steps: []api.StepID{st.ID}},
+				Init:  api.InitArgs{"x": {"a"}},
+			}
+			assert.NoError(t, eng.StartFlow(req))
+
+			assert.NoError(t, eng.UnregisterStep(st.ID))
+			assert.NoError(t, eng.StartFlow(req))
+
+			req.Init = api.InitArgs{"x": {"b"}}
+			assert.ErrorIs(t, eng.StartFlow(req), api.ErrFlowExists)
+		})
+	})
+}
+
+func TestStartFlowConcurrentRetry(t *testing.T) {
+	b := &competingStartBackend{Backend: memory.Open()}
+	helpers.WithTestBackend(t, b, func(env *helpers.TestEngineEnv) {
+		st := helpers.NewSimpleStep("step")
+		assert.NoError(t, env.Engine.RegisterStep(st))
+		req := api.CreateFlowRequest{
+			ID:    "race",
+			Goals: api.Goals{Steps: []api.StepID{st.ID}},
+		}
+		peer, err := env.NewEngineInstance()
+		assert.NoError(t, err)
+		defer peer.Stop()
+		winner, err := peer.CreatePlan(req.ExecutionPlanRequest)
+		assert.NoError(t, err)
+		winner.Steps[st.ID].Name = "Winner"
+		b.start = func() {
+			assert.NoError(t, peer.StartPlan(req.ID, winner))
+		}
+		assert.NoError(t, env.Engine.StartFlow(req))
+		fl, err := env.Engine.GetFlowState(req.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, api.Name("Winner"), fl.Plan.Steps[st.ID].Name)
+	})
+}
+
+func TestValidatePlan(t *testing.T) {
+	helpers.WithEngine(t, func(eng *engine.Engine) {
+		st := helpers.NewSimpleStep("step-1")
+		pl := &api.ExecutionPlan{
+			Goals: api.Goals{Steps: []api.StepID{"absent"}},
+			Steps: api.Steps{st.ID: st},
+		}
+
+		err := eng.ValidatePlan(pl)
+		assert.ErrorIs(t, err, api.ErrGoalNotFound)
+
+		bad := helpers.NewSimpleStep("step-1")
+		bad.Predicate = &api.ScriptConfig{Language: api.ScriptLangLua}
+		pl = &api.ExecutionPlan{
+			Goals: api.Goals{Steps: []api.StepID{bad.ID}},
+			Steps: api.Steps{bad.ID: bad},
+		}
+		err = eng.ValidatePlan(pl)
+		assert.ErrorIs(t, err, api.ErrInvalidPlan)
+		assert.ErrorIs(t, err, api.ErrInvalidStep)
+	})
+}
+
+func TestStartPlanTrustsEmbeddedCaller(t *testing.T) {
+	helpers.WithEngine(t, func(eng *engine.Engine) {
+		st := helpers.NewSimpleStep("step")
+		pl := &api.ExecutionPlan{
+			Goals:    api.Goals{Steps: []api.StepID{st.ID}},
+			Steps:    api.Steps{st.ID: st},
+			Required: []api.Name{"input"},
+			Schemas:  api.Schemas{"unused": newTestSchema("unused", `{"type":"unknown"}`)},
+		}
+		assert.ErrorIs(t, eng.ValidatePlan(pl), api.ErrInvalidPlan)
+		assert.ErrorIs(t, eng.StartPlan("trusted", pl), api.ErrRequiredInputs)
+		assert.NoError(t, eng.StartPlan("trusted", pl.SetInit(api.InitArgs{"input": {1}})))
+	})
+}
+
+func TestPlanSharedSchema(t *testing.T) {
+	helpers.WithEngine(t, func(eng *engine.Engine) {
+		first := stepWithValue("first", "count", constAttr("1"))
+		second := stepWithValue("second", "count", constAttr(`"two"`))
+		pl := &api.ExecutionPlan{
+			Goals: api.Goals{Steps: []api.StepID{first.ID, second.ID}},
+			Steps: api.Steps{
+				first.ID:  first,
+				second.ID: second,
+			},
+			Schemas: api.Schemas{
+				"count": newTestSchema("count", `{"type":"integer"}`),
+				"other": newTestSchema("other", `{"type":"string"}`),
+			},
+		}
+		assert.ErrorIs(t, eng.ValidatePlan(pl), api.ErrInvalidPlan)
+		second.Attributes["count"] = constAttr("2")
+		assert.NoError(t, eng.ValidatePlan(pl))
+	})
+}
+
+func TestValidateChildPlan(t *testing.T) {
+	helpers.WithEngine(t, func(eng *engine.Engine) {
+		leaf := helpers.NewStepWithOutputs("leaf", "amount")
+		wrap := newSubFlowStep("wrap", leaf.ID)
+		wrap.Attributes = api.AttributeSpecs{"wait": {Role: api.RoleRequired}}
+		child := &api.ExecutionPlan{
+			Goals: wrap.Flow.Goals,
+			Steps: api.Steps{leaf.ID: leaf},
+		}
+		pl := &api.ExecutionPlan{
+			Goals:    api.Goals{Steps: []api.StepID{wrap.ID}},
+			Steps:    api.Steps{wrap.ID: wrap},
+			Children: map[api.StepID]*api.ExecutionPlan{wrap.ID: child},
+			Required: []api.Name{"wait"},
+		}
+		rejected := func() {
+			t.Helper()
+			assert.ErrorIs(t, eng.ValidatePlan(pl), api.ErrInvalidPlan)
+		}
+		child.Attributes = api.AttributeGraph{"amount": nil}
+		rejected()
+		child.Attributes = nil
+		child.Steps = nil
+		rejected()
+		child.Steps = api.Steps{leaf.ID: leaf}
+		child.Schemas = api.Schemas{"amount": nil}
+		rejected()
+		child.Schemas = nil
+		child.Required = []api.Name{"missing"}
+		rejected()
+		child.Required = nil
+		f := newTestFeed()
+		fold := api.PlanFeed{
+			Feed:    f,
+			Sources: api.Slice[api.StepID]{"missing"},
+		}
+		child.Feeds = api.PlanFeeds{f.ID: fold}
+		rejected()
+		fold.Sources[0] = leaf.ID
+		f.Fold.Source = "return ("
+		rejected()
+		child.Feeds = nil
+		leaf.Attributes["total"] = &api.AttributeSpec{
+			Role: api.RoleFeed,
+			Feed: &api.FeedConfig{ID: f.ID},
+		}
+		rejected()
+		child.FeedValues = api.FeedValues{f.ID: nil}
+		leaf.Attributes["wait"] = &api.AttributeSpec{Role: api.RoleRequired}
+		child.Required = []api.Name{"wait"}
+		assert.NoError(t, eng.ValidatePlan(pl))
+	})
+}
+
+func TestValidateGeneratedPlans(t *testing.T) {
+	helpers.WithEngine(t, func(eng *engine.Engine) {
+		leaf := helpers.NewStepWithOutputs("leaf", "result")
+		leaf.Attributes["mode"] = &api.AttributeSpec{
+			Role: api.RoleRequired,
+			Match: &api.ScriptConfig{
+				Language: api.ScriptLangLua,
+				Source:   `return value == "on"`,
+			},
+		}
+		leaf.Attributes["data"] = &api.AttributeSpec{Role: api.RoleRequired}
+		wrap := newSubFlowStep("wrap", leaf.ID)
+		wrap.Attributes = api.AttributeSpecs{
+			"provided": {
+				Role: api.RoleRequired,
+				Required: &api.RequiredConfig{
+					Mapping: &api.MappingConfig{Name: "result"},
+				},
+			},
+		}
+		assert.NoError(t, eng.RegisterSteps(leaf, wrap))
+		for _, init := range []api.InitArgs{
+			{},
+			{"mode": {"off"}},
+			{"mode": {"on"}, "data": {1}},
+			{"result": {}},
+		} {
+			req := api.ExecutionPlanRequest{
+				Goals: api.Goals{
+					Steps: []api.StepID{leaf.ID},
+					Else:  &api.Goals{Steps: []api.StepID{wrap.ID}},
+				},
+				Init: init,
+			}
+			pl, err := eng.CreatePlan(req)
+			assert.NoError(t, err)
+			assert.NoError(t, eng.ValidatePlan(pl))
+			preview, err := eng.PreviewPlan(req)
+			assert.NoError(t, err)
+			assert.NoError(t, eng.ValidatePlan(preview))
+			child := pl.Children[wrap.ID]
+			assert.Equal(t, []api.Name{"result"}, child.Excluded.Satisfied[leaf.ID])
+			child.Excluded.Satisfied[leaf.ID] = []api.Name{"absent"}
+			child.Init = api.InitArgs{"absent": {"spoofed"}}
+			assert.ErrorIs(t, eng.ValidatePlan(pl), api.ErrInvalidPlan)
+		}
+	})
+}
+
+func TestMissingChildPlanWithFeedGate(t *testing.T) {
+	helpers.WithEngine(t, func(eng *engine.Engine) {
+		wrap := newSubFlowStep("wrap", "child")
+		wrap.Attributes = api.AttributeSpecs{
+			"total": {
+				Role: api.RoleFeed,
+				Feed: &api.FeedConfig{ID: "total"},
+				Match: &api.ScriptConfig{
+					Language: api.ScriptLangLua,
+					Source:   "return value > 0",
+				},
+			},
+		}
+		pl := &api.ExecutionPlan{
+			Goals:      api.Goals{Steps: []api.StepID{wrap.ID}},
+			Steps:      api.Steps{wrap.ID: wrap},
+			FeedValues: api.FeedValues{"total": 0},
+		}
+		assert.NoError(t, eng.ValidatePlan(pl))
+		assert.NoError(t, eng.StartPlan("closed", pl))
+		opened := *pl
+		opened.FeedValues = api.FeedValues{"total": 1}
+		assert.ErrorIs(t, eng.ValidatePlan(&opened), api.ErrInvalidPlan)
 	})
 }
 
@@ -470,7 +729,11 @@ func TestAtomicFlowLifecycle(t *testing.T) {
 					sibling.HTTP.Invoke.Mode = api.ActionModeAsync
 					sub := &api.Step{
 						ID:   "sub",
+						Name: "Sub",
 						Type: api.StepTypeFlow,
+						Flow: &api.FlowConfig{
+							Goals: api.Goals{Steps: []api.StepID{leaf.ID}},
+						},
 					}
 					childPlan := &api.ExecutionPlan{
 						Goals: api.Goals{Steps: []api.StepID{leaf.ID}},
@@ -604,15 +867,12 @@ func TestAtomicFlowLifecycle(t *testing.T) {
 func TestNestedFlowSettlement(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		leaf := helpers.NewSimpleStep("leaf")
-		sub := &api.Step{
-			ID:   "sub",
-			Type: api.StepTypeFlow,
-		}
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{leaf.ID}},
 			Steps: api.Steps{leaf.ID: leaf},
 		}
 		for range 2 {
+			sub := newSubFlowStep("sub", pl.Goals.Steps...)
 			pl = &api.ExecutionPlan{
 				Goals:    api.Goals{Steps: []api.StepID{sub.ID}},
 				Steps:    api.Steps{sub.ID: sub},
@@ -645,13 +905,24 @@ func TestNestedFlowSettlement(t *testing.T) {
 			assert.Equal(t, 1, counts[api.EventTypeFlowCompleted])
 			assert.Equal(t, 1, counts[api.EventTypeFlowDeactivated])
 			if depth < 2 {
-				for tkn := range fl.Executions[sub.ID].WorkItems {
+				for tkn := range fl.Executions["sub"].WorkItems {
 					fid = api.FlowID(string(fid) + ":sub:" + string(tkn))
 				}
 			}
 		}
 		assert.Len(t, env.MockClient.GetInvocations(), 1)
 	})
+}
+
+func (b *competingStartBackend) Append(reqs ...timebox.AppendRequest) error {
+	for _, req := range reqs {
+		if req.ID == events.FlowKey("race") && b.start != nil {
+			start := b.start
+			b.start = nil
+			start()
+		}
+	}
+	return b.Backend.Append(reqs...)
 }
 
 func (b *atomicFlowBackend) Append(reqs ...timebox.AppendRequest) error {

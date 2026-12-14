@@ -22,6 +22,7 @@ This MCP server exposes both the Argyll runtime surface and an OpenAPI-driven de
 - `get_flow_status` - fetch the lightweight status payload for a single flow.
 - `get_flow_events` - fetch a flow's event history in order.
 - `start_flow` - start a new flow from goal sets, optional init state, tags, and space. Without an ID, it generates one from the first goal set's step IDs and a hash of the current time.
+- `start_plan` - start a new flow from a supplied execution plan, with optional tags. Needs the `planner` role.
 - `list_spaces`, `get_space`, `list_space_steps` - read spaces and the steps they select.
 - `preview_space` - show which steps a space would select without saving it.
 - `register_space`, `update_space`, `unregister_space` - manage spaces.
@@ -54,7 +55,7 @@ This MCP server exposes both the Argyll runtime surface and an OpenAPI-driven de
 
 An LLM can use this MCP to analyze external service specs, author planner-oriented Argyll step registrations, preview the resulting plans, and surface any remaining mapping gaps for the user to resolve.
 
-`analyze_openapi_contract` includes an `argyll_capabilities` block describing declarative step features the LLM can rely on. This includes `required.mapping`, `optional.mapping`, `output.mapping`, and `required.match`. The tool reports neutral contract facts. The LLM uses those facts to author Argyll step definitions with role-specific configuration for field names, transformations, and matches.
+`analyze_openapi_contract` includes an `argyll_capabilities` block describing declarative step features the LLM can rely on. This includes `required.mapping`, `optional.mapping`, `output.mapping`, and `match`. The tool reports neutral contract facts. The LLM uses those facts to author Argyll step definitions with role-specific configuration for field names, transformations, and matches.
 
 The same capability block also advertises endpoint arguments. Argyll replaces `{name}` placeholders in HTTP step endpoints with runtime args, so OpenAPI path and query parameters are represented as endpoint placeholders such as `/customers/{customerId}?type={type}`.
 

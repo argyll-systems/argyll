@@ -22,6 +22,12 @@ type (
 		schema   *jsonschema.Schema
 		optional bool
 	}
+
+	shapeDiff struct {
+		expr   *argex.Shape
+		schema *argex.Shape
+		path   string
+	}
 )
 
 var (
@@ -50,12 +56,12 @@ func (*ArgExEnv) CheckSchemas(st *api.Step, schemas map[api.Name]*jsonschema.Sch
 	work := workShapes(st, values)
 	if isArgEx(st.Predicate) {
 		if _, err := argExShape(st, st.Predicate.Source, work); err != nil {
-			return fmt.Errorf("predicate: %w", err)
+			return fmt.Errorf("%w: predicate", err)
 		}
 	}
 	for name, value := range values {
 		if err := checkAttributeScripts(st, name, value); err != nil {
-			return fmt.Errorf("attribute %q %w", name, err)
+			return fmt.Errorf("%w: attribute %q", err, name)
 		}
 	}
 	if st.Type != api.StepTypeScript || !isArgEx(st.Script) {
@@ -63,7 +69,7 @@ func (*ArgExEnv) CheckSchemas(st *api.Step, schemas map[api.Name]*jsonschema.Sch
 	}
 	result, err := argExShape(st, st.Script.Source, work)
 	if err != nil {
-		return fmt.Errorf("script: %w", err)
+		return fmt.Errorf("%w: script", err)
 	}
 	return checkScriptOutputs(st, schemas, result)
 }
@@ -75,19 +81,20 @@ func (s schemaShapes) shape(sch *jsonschema.Schema, optional bool) *argex.Shape 
 		schema:   sch,
 		optional: optional,
 	}
-	if res, ok := s[key]; ok {
-		if res == nil {
-			return &argex.Shape{Kind: argex.KindAny}
-		}
+	res, ok := s[key]
+	if ok && res == nil {
+		return &argex.Shape{Kind: argex.KindAny}
+	}
+	if ok {
 		return res
 	}
 	if sch.Types == nil && sch.Ref != nil {
 		s[key] = nil
-		res := s.shape(sch.Ref, optional)
+		res = s.shape(sch.Ref, optional)
 		s[key] = res
 		return res
 	}
-	res := &argex.Shape{Kind: schemaKind(sch.Types)}
+	res = &argex.Shape{Kind: schemaKind(sch.Types)}
 	if optional {
 		res.Kind |= argex.KindMissing
 	}
@@ -105,14 +112,67 @@ func (s schemaShapes) shape(sch *jsonschema.Schema, optional bool) *argex.Shape 
 	return res
 }
 
+func (d shapeDiff) conflict() string {
+	expr := shapeKind(d.expr)
+	schema := shapeKind(d.schema)
+	common := expr & schema
+	if common.Has(argex.KindObject) {
+		if res, ok := d.fieldConflict(); ok {
+			return res
+		}
+	}
+	if common.Has(argex.KindArray) && !d.expr.Elem.Satisfies(d.schema.Elem) {
+		elem := shapeDiff{
+			expr:   d.expr.Elem,
+			schema: d.schema.Elem,
+			path:   d.path + "[]",
+		}
+		return elem.conflict()
+	}
+	return fmt.Sprintf("%s is %s in the expression and %s in the schema", d.path, expr, schema)
+}
+
+func (d shapeDiff) fieldConflict() (string, bool) {
+	absent := &argex.Shape{Kind: argex.KindMissing}
+	for _, name := range slices.Sorted(maps.Keys(d.expr.Fields)) {
+		field := d.expr.Fields[name]
+		other, ok := d.schema.Fields[name]
+		switch {
+		case ok && !field.Satisfies(other):
+			inner := shapeDiff{
+				expr:   field,
+				schema: other,
+				path:   d.field(name),
+			}
+			return inner.conflict(), true
+		case !ok && d.schema.Closed && !field.Satisfies(absent):
+			return d.field(name) + " is absent from the schema", true
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(d.schema.Fields)) {
+		_, ok := d.expr.Fields[name]
+		if !ok && d.expr.Closed && !d.schema.Fields[name].Satisfies(absent) {
+			return d.field(name) + " is required by the schema", true
+		}
+	}
+	return "", false
+}
+
+func (d shapeDiff) field(name string) string {
+	if d.path == "" {
+		return name
+	}
+	return d.path + "." + name
+}
+
 // workShapes returns each typed input a Step's scripts read, by mapped name and collect policy.
 // Inputs a mapping selector reshapes stay untyped
 func workShapes(st *api.Step, values map[api.Name]*argex.Shape) map[api.Name]*argex.Shape {
 	res := map[api.Name]*argex.Shape{}
 	for name, value := range values {
 		attr := st.Attributes[name]
-		if !(attr.IsConst() || attr.IsConsumer()) || hasSelector(attr) ||
-			attr.Collect() == api.InputCollectNone {
+		typed := attr.IsConst() || attr.IsConsumer() || attr.IsFeed()
+		if !typed || hasSelector(attr) || attr.Collect() == api.InputCollectNone {
 			continue
 		}
 		shape := value
@@ -149,29 +209,33 @@ func argExShape(st *api.Step, src string, inputs map[api.Name]*argex.Shape) (*ar
 		Fields: fields,
 	}
 	if need := program.Input(); !need.Satisfies(given) {
-		return nil, fmt.Errorf("%w: %s", ErrArgExInput, shapeConflict(need, given, ""))
+		diff := shapeDiff{
+			expr:   need,
+			schema: given,
+		}
+		return nil, fmt.Errorf("%w: %s", ErrArgExInput, diff.conflict())
 	}
 	return program.Output(), nil
 }
 
 func checkAttributeScripts(st *api.Step, name api.Name, value *argex.Shape) error {
 	attr := st.Attributes[name]
-	if !attr.IsConsumer() {
+	if attr == nil || !attr.IsMatchable() {
 		return nil
 	}
-	if cfg := attr.Match(); isArgEx(cfg) {
+	if isArgEx(attr.Match) {
 		inputs := map[api.Name]*argex.Shape{MatchValue: value}
-		if _, err := argExShape(MatchStep, cfg.Source, inputs); err != nil {
-			return fmt.Errorf("match: %w", err)
+		if _, err := argExShape(MatchStep, attr.Match.Source, inputs); err != nil {
+			return fmt.Errorf("%w: match", err)
 		}
 	}
-	if !hasSelector(attr) || !isArgEx(attr.Mapping().Selector) {
+	if !attr.IsConsumer() || !hasSelector(attr) || !isArgEx(attr.Mapping().Selector) {
 		return nil
 	}
 	mapped, _ := st.MappedName(name)
 	inputs := map[api.Name]*argex.Shape{mapped: collectedShape(attr, value)}
 	if _, err := argExShape(st, attr.Mapping().Selector.Source, inputs); err != nil {
-		return fmt.Errorf("selector: %w", err)
+		return fmt.Errorf("%w: selector", err)
 	}
 	return nil
 }
@@ -190,8 +254,12 @@ func checkScriptOutputs(
 		mapped, _ := st.MappedName(name)
 		output := outputShape(result, mapped)
 		if want := c.shape(sch, true); output != nil && !output.Satisfies(want) {
-			conflict := shapeConflict(output, want, string(mapped))
-			return fmt.Errorf("%w: %s", ErrScriptOutput, conflict)
+			diff := shapeDiff{
+				expr:   output,
+				schema: want,
+				path:   string(mapped),
+			}
+			return fmt.Errorf("%w: %s", ErrScriptOutput, diff.conflict())
 		}
 	}
 	return nil
@@ -210,50 +278,6 @@ func outputShape(result *argex.Shape, name api.Name) *argex.Shape {
 	default:
 		return nil
 	}
-}
-
-// shapeConflict describes the first path where an expression's shape and a schema's shape part,
-// given shapes that fail to satisfy each other
-func shapeConflict(expr, schema *argex.Shape, path string) string {
-	common := shapeKind(expr) & shapeKind(schema)
-	if common.Has(argex.KindObject) {
-		if res, ok := fieldConflict(expr, schema, path); ok {
-			return res
-		}
-	}
-	if common.Has(argex.KindArray) && !expr.Elem.Satisfies(schema.Elem) {
-		return shapeConflict(expr.Elem, schema.Elem, path+"[]")
-	}
-	return fmt.Sprintf("%s is %s in the expression and %s in the schema",
-		path, shapeKind(expr), shapeKind(schema))
-}
-
-func fieldConflict(expr, schema *argex.Shape, path string) (string, bool) {
-	absent := &argex.Shape{Kind: argex.KindMissing}
-	for _, name := range slices.Sorted(maps.Keys(expr.Fields)) {
-		field := expr.Fields[name]
-		other, ok := schema.Fields[name]
-		switch {
-		case ok && !field.Satisfies(other):
-			return shapeConflict(field, other, fieldPath(path, name)), true
-		case !ok && schema.Closed && !field.Satisfies(absent):
-			return fieldPath(path, name) + " is absent from the schema", true
-		}
-	}
-	for _, name := range slices.Sorted(maps.Keys(schema.Fields)) {
-		_, ok := expr.Fields[name]
-		if !ok && expr.Closed && !schema.Fields[name].Satisfies(absent) {
-			return fieldPath(path, name) + " is required by the schema", true
-		}
-	}
-	return "", false
-}
-
-func fieldPath(path, name string) string {
-	if path == "" {
-		return name
-	}
-	return path + "." + name
 }
 
 // shapeKind treats a nil Shape and a zero Kind as any, as Satisfies does

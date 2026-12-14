@@ -13,7 +13,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/engine/scheduler"
 	"github.com/argyll-systems/argyll/engine/internal/event"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
-	"github.com/argyll-systems/argyll/engine/pkg/flow"
 )
 
 func TestIncompleteWorkFails(t *testing.T) {
@@ -113,7 +112,6 @@ func TestPendingRetryCanComplete(t *testing.T) {
 				Data: api.FlowStartedEvent{
 					FlowID: id,
 					Plan:   pl,
-					Init:   api.InitArgs{},
 				},
 			},
 			helpers.FlowEvent{
@@ -169,7 +167,6 @@ func TestPendingRetryCanFail(t *testing.T) {
 				Data: api.FlowStartedEvent{
 					FlowID: id,
 					Plan:   pl,
-					Init:   api.InitArgs{},
 				},
 			},
 			helpers.FlowEvent{
@@ -276,9 +273,9 @@ func TestLateResultsAfterFlowFails(t *testing.T) {
 		}
 
 		env.WaitForCount(2, wait.WorkStartedAny(fs), func() {
-			assert.NoError(t, env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"items": {"a", "b"}}),
-			))
+			assert.NoError(t, env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"items": {"a", "b"},
+			})))
 		})
 
 		fl, err := env.Engine.GetFlowState(id)
@@ -356,9 +353,9 @@ func TestSideEffectRunsOnceUnderConflict(t *testing.T) {
 		}
 
 		env.WaitFor(wait.WorkStartedAny(fs), func() {
-			assert.NoError(t, env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"items": {"a", "b"}}),
-			))
+			assert.NoError(t, env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"items": {"a", "b"},
+			})))
 		})
 
 		fl, err := env.Engine.GetFlowState(id)

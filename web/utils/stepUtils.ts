@@ -61,15 +61,14 @@ const SPEC_PREVIEWS: Partial<
   [AttributeRole.Metric]: (spec) => spec.metric?.selector?.source,
 };
 
-// The value a Step declares for an Attribute: default, const, meta key, Feed, metric selector
 export const getSpecPreview = (spec: AttributeSpec): string | undefined =>
   SPEC_PREVIEWS[spec.role]?.(spec) || undefined;
 
-type ValidationResult = {
+interface ValidationResult {
   valid: boolean;
   errorKey?: string;
   errorVars?: Record<string, string>;
-};
+}
 
 export const validateDefaultValue = (value: string): ValidationResult => {
   if (!value.trim()) {
@@ -111,7 +110,7 @@ export const getAttributeModifiers = (
   if (spec.optional?.deadline) {
     modifiers.push({ kind: "icon", Icon: IconDuration });
   }
-  const match = spec.required?.match ?? spec.optional?.match;
+  const match = spec.match;
   if (match) {
     modifiers.push({ kind: "match", Icon: IconAttributeMatch, script: match });
   }

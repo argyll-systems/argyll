@@ -160,7 +160,10 @@ func TestMetricArg(t *testing.T) {
 	st, err := testClient().NewStep().
 		WithName("Test").
 		WithEndpoint("http://example.com").
-		Metric("took", api.ScriptConfig{Language: api.ScriptLangArgyll, Source: "elapsed"}).
+		Metric("took", api.ScriptConfig{
+			Language: api.ScriptLangArgyll,
+			Source:   "elapsed",
+		}).
 		Metric("tries", api.ScriptConfig{
 			Language: api.ScriptLangLua,
 			Source:   "return work.attempts.total",
@@ -367,9 +370,9 @@ func TestWithMatch(t *testing.T) {
 			Build()
 
 		assert.NoError(t, err)
-		assert.NotNil(t, st.Attributes["kind"].Required.Match)
-		assert.Equal(t, api.ScriptLangLua, st.Attributes["kind"].Required.Match.Language)
-		assert.Equal(t, src, st.Attributes["kind"].Required.Match.Source)
+		assert.NotNil(t, st.Attributes["kind"].Match)
+		assert.Equal(t, api.ScriptLangLua, st.Attributes["kind"].Match.Language)
+		assert.Equal(t, src, st.Attributes["kind"].Match.Source)
 	})
 
 	t.Run("optional attribute", func(t *testing.T) {
@@ -384,9 +387,44 @@ func TestWithMatch(t *testing.T) {
 			Build()
 
 		assert.NoError(t, err)
-		assert.NotNil(t, st.Attributes["kind"].Optional.Match)
-		assert.Equal(t, api.ScriptLangLua, st.Attributes["kind"].Optional.Match.Language)
-		assert.Equal(t, src, st.Attributes["kind"].Optional.Match.Source)
+		assert.NotNil(t, st.Attributes["kind"].Match)
+		assert.Equal(t, api.ScriptLangLua, st.Attributes["kind"].Match.Language)
+		assert.Equal(t, src, st.Attributes["kind"].Match.Source)
+	})
+
+	t.Run("feed attribute", func(t *testing.T) {
+		match := api.ScriptConfig{
+			Language: api.ScriptLangLua,
+			Source:   src,
+		}
+		st, err := testClient().NewStep().
+			WithName("Test").
+			WithEndpoint("http://example.com").
+			Feed("kind", "channel").
+			WithMatch("kind", match).
+			Build()
+
+		assert.NoError(t, err)
+		assert.Equal(t, &api.AttributeSpec{
+			Role:  api.RoleFeed,
+			Feed:  &api.FeedConfig{ID: "channel"},
+			Match: &match,
+		}, st.Attributes["kind"])
+	})
+
+	t.Run("output attribute ignores match", func(t *testing.T) {
+		st, err := testClient().NewStep().
+			WithName("Test").
+			WithEndpoint("http://example.com").
+			Output("kind").
+			WithMatch("kind", api.ScriptConfig{
+				Language: api.ScriptLangLua,
+				Source:   src,
+			}).
+			Build()
+
+		assert.NoError(t, err)
+		assert.Nil(t, st.Attributes["kind"].Match)
 	})
 }
 

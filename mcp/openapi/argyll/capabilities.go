@@ -1,12 +1,14 @@
 package argyll
 
 type (
+	// Capabilities lists the declarative Step features an agent can rely on
 	Capabilities struct {
 		AttributeMapping MappingCapability  `json:"attribute_mapping"`
 		EndpointArgs     EndpointCapability `json:"endpoint_args"`
-		RequiredMatch    MatchCapability    `json:"required_match"`
+		Match            MatchCapability    `json:"match"`
 	}
 
+	// MappingCapability describes where attribute mappings live and how they rename or transform
 	MappingCapability struct {
 		InputLocations  []string `json:"input_locations"`
 		OutputLocation  string   `json:"output_location"`
@@ -16,12 +18,16 @@ type (
 		Supported       bool     `json:"supported"`
 	}
 
+	// MatchCapability describes where a match predicate lives, the Attribute roles that accept
+	// one, and the languages it accepts
 	MatchCapability struct {
 		Location        string   `json:"location"`
+		Roles           []string `json:"roles"`
 		ScriptLanguages []string `json:"script_languages"`
 		Supported       bool     `json:"supported"`
 	}
 
+	// EndpointCapability describes how runtime arguments reach HTTP endpoint templates
 	EndpointCapability struct {
 		PlaceholderSyntax string   `json:"placeholder_syntax"`
 		Locations         []string `json:"locations"`
@@ -29,6 +35,7 @@ type (
 	}
 )
 
+// Defaults returns the capabilities the engine supports
 func Defaults() Capabilities {
 	return Capabilities{
 		AttributeMapping: MappingCapability{
@@ -39,9 +46,10 @@ func Defaults() Capabilities {
 			TransformField:  "selector",
 			ScriptLanguages: []string{"argyll", "lua"},
 		},
-		RequiredMatch: MatchCapability{
+		Match: MatchCapability{
 			Supported:       true,
-			Location:        "required.match",
+			Location:        "match",
+			Roles:           []string{"required", "optional", "feed"},
 			ScriptLanguages: []string{"lua", "argyll"},
 		},
 		EndpointArgs: EndpointCapability{

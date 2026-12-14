@@ -31,6 +31,7 @@ export function generateOverviewPlan(
   return {
     attributes,
     steps: Object.fromEntries(visibleSteps.map((s) => [s.id, s])),
+    init: {},
     goals: { steps: [] },
     required: [],
   };

@@ -197,7 +197,7 @@ describe("flowStore", () => {
     const feed = (id: string, name: string): Feed => ({
       id,
       name,
-      value: "0",
+      seed: "0",
       fold: { language: "lua", source: "return feed" },
       attributes: ["amount"],
     });

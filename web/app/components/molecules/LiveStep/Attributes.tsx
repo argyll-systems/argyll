@@ -121,7 +121,9 @@ const AttributeItem: React.FC<AttributeItemProps> = ({
         <span title={t(ARG_TYPE_TITLE_KEY[arg.argType])}>
           <Icon className={className} />
         </span>
-        {arg.name}
+        <span className={styles.argNameText} title={arg.name}>
+          {arg.name}
+        </span>
         <ArgModifiers modifiers={arg.modifiers} t={t} />
         <SchemaInfo name={arg.name} />
       </span>

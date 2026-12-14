@@ -46,7 +46,7 @@ Registration structure:
 
 `attributes` is a JSON **object** keyed by Attribute name. Valid roles: `required`, `optional`, `const`, `meta`, `feed`, `output`, `metric`. An `optional` input may set `optional.default`, a JSON literal the Step uses when no value arrives. A plan's `required` lists only unresolved `required` inputs.
 
-Mapping and match configuration nest **inside a sub-object keyed by the role name** on the Attribute. Both `mapping` and `match` are objects:
+Mapping configuration nests **inside a sub-object keyed by the role name** on the Attribute. `match` sits directly on a `required`, `optional`, or `feed` Attribute. Both `mapping` and `match` are objects:
 
 - `mapping` → `{ "name": "service_field_name" }` (or add a `"selector"` `ScriptConfig` for a transform)
 - `match` → `{ "language": "argyll", "source": "value == \"email\"" }` - a `ScriptConfig` object
@@ -80,14 +80,14 @@ In JSON, an attribute with both a match discriminator and a field rename looks l
 ```json
 "channel": {
   "role": "required",
+  "match": { "language": "argyll", "source": "value == \"email\"" },
   "required": {
-    "match":   { "language": "argyll", "source": "value == \"email\"" },
     "mapping": { "name": "service_channel_field" }
   }
 }
 ```
 
-Omit the role sub-object entirely when no mapping or match is needed.
+Omit a role sub-object only when it would be empty. A `feed` sub-object always carries its `id`, and `collect`, `for_each`, and `default` settings also live in the role sub-object.
 
 ## Mapping and match guidance
 
@@ -101,7 +101,7 @@ Each input and output may carry a `json_schema`: a self-contained JSON Schema 20
 
 The MCP may report enum values as schema facts. Do not treat every narrowed enum as a required match. Use the operation names, descriptions, shapes, enum values, and surrounding business flow to decide whether an attribute is a true discriminator.
 
-When a true discriminator exists, use `required.match` to make otherwise similar operations mutually exclusive. For `required.match` using Argyll Expressions, Argyll evaluates the candidate Attribute value as `value` and requires a boolean result.
+When a true discriminator exists, put a `match` on the required Attribute to make otherwise similar operations mutually exclusive. For a `match` using Argyll Expressions, Argyll evaluates the candidate Attribute value as `value` and requires a boolean result.
 
 Use these generic Argyll Expressions patterns:
 
@@ -120,7 +120,7 @@ Treat missing inputs as graph diagnostics. Do not invent bridge steps or synthet
 
 Before applying registrations, inspect the contract operations and existing steps, author refined Argyll step definitions, then use diff/apply tools and preview a plan.
 
-Do not apply the raw OpenAPI extraction when service field names appear in required attributes used by the planner. First produce refined Argyll step definitions with consistent planner attributes, role-specific `mapping`, and any inferred `required.match` discriminators.
+Do not apply the raw OpenAPI extraction when service field names appear in required attributes used by the planner. First produce refined Argyll step definitions with consistent planner attributes, role-specific `mapping`, and any inferred `match` discriminators.
 
 After applying registrations, inspect the `verification` block returned by `apply_proposed_steps`. If it reports missing or changed `mapping` or `match` paths, treat the registration as semantically failed even if the engine accepted the request.
 

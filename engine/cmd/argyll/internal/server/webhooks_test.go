@@ -334,7 +334,6 @@ func seedCompensatingWebhook(
 			Data: api.FlowStartedEvent{
 				FlowID: id,
 				Plan:   pl,
-				Init:   api.InitArgs{},
 			},
 		},
 		{

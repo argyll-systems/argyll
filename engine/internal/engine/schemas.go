@@ -17,11 +17,14 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/events"
 )
 
-// schemaLoader answers every reference outside the schema document with an error, keeping the first
-// one it refused for the compile error
-type schemaLoader struct {
-	refused string
-}
+type (
+	compiledSchemas map[api.Name]*jsonschema.Schema
+
+	// schemaLoader refuses external references and keeps the first for the compile error
+	schemaLoader struct {
+		refused string
+	}
+)
 
 const (
 	// schemaURL locates a schema document while it compiles. References resolve within the document
@@ -117,7 +120,7 @@ func (e *Engine) GetSchema(name api.Name) (*api.Schema, error) {
 // RegisterSchema gives an Attribute name a schema. Registering an equal definition again is a
 // no-op, and every registered Step value of the name must conform
 func (e *Engine) RegisterSchema(s *api.Schema) error {
-	if err := prepareSchema(s); err != nil {
+	if _, err := prepareSchema(s); err != nil {
 		return err
 	}
 	return e.catalogTx(func(tx *catalogTx) error {
@@ -140,7 +143,7 @@ func (e *Engine) RegisterSchema(s *api.Schema) error {
 // UpdateSchema replaces an Attribute name's schema. Every registered Step value of the name must
 // conform to the new schema
 func (e *Engine) UpdateSchema(s *api.Schema) error {
-	if err := prepareSchema(s); err != nil {
+	if _, err := prepareSchema(s); err != nil {
 		return err
 	}
 	return e.catalogTx(func(tx *catalogTx) error {
@@ -208,6 +211,10 @@ func (e *Engine) checkStepSchemas(schemas api.Schemas, st *api.Step) error {
 		}
 		compiled[name] = sch
 	}
+	return e.checkTypedStep(compiled, st)
+}
+
+func (e *Engine) checkTypedStep(compiled compiledSchemas, st *api.Step) error {
 	if len(compiled) == 0 {
 		return nil
 	}
@@ -217,12 +224,39 @@ func (e *Engine) checkStepSchemas(schemas api.Schemas, st *api.Step) error {
 	return e.scripts.CheckSchemas(st, compiled)
 }
 
-func prepareSchema(s *api.Schema) error {
-	if err := s.Validate(); err != nil {
-		return err
+func (schemas compiledSchemas) forStep(st *api.Step) compiledSchemas {
+	if len(schemas) == 0 {
+		return nil
 	}
-	_, err := compileSchema(s)
-	return err
+	res := compiledSchemas{}
+	for name := range st.Attributes {
+		if sch := schemas[name]; sch != nil {
+			res[name] = sch
+		}
+	}
+	return res
+}
+
+func compilePlanSchemas(schemas api.Schemas) (compiledSchemas, error) {
+	res := compiledSchemas{}
+	for name, s := range schemas {
+		if s == nil || s.Name != name {
+			return nil, fmt.Errorf("%w: invalid schema for %s", api.ErrInvalidPlan, name)
+		}
+		sch, err := prepareSchema(s)
+		if err != nil {
+			return nil, fmt.Errorf("%w: schema for %s: %w", api.ErrInvalidPlan, name, err)
+		}
+		res[name] = sch
+	}
+	return res, nil
+}
+
+func prepareSchema(s *api.Schema) (*jsonschema.Schema, error) {
+	if err := s.Validate(); err != nil {
+		return nil, err
+	}
+	return compileSchema(s)
 }
 
 func compileSchema(s *api.Schema) (*jsonschema.Schema, error) {

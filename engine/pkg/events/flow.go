@@ -1,6 +1,7 @@
 package events
 
 import (
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -9,8 +10,10 @@ import (
 	"github.com/argyll-systems/timebox"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
+	"github.com/argyll-systems/argyll/engine/pkg/log"
 )
 
+// Flow aggregate types and indexed flow statuses
 const (
 	FlowPrefix          = "flow"
 	FlowStatusActive    = "active"
@@ -39,6 +42,7 @@ func FlowKey[T ~string](flowID T) timebox.AggregateID {
 	return timebox.NewAggregateID(FlowPrefix, timebox.ID(flowID))
 }
 
+// ParseFlowID returns the Flow ID of a flow aggregate
 func ParseFlowID(id timebox.AggregateID) (api.FlowID, bool) {
 	if !IsFlowEventID(id) {
 		return "", false
@@ -46,6 +50,7 @@ func ParseFlowID(id timebox.AggregateID) (api.FlowID, bool) {
 	return api.FlowID(id.Key), true
 }
 
+// FlowIndexer derives the status and tag indexes of flow events
 func FlowIndexer(evs []*timebox.Event) []*timebox.Index {
 	res := make([]*timebox.Index, 0, len(evs))
 
@@ -70,19 +75,18 @@ func FlowIndexer(evs []*timebox.Event) []*timebox.Index {
 		switch api.EventType(ev.Type) {
 		case api.EventTypeFlowStarted:
 			data, err := ev.GetValue[api.FlowStartedEvent]()
-			if err == nil {
-				handleStarted(data)
+			if err != nil {
+				logIndexDecodeFailure(ev, err)
 				continue
 			}
-			// slog this. very bad
-
+			handleStarted(data)
 		case api.EventTypeFlowDeactivated:
 			data, err := ev.GetValue[api.FlowDeactivatedEvent]()
-			if err == nil {
-				handleDeactivated(data)
+			if err != nil {
+				logIndexDecodeFailure(ev, err)
 				continue
 			}
-			// slog this. very bad
+			handleDeactivated(data)
 		}
 	}
 	return res
@@ -96,6 +100,16 @@ func IsFlowEvent(ev *timebox.Event) bool {
 // IsFlowEventID returns true if the ID belongs to a flow aggregate
 func IsFlowEventID(id timebox.AggregateID) bool {
 	return (id.Type == FlowPrefix || id.Type == ChildFlowPrefix) && id.Key != ""
+}
+
+// logIndexDecodeFailure reports an event the indexer cannot read. The indexer has no error path,
+// and a lost start index hides an active Flow from recovery
+func logIndexDecodeFailure(ev *timebox.Event, err error) {
+	slog.Error("Flow index event decode failed",
+		slog.String("aggregate_id", ev.AggregateID.String()),
+		slog.Int64("sequence", ev.Sequence),
+		slog.String("event_type", string(ev.Type)),
+		log.Error(err))
 }
 
 func makeFlowAppliers() timebox.Appliers[api.FlowState] {
@@ -126,7 +140,7 @@ func flowStarted(_ api.FlowState, ev *timebox.Event, data api.FlowStartedEvent) 
 	execs := createExecutions(data.Plan)
 
 	attributes := api.AttributeValues{}
-	for key, values := range data.Init {
+	for key, values := range data.Plan.Init {
 		attrs := make([]*api.AttributeValue, 0, len(values))
 		for _, value := range values {
 			attrs = append(attrs, &api.AttributeValue{
@@ -144,8 +158,7 @@ func flowStarted(_ api.FlowState, ev *timebox.Event, data api.FlowStartedEvent) 
 		Metadata:    data.Metadata,
 		Tags:        data.Tags,
 		Attributes:  attributes,
-		Feeds:       data.Feeds,
-		Init:        slices.Sorted(maps.Keys(data.Init)),
+		Init:        slices.Sorted(maps.Keys(data.Plan.Init)),
 		Executions:  execs,
 		CreatedAt:   ev.Timestamp,
 		LastUpdated: ev.Timestamp,
@@ -193,15 +206,12 @@ func stepStarted(fl api.FlowState, ev *timebox.Event, data api.StepStartedEvent)
 }
 
 func stepCompleted(fl api.FlowState, ev *timebox.Event, data api.StepCompletedEvent) api.FlowState {
-	return fl.
-		SetExecution(data.StepID,
-			fl.Executions[data.StepID].
-				SetStatus(api.StepCompleted).
-				SetCompletion(asCompletion(ev)).
-				SetDuration(data.Duration).
-				SetOutputs(data.Outputs),
-		).
-		SetLastUpdated(ev.Timestamp)
+	ex := fl.Executions[data.StepID].
+		SetStatus(api.StepCompleted).
+		SetCompletion(asCompletion(ev)).
+		SetDuration(data.Duration).
+		SetOutputs(data.Outputs)
+	return fl.SetExecution(data.StepID, ex).SetLastUpdated(ev.Timestamp)
 }
 
 func stepFailed(fl api.FlowState, ev *timebox.Event, data api.StepFailedEvent) api.FlowState {

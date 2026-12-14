@@ -16,7 +16,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/assert/wait"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/events"
-	"github.com/argyll-systems/argyll/engine/pkg/flow"
 	"github.com/argyll-systems/argyll/engine/pkg/plan"
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
@@ -239,7 +238,6 @@ func TestChildFlowReleaseRecovery(t *testing.T) {
 				Data: api.FlowStartedEvent{
 					FlowID: parentID,
 					Plan:   pl,
-					Init:   api.InitArgs{},
 				},
 			},
 			helpers.FlowEvent{
@@ -261,7 +259,6 @@ func TestChildFlowReleaseRecovery(t *testing.T) {
 				Data: api.FlowStartedEvent{
 					FlowID: childID,
 					Plan:   pl,
-					Init:   api.InitArgs{},
 					Metadata: api.Metadata{
 						api.MetaParentFlowID:    string(parentID),
 						api.MetaParentStepID:    "sub",
@@ -419,9 +416,9 @@ func TestFlowStepMapping(t *testing.T) {
 		testify.NoError(t, err)
 
 		fl := env.WaitForFlowStatus("parent-mapped", func() {
-			err = env.Engine.StartPlan("parent-mapped", pl,
-				flow.WithInit(api.InitArgs{"input": {float64(7)}}),
-			)
+			err = env.Engine.StartPlan("parent-mapped", pl.SetInit(api.InitArgs{
+				"input": {float64(7)},
+			}))
 			testify.NoError(t, err)
 		})
 		testify.Equal(t, api.FlowCompleted, fl.Status)
@@ -648,7 +645,6 @@ func TestParentSettledAtomically(t *testing.T) {
 							Goals: api.Goals{Steps: []api.StepID{leaf.ID}},
 							Steps: api.Steps{leaf.ID: leaf},
 						},
-						Init: api.InitArgs{},
 						Metadata: api.Metadata{
 							api.MetaParentFlowID:    string(parentID),
 							api.MetaParentStepID:    "sub",

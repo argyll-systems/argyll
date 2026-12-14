@@ -231,7 +231,7 @@ Exported APIs may instead use descriptive request, response, or state type names
 
 ### Function Signature Wrapping
 
-When a function signature is too long for one line, keep as many parameters as fit on the first line and wrap the remainder on the next line(s). Go one parameter per line only when a line would still exceed the limit.
+When a function signature is too long for one line, break after the opening paren, pack as many parameters onto each following line as fit, and close the parameter list on its own line. Go one parameter per line only when a line would still exceed the limit.
 
 Example with more parameters:
 
@@ -404,8 +404,36 @@ assert.Equal(t,
 ```
 
 ```go
-t.Fatalf("unexpected required match location: %s",
-	got.RequiredMatch.Location)
+t.Fatalf("unexpected match location: %s",
+	got.Match.Location)
+```
+
+### Multi-line Calls with a Leading Message
+
+A wrapped `fmt.Errorf` keeps its format string on the first line, and a wrapped `slog` call keeps its message there. Both break after that argument, pack the rest to the limit, and close on the last argument:
+
+```go
+return fmt.Errorf("%w: %s for attribute %q",
+	ErrMatchNotAllowed, s.Role, name)
+```
+
+```go
+slog.Error("Flow index event decode failed",
+	slog.String("aggregate_id", ev.AggregateID.String()),
+	slog.Int64("sequence", ev.Sequence))
+```
+
+### Multi-line `events.Raise`
+
+A wrapped `events.Raise` keeps the aggregator and event type on the first line, puts the event on the next, and closes on its own line:
+
+```go
+return events.Raise(tx.ag, api.EventTypeStepUpdated,
+	api.StepUpdatedEvent{
+		Step:   st,
+		Spaces: spaces,
+	},
+)
 ```
 
 Every other wrapped call breaks after the opening paren, with a trailing comma and the closing paren on its own line:

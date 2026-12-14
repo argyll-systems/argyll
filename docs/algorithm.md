@@ -8,7 +8,7 @@ This is pseudocode for Argyll's execution algorithm, including planning, flow ad
 
 ```text
 Flow:
-    plan, init attributes, executions, metadata, tags
+    plan (including its init), init attributes, executions, metadata, tags
     status = ACTIVE | COMPLETED | FAILED
     createdAt, completedAt, deactivatedAt, error
 
@@ -88,9 +88,8 @@ EMIT(type, data):
 REDUCE(flow, event):
     flow_started:
         create ACTIVE flow and PENDING execution for each planned step
-        record every init name, including names declared with zero values
-        append each init value with SetAt = event.timestamp and no producer
-        record the Feed snapshot carried by the event
+        record every plan.init name, including names declared with zero values
+        append each plan.init value with SetAt = event.timestamp and no producer
         set createdAt and lastUpdated
     step_started:
         freeze step inputs and create PENDING work items with assigned tokens
@@ -138,15 +137,19 @@ CREATE_PLAN(request):
     select catalog steps in the requested space, or all steps
     require valid, nonempty goal sets and existing goal step IDs
     build attribute -> provider dependencies
-    satisfied := names declared in init, even with zero values
+    satisfied := names declared in init, even with zero values, and placeholder names
     available := satisfied
     satisfiableSteps := empty
+    reachable := steps the goals reach through the providers of their inputs
+    SNAPSHOT_FEED of every Feed a reachable step reads
 
     REPEAT until no progress:
-        FOR each candidate step not already satisfiable:
-            IF init contains a value for a required collect:NONE input:
+        FOR each reachable step not already satisfiable:
+            IF BLOCKED_INPUTS(step) is nonempty:
                 CONTINUE
             IF any required input other than collect:NONE is not available:
+                CONTINUE
+            IF GATE_CLOSED(step):
                 CONTINUE
             add step to satisfiableSteps
             add its output names to available
@@ -158,57 +161,99 @@ CREATE_PLAN(request):
         add visited to visitedAcrossSets
     visited := visitedAcrossSets
 
-    build plan.steps from included steps
-    build provider edges from declared outputs that init leaves undeclared
-    build consumer edges for their inputs supplied by init or planned providers
-    record missing external required inputs
-    classify visited, excluded steps as satisfied, blocked, or missing
+    record the request's init as plan.init
+    build plan.steps from included steps, in step ID order
+    build provider edges from the outputs of included steps whose gate is not closed,
+        for names init and placeholders leave undeclared
+    build consumer edges for inputs that init, a placeholder, or a provider edge supplies
+    record external required inputs, sorted, whether or not init supplies them
+    classify visited and reported steps that are not included
+        as satisfied, blocked, or missing
     copy the catalog schema of every attribute name the included steps declare
+    record SNAPSHOT_FEED of every Feed an included step reads as plan.feedValues
 
-    FOR each included step with child goals:
+    FOR each included step with child goals, in step ID order:
+        IF GATE_CLOSED(step): CONTINUE, since the step skips and starts no child flow
         reject recursive nesting through an ancestor step
         select the child's configured catalog space
-        derive placeholder init names from guaranteed parent-step inputs:
-            required, const, meta, and optional inputs with defaults
-        recursively build and attach the child's plan
+        CHILD_INIT(step)
+        recursively build and attach the child's plan, sharing this plan's Feed snapshots
 
     RETURN plan
+
+CHILD_INIT(step):
+    FOR each input the parent step is guaranteed to pass, under its mapped name:
+        a const input, unless a selector reshapes it: its parsed value becomes child init
+        a feed input, unless a selector reshapes it: SNAPSHOT_FEED becomes child init
+        any other guaranteed input: a placeholder name
+            required inputs and optional inputs with defaults, except collect:NONE
+    metadata and collect:NONE do not guarantee a child argument
+    placeholders count as declared names, but their values arrive only when the child starts,
+        so a match gate that reads one is UNKNOWN and prunes nothing
+
+SNAPSHOT_FEED(feed):
+    before a plan prunes by match, read each Feed that a step its goals can reach reads,
+        once for the whole plan tree, keeping each value or error
+    a Feed missing from the catalog, or a planner with no Feed reader, is a read error
+    a read error fails planning when the plan needs the value
 
 COLLECT_PLAN_STEP(step):
     IF already visited: RETURN
     mark visited
-    IF a required collect:NONE input has nonempty init values:
-        record blocked inputs
+    IF the step has outputs and all are already declared: RETURN
+    IF BLOCKED_INPUTS(step) is nonempty:
+        record them as blocking the step
         RETURN
 
-    gate := combined required-match status using init values
-        init provider state is complete when init declares the name
-        a match-evaluation error makes this planning gate UNKNOWN
+    include step
+    gate := PLANNING_GATE(step)
+    IF gate is UNMATCHED:
+        record the step's match-gated inputs that init declares as externally required
+        RETURN, since a closed step skips and needs no other input
 
     FOR each input name:
-        IF gate is UNMATCHED and input has no required-match predicate:
-            CONTINUE
-        IF init satisfies this input:
-            mark providers whose outputs are all init-satisfied as visited
+        external := input is required AND (gate is MATCHED or NOT_GATED
+                                           OR the input has a match predicate)
+        IF init or a placeholder satisfies this input:
+            report providers whose outputs are all init-satisfied for exclusion
+            IF external: record the input as externally required
             CONTINUE
 
         providers := catalog providers for this input
+        FOR each provider where GATE_CLOSED(provider):
+            record the names that closed its gate as blocking it
+            report it for exclusion without visiting it
+            remove it from providers
         selected := providers whose required inputs are speculatively satisfiable
         IF collect is ALL and selected excludes any provider:
             treat input as having no selected providers
         ELSE:
-            mark rejected providers visited for exclusion reporting
+            report rejected providers for exclusion
             FOR each selected provider:
-                mark provider needed
                 COLLECT_PLAN_STEP(provider)
 
-        IF input is required and has neither a selected provider nor init:
+        IF external and the input has no selected provider:
             NONE never requires an external value
-            defer missing-input demand when an unresolved/closed match gate
-                permits the step to be skipped without this input
             otherwise record the input as externally required
 
-    include step if another step needs it, or its outputs are not all satisfied
+BLOCKED_INPUTS(step):
+    RETURN, sorted, the required collect:NONE inputs without a match predicate
+        that init declares with values or that are placeholders
+    a match predicate on a collect:NONE input decides through the gate instead
+
+PLANNING_GATE(step):
+    evaluated once per step and plan, against values fixed for the plan
+    FOR each required or feed input with a match predicate, in name order:
+        init values are its candidates, complete when init declares the name
+        a feed input's only candidate is SNAPSHOT_FEED, complete once read
+        a placeholder or undeclared name has no candidates and is incomplete
+        status := MATCH_STATUS(input, candidates, completeness)
+        IF the evaluation fails: RETURN UNKNOWN, before any other decision
+    RETURN UNMATCHED with every unmatched name if any, otherwise
+        UNKNOWN if any, otherwise MATCHED if any, otherwise NOT_GATED
+
+GATE_CLOSED(step):
+    RETURN PLANNING_GATE(step) is UNMATCHED
 
 INIT_SATISFIES_INPUT(input):
     RETURN init declares the name, regardless of collect mode or predicate
@@ -221,7 +266,7 @@ OUTPUTS_ALREADY_SATISFIED(step):
 
 An attribute name accepts any JSON value until the catalog registers a JSON Schema for it. A plan copies the schemas of the names its steps declare, including the child plans it precomputes, so a long-lived flow keeps the schemas it started with. The engine checks schemas when steps and schemas are registered, against const values and optional defaults, and passes runtime values through as they arrive. Registration also checks that a step's typed inputs satisfy the input shape each of its Argyll Expressions needs, as argex infers it. Each input takes its schema's shape under its collection policy: an array for `some` and `all`, one item at a time under `for_each`, possibly absent when optional, and any value after an input selector. A `match` script reads one candidate value. A Script Step's result shape must satisfy the schema of each output it produces. Lua scripts, metric selectors, feed folds, and space selectors stay untyped.
 
-The preview planner uses the same traversal: it selects strict providers when any exist, otherwise it includes all candidate providers for that input. A submitted plan validates its external required inputs against the names declared in init before execution.
+The preview planner uses the same traversal: it selects strict providers when any exist, otherwise it includes all candidate providers for that input. A plan's required list names every external required input, so the inputs still missing are the required names its init does not declare.
 
 An init key is a declaration of intent. Its presence states that the listed values, possibly none, are the resolved values for that name. Its absence leaves the name to providers. A declared name is frozen at its init values. `INIT_SATISFIES_INPUT` prunes a declared input's providers from the plan in every collect mode, a match predicate judges the init values alone, and the plan records no provider edge for a declared name, even from a step included for its other outputs.
 
@@ -230,20 +275,63 @@ An init key is a declaration of intent. Its presence states that the listed valu
 ```text
 START_FLOW(request):
     validate request
+    IF flow request.id exists:
+        IF its plan's goal sets and init match the request: RETURN
+        RETURN flow-already-exists error
     plan := CREATE_PLAN(request)
-    START_PLAN(request.id, plan, request.init, request.tags)
-
-START_PLAN(id, plan, options):
     TRANSACT:
+        join flow request.id
+        IF another start won: repeat the goal sets and init check above
+        BEGIN_PLAN(request.id, plan, request.tags)
+
+POST /engine/flows/plan:
+    validate the request
+    VALIDATE_PLAN(request.plan)
+    BEGIN_PLAN(request.id, request.plan, request.tags)
+
+VALIDATE_PLAN(tree):
+    FOR each plan in the supplied tree:
+        VALIDATE_STRUCTURE(plan)
+        reject cycles from consumer inputs through the plan's listed providers
+        reject a Flow Step that expands again on the same child path
+        compile each schema once for this plan
+        check each Step against its compiled schemas and validate Feed folds
+        require child plans to match their parent Steps' goals
+        allow an absent child plan when the parent Step's gate is closed
+        check satisfied outputs against init and guaranteed child placeholders
+        check both ends of each dependency between planned Steps
+        require external inputs without providers or init to appear in required,
+            following the same match and collection rules as COLLECT_PLAN_STEP
+        allow optional parent inputs to supply required child inputs at dispatch
+
+BEGIN_PLAN(id, plan, options):
+    TRANSACT or reuse the current transaction:
         join flow id
-        validate parent metadata and external required init inputs
         IF flow already exists:
-            IF original start matches id, goal sets, and init: RETURN
+            IF its plan equals plan: RETURN
             RETURN flow-already-exists error
-        feeds := SNAPSHOT_FEEDS(plan)
-        EMIT flow_started(plan, init, feeds, metadata, tags)
+        validate parent metadata
+        require plan.init to declare every name in plan.required
+        EMIT flow_started(plan, metadata, tags)
         ADVANCE_FLOW()
+
+VALIDATE_STRUCTURE(plan):
+    require at least one goal set
+    require every goal to be planned or excluded
+    require every Step to match its ID and to be absent from exclusions
+    require disjoint exclusions and at least one output for each satisfied Step
+    require every attribute edge and child plan to name a planned Step
+    require each provider to declare the named output or metric
+    require each consumer to declare the named required or optional input
+    require each fold to name a Feed and at least one planned source producing a folded name
+    require plan.feedValues to hold every Feed a planned step reads
 ```
+
+The HTTP handler calls `ValidatePlan` once for the supplied tree before calling `StartPlan`. Embedded `StartPlan` trusts its caller and enters `BEGIN_PLAN` directly. Embedded applications can call `ValidatePlan` for plans from other sources. Each Flow checks required inputs when it starts, since a child only receives its runtime values at dispatch.
+
+With authentication enabled, `POST /engine/flows` requires at least `operator`. The Planner role (`planner`) also permits `POST /engine/flows/plan`, which accepts executable Steps outside the catalog. Admins inherit both permissions.
+
+The plan carries its own init. Only the Flow ID, tags, and parent metadata stay outside. Explicit plan retries compare the serialized plans after a pointer check. Goal-based starts compare goals and init before planning and again inside the transaction, so concurrent requests can share the winning Flow even when their Feed snapshots differ. Child plans bind runtime inputs at dispatch.
 
 ## Collect policy and match gates
 
@@ -313,15 +401,26 @@ MATCH_STATUS(input, candidateValues, providers):
 
 CLOSED_MATCH_INPUTS(step):
     result := empty
-    FOR each required input with a match predicate:
-        providers := PROVIDER_SUMMARY(input.name)
+    FOR each required or feed input with a match predicate, in name order:
+        IF input is a feed input:
+            candidates := plan.feedValues of its Feed
+            providers := terminal and all succeeded
+        ELSE:
+            candidates := all recorded values
+            providers := PROVIDER_SUMMARY(input.name)
         IF NOT providers.terminal: CONTINUE
-        IF MATCH_STATUS(input, all recorded values, providers) = UNMATCHED:
+        status := MATCH_STATUS(input, candidates, providers)
+        IF the evaluation fails: RETURN the error, naming the input
+        IF status = UNMATCHED:
             append input.name to result
-    RETURN sorted result
+    RETURN result
 ```
 
-Combined planning match status is UNMATCHED if any gate is unmatched, otherwise UNKNOWN if any is unknown, otherwise MATCHED if any is matched, otherwise NOT_GATED. Runtime closed-match checks wait for terminal providers before using a match gate to skip the step.
+Combined planning match status is UNMATCHED if any gate is unmatched, otherwise UNKNOWN if any is unknown, otherwise MATCHED if any is matched, otherwise NOT_GATED. An evaluation error outranks every decision in any order: the planner treats the gate as UNKNOWN and prunes nothing, and at runtime `CLOSED_MATCH_INPUTS` returns the error, so the step fails with it instead of skipping. Runtime closed-match checks wait for terminal providers before using a match gate to skip the step.
+
+A feed input's match predicate gates its step like a required input's, against the one value the plan captured. That value is fixed when the plan is created, so the planner decides the gate, and a closed gate prunes the providers of the step's other inputs as an init declaration would.
+
+A step whose gate init values or Feed snapshots already close is never selected as a provider, in a created plan or a preview. It would only skip, so the planner selects its alternatives instead, or records the input as externally required when none remain, and reports the step as blocked by its closed inputs. A goal step with a closed gate stays in the plan, where it skips.
 
 ## Required readiness and optional decisions
 
@@ -360,7 +459,7 @@ FULFILLED_AT(mode, accepted, latestProviderAt):
 OPTIONAL_DECISION(step, input, anchor, now):
     IF anchor is NOT_READY: RETURN WAIT_WITHOUT_TIMER
     values := INPUT_VALUES(input.name, input)
-    IF obtaining values failed: RETURN WAIT_WITHOUT_TIMER
+    IF obtaining values failed: RETURN ERROR(the error, naming the input)
 
     IF input.deadline = 0:
         accepted := values whose producing execution's completion.Seq
@@ -386,8 +485,10 @@ OPTIONAL_DECISION(step, input, anchor, now):
 OPTIONAL_DECIDED(step, input, now):
     anchor := REQUIRED_READY_AT(step)
     IF computing anchor failed: RETURN FALSE
-    RETURN OPTIONAL_DECISION(step, input, anchor, now) is USE or FALLBACK
+    RETURN OPTIONAL_DECISION(step, input, anchor, now) is USE, FALLBACK, or ERROR
 ```
+
+An ERROR decision counts as decided, so the step starts and preparation fails it with the error.
 
 For Deadline 0, init values qualify at sequence zero. Provider completion, failure, or skipping after the required anchor cannot establish collection satisfaction at that anchor. In particular, a subsequent unneeded-provider skip cannot turn `collect: none` from FALLBACK into confirmed absence. For a positive interval, only values strictly before expiry extend the window. Provider completion without a value does not extend it. Fallback uses the configured JSON default, or omits the input when no default exists. Neither timeout nor impossible collection uses partial results.
 
@@ -437,13 +538,14 @@ HAS_INPUT_PROVIDER(name):
 CAN_STEP_COMPLETE(step):
     IF plan excludes step as already satisfied: RETURN TRUE
     IF step is terminal: RETURN step.status = COMPLETED
-    IF computing closed-match inputs fails: RETURN FALSE
-    IF closed-match inputs are nonempty: RETURN TRUE
-        // Preparation can intentionally skip this step
+    IF computing closed-match inputs fails OR they are nonempty: RETURN TRUE
+        // Preparation records the skip, or the failure and its cause
     IF any required-match input still has nonterminal providers: RETURN TRUE
 
     FOR each required input:
         hasValue := HAS_INPUT_VALUE(input.name, input)
+        IF HAS_INPUT_VALUE failed: RETURN TRUE
+            // Preparation records the failure
         supplied := hasValue OR HAS_INPUT_PROVIDER(input.name)
         declared := init declares input.name
         NONE: possible := NOT hasValue
@@ -462,18 +564,21 @@ FLOW_FAILED():
 
 HAS_INPUT_VALUE(name, input):
     values, error := INPUT_VALUES(name, input)
-    RETURN no error AND values is nonempty
+    IF error: RETURN the error
+    RETURN values is nonempty
 
 NEEDS_OUTPUT(name, scope, now):
     FOR each planned consumer of name:
         IF consumer is not PENDING or not in scope: CONTINUE
         input := consumer's attribute named name
         IF input is absent: CONTINUE
-        IF closed-match evaluation succeeds and finds closed inputs: CONTINUE
+        IF closed-match evaluation fails or finds closed inputs: CONTINUE
+            // The consumer skips or fails without this output
         IF input is optional AND OPTIONAL_DECIDED(consumer, input, now):
             CONTINUE
         IF init declares name: CONTINUE
         hasValue := HAS_INPUT_VALUE(name, input)
+        IF HAS_INPUT_VALUE failed: CONTINUE
         IF input.collect = ALL AND NOT CAN_COLLECT_ALL(name): CONTINUE
         IF NOT hasValue OR input.collect != FIRST: RETURN TRUE
     RETURN FALSE
@@ -523,7 +628,7 @@ CAN_START(step, now):
     anchor := REQUIRED_READY_AT(step)
     IF computing anchor failed: RETURN TRUE
     IF anchor is NOT_READY: RETURN FALSE
-    RETURN every optional input's decision is USE or FALLBACK
+    RETURN every optional input's decision is USE, FALLBACK, or ERROR
 
 START_READY_PENDING_STEPS():
     WHILE flow is not terminal:
@@ -549,10 +654,14 @@ COLLECT_STEP_INPUTS(step):
         IF const:
             result[name] := parsed JSON constant, or null if invalid JSON
             CONTINUE
-        IF not an input: CONTINUE
+        IF feed:
+            result[name] := plan.feedValues[its Feed], the value the plan captured
+            CONTINUE
+        IF not a required or optional input: CONTINUE
 
         IF optional:
             decision := OPTIONAL_DECISION(step, input, anchor, tx.now)
+            IF decision is ERROR: RETURN the error
             IF decision is waiting: CONTINUE
             IF decision = FALLBACK:
                 IF configured default exists:
@@ -632,7 +741,7 @@ CONTINUE_STEP_WORK(step):
 START_PENDING_WORK(step):
     require step ACTIVE
     limit := configured parallelism, default 1
-    canDispatch := local health is unknown or is not UNHEALTHY
+    canDispatch := step is a nested flow or local health is not UNHEALTHY
     started := empty
 
     FOR each work token in sorted order:
@@ -705,7 +814,7 @@ SETTLE_HANDLER_ERROR(error):
 
 ON_DISPATCH_WAKEUP(step):
     IF flow missing, terminal, deactivated, or step not ACTIVE: RETURN
-    IF due pending work has capacity but local health prevents dispatch:
+    IF due pending work has capacity but a non-flow step is locally UNHEALTHY:
         ask scheduler to retry this delivery
     ELSE:
         start eligible pending work and invoke it after commit
@@ -847,7 +956,7 @@ SCHEDULE_RETRY(step, token):
 
 ON_RETRY_WAKEUP(step, token):
     IF flow missing/terminal, step not ACTIVE, or item missing: RETURN
-    IF item is claimable but local dispatch unavailable:
+    IF item is claimable but a non-flow step is locally UNHEALTHY:
         ask scheduler to retry delivery
     IF item is not PENDING: RETURN
     IF nextRetryAt > tx.now:
@@ -924,8 +1033,10 @@ START_CHILD_FLOW(step, token, workInputs):
     childID := deterministic ID from parent flow ID, step ID, and work token
     childInit := each work input wrapped as one init value
     childMetadata := inherited metadata plus parent flow/step/token
+    IF the precomputed child plan is absent: RETURN invalid plan
+    childPlan := copy of the precomputed child plan with init = childInit
     join child aggregate in current transaction
-    START_PLAN(childID, precomputed child plan, child options)
+    BEGIN_PLAN(childID, childPlan, child options)
 
 COMPLETE_PARENT_WORK(child):
     IF child has no parent metadata: RETURN no parent
@@ -943,6 +1054,8 @@ COMPLETE_PARENT_WORK(child):
         FAIL_WORK(parent item, child error or generic child failure, usage)
     RETURN current parent
 ```
+
+A Flow Step's reported health describes the dependencies its current catalog preview would use. A closed gate excludes the steps behind it from that check. Dispatch uses the saved child plan, whose Space and Feed snapshots may differ from the preview. Each handler in that plan checks local availability when its work is due.
 
 Parent work start and child creation commit together. Child outcome and parent work settlement also commit together. Nested-flow attempts do not use the ordinary work deadline. Their child flows control completion.
 
@@ -1025,23 +1138,20 @@ FEED_KEY(feed): the Feed ID joined with a hash of its seed, fold, sorted
     flows planned under the old definition keep folding into the old key
 
 PLAN_FEEDS(catalog, steps):
-    FOR each planned Step with a feed Attribute:
-        the Feed it names, which registration guarantees, joins the plan
     FOR each Feed in the catalog:
         sources := planned Steps that output or measure one of the Feed's Attributes
             and, when the Feed names a Space, that the Space selects
         IF sources is not empty: the Feed joins the plan with its sources
 
-SNAPSHOT_FEEDS(plan):
-    FOR each Feed read by a planned Step through a feed Attribute:
-        value := the Feed's value at FEED_KEY, or its seed if it never folded
-    RETURN values by Feed ID
+SNAPSHOT_FEED(feed):
+    read once per plan tree, before match gates prune the steps that read it
+    RETURN the Feed's value at FEED_KEY, or its seed if it never folded
 
 STEP_METRICS(step, outcome):
     IF step has no metric Attribute: RETURN nothing
     metrics :=
         succeeded: whether the step completed
-        skipped: whether a predicate or required match skipped the step
+        skipped: whether a predicate, required match, or feed match skipped the step
         elapsed: milliseconds from step_started to step_completed or step_failed, or 0
             when skipped
         work:
@@ -1095,9 +1205,9 @@ FOLD_FEEDS(step, produced):
         ELSE IF result differs from current: EMIT feed_folded(result)
 ```
 
-Folds commit with `step_completed`, `step_failed`, `step_skipped`, or `flow_deactivated`. Each fold receives the watched values from one contribution. A Feed that watches both outputs and metrics from a Step receives both in one fold when they settle together, or in separate folds when they settle at different times. Folds use the Step's produced outputs, since the Flow drops outputs nothing consumes. A failed fold leaves the value as it was and the Flow unaffected. A Step with a compensator contributes its outputs at deactivation, and only from its uncompensated work. Contributions apply in the order their transactions commit, which can differ from the order Steps completed, so a fold suits Feeds best when its result is independent of that order. Each Flow, child Flows included, reads the snapshot it took at start, and folds under the Space membership it was planned with.
+Folds commit with `step_completed`, `step_failed`, `step_skipped`, or `flow_deactivated`. Each fold receives the watched values from one contribution. A Feed that watches both outputs and metrics from a Step receives both in one fold when they settle together, or in separate folds when they settle at different times. Folds use the Step's produced outputs, since the Flow drops outputs nothing consumes. A failed fold leaves the value as it was and the Flow unaffected. A Step with a compensator contributes its outputs at deactivation, and only from its uncompensated work. Contributions apply in the order their transactions commit, which can differ from the order Steps completed, so a fold suits Feeds best when its result is independent of that order. Each Flow reads the snapshot its plan captured, and child Flows read the snapshot of the plan that precomputed theirs, so a Flow tree sees one value of each Feed. Each Flow folds under the Space membership it was planned with.
 
-The engine supplies a `metric` Attribute's value. Its `selector`, in any registered language, picks or reshapes that value from the measured metrics, and registration compiles it. Metrics describe how a Step finished, so they fold with `step_completed`, `step_failed`, or a `step_skipped` that a predicate or required match decided, ahead of any compensation or deactivation. A completed or failed nested-flow Step instead folds its metrics once every child flow it started has deactivated, since a child can still report usage after the Step settles, and its `elapsed` still ends at the Step's own completion. Each metric value names its Step, so one fold can key contributions from many Steps by producer. A metric Attribute is a producer like an output: the planner gives it provider edges, and every finished Step records the metric values its consumers need as Flow Attributes. Outputs come only from completed Steps, while metrics come from completed, failed, and skipped Steps alike, so a Step that handles failures or skips can run on its provider's metrics.
+The engine supplies a `metric` Attribute's value. Its `selector`, in any registered language, picks or reshapes that value from the measured metrics, and registration compiles it. Metrics describe how a Step finished, so they fold with `step_completed`, a `step_failed` from work the Step ran, or a `step_skipped` that a predicate, required match, or feed match decided while the Flow ran, ahead of any compensation or deactivation. A Step the planner excludes never exists in the Flow, and a Step whose predicate or match fails never runs, so neither produces metrics. A completed or failed nested-flow Step instead folds its metrics once every child flow it started has deactivated, since a child can still report usage after the Step settles, and its `elapsed` still ends at the Step's own completion. Each metric value names its Step, so one fold can key contributions from many Steps by producer. A metric Attribute is a producer like an output: the planner gives it provider edges, and every finished Step records the metric values its consumers need as Flow Attributes. Outputs come only from completed Steps, while metrics come from completed, failed, and skipped Steps alike, so a Step that handles failures or skips can run on the metrics of a provider the Flow runs.
 
 ## Compensation
 

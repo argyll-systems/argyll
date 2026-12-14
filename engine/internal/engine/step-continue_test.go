@@ -10,7 +10,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/assert/wait"
 	"github.com/argyll-systems/argyll/engine/internal/event"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
-	"github.com/argyll-systems/argyll/engine/pkg/flow"
 )
 
 const (
@@ -19,6 +18,11 @@ const (
 	optionalResetWindowMS = 400
 	optionalArrivalWait   = 250 * time.Millisecond
 	optionalLongWindowMS  = 5000
+	optionalWindowWait    = 120 * time.Millisecond
+	beforeWindowWait      = 80 * time.Millisecond
+	afterWindowWait       = 180 * time.Millisecond
+	invocationWait        = 500 * time.Millisecond
+	noInvocationWait      = 100 * time.Millisecond
 )
 
 func TestOverdueOptionalRecovery(t *testing.T) {
@@ -38,7 +42,7 @@ func TestOverdueOptionalRecovery(t *testing.T) {
 		}
 		assert.NoError(t, env.SeedStartedWork(fs, fixture.plan, "token"))
 		assert.NoError(t, env.Engine.RecoverFlow(fs.FlowID))
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(optionalExpiredWait)
 		assert.NoError(t, env.Engine.RecoverFlow(fs.FlowID))
 		assert.NoError(t, env.Engine.Start())
 		assert.True(t, env.MockClient.WaitForInvocation(fixture.consumer.ID, time.Second))
@@ -121,12 +125,12 @@ func TestDefaultTimeoutBeforeProvider(t *testing.T) {
 
 		id := api.FlowID("wf-opt-timeout-default")
 		waitForWorkStarted(env, id, []api.StepID{provider.ID, consumer.ID}, func() {
-			assert.NoError(t, env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"seed": {"x"}}),
-			))
+			assert.NoError(t, env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"seed": {"x"},
+			})))
 		})
 
-		assert.True(t, env.MockClient.WaitForInvocation(provider.ID, 500*time.Millisecond))
+		assert.True(t, env.MockClient.WaitForInvocation(provider.ID, invocationWait))
 
 		fl, err := env.Engine.GetFlowState(id)
 		assert.NoError(t, err)
@@ -223,13 +227,12 @@ func TestTimeoutZeroFallsBackImmediately(t *testing.T) {
 
 		id := api.FlowID("wf-opt-timeout-zero")
 		waitForWorkStarted(env, id, []api.StepID{consumer.ID}, func() {
-			assert.NoError(t,
-				env.Engine.StartPlan(
-					id, pl, flow.WithInit(api.InitArgs{"seed": {"x"}}),
-				))
+			assert.NoError(t, env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"seed": {"x"},
+			})))
 		})
 
-		assert.True(t, env.MockClient.WaitForInvocation(consumer.ID, 120*time.Millisecond))
+		assert.True(t, env.MockClient.WaitForInvocation(consumer.ID, optionalWindowWait))
 
 		fl := env.WaitForTerminalFlow(id)
 		assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -333,21 +336,19 @@ func TestTimeoutDefaultIsStepLocal(t *testing.T) {
 
 		id := api.FlowID("wf-opt-timeout-local")
 		waitForWorkStarted(env, id, []api.StepID{provider.ID, fast.ID}, func() {
-			assert.NoError(t, env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"seed": {"x"}}),
-			))
+			assert.NoError(t, env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"seed": {"x"},
+			})))
 		})
 
-		assert.True(t, env.MockClient.WaitForInvocation(provider.ID, 500*time.Millisecond))
-		assert.False(t, env.MockClient.WaitForInvocation(strict.ID, 120*time.Millisecond))
+		assert.True(t, env.MockClient.WaitForInvocation(provider.ID, invocationWait))
+		assert.False(t, env.MockClient.WaitForInvocation(strict.ID, optionalWindowWait))
 
 		fl, err := env.Engine.GetFlowState(id)
 		assert.NoError(t, err)
 		assert.Equal(t, api.StepPending, fl.Executions[strict.ID].Status)
 		assert.Equal(t, "fallback", fl.Executions[fast.ID].Inputs["opt"])
-		if _, ok := fl.Attributes["opt"]; ok {
-			t.Fatalf("timed optional default leaked into flow attributes")
-		}
+		assert.NotContains(t, fl.Attributes, "opt")
 
 		close(releaseProvider)
 		fl = env.WaitForTerminalFlow(id)
@@ -453,19 +454,19 @@ func TestTimeoutRequiredsGateFallback(t *testing.T) {
 			assert.NoError(t, env.Engine.StartPlan(id, pl))
 		})
 
-		assert.True(t, env.MockClient.WaitForInvocation(userProvider.ID, 500*time.Millisecond))
-		assert.True(t, env.MockClient.WaitForInvocation(productProvider.ID, 500*time.Millisecond))
+		assert.True(t, env.MockClient.WaitForInvocation(userProvider.ID, invocationWait))
+		assert.True(t, env.MockClient.WaitForInvocation(productProvider.ID, invocationWait))
 
-		assert.False(t, env.MockClient.WaitForInvocation(orderCreator.ID, 80*time.Millisecond))
+		assert.False(t, env.MockClient.WaitForInvocation(orderCreator.ID, beforeWindowWait))
 		close(releaseUser)
 
 		select {
 		case <-userDone:
-		case <-time.After(500 * time.Millisecond):
+		case <-time.After(invocationWait):
 			assert.Fail(t, "timed out waiting for user provider completion")
 		}
 
-		assert.False(t, env.MockClient.WaitForInvocation(orderCreator.ID, 100*time.Millisecond))
+		assert.False(t, env.MockClient.WaitForInvocation(orderCreator.ID, noInvocationWait))
 
 		close(releaseProduct)
 		fl := env.WaitForTerminalFlow(id)
@@ -577,13 +578,13 @@ func TestTimeoutWaitsForLaterOptional(t *testing.T) {
 
 		id := api.FlowID("wf-opt-timeout-staggered")
 		waitForWorkStarted(env, id, []api.StepID{providerA.ID, providerB.ID}, func() {
-			assert.NoError(t, env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"seed": {"x"}}),
-			))
+			assert.NoError(t, env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"seed": {"x"},
+			})))
 		})
 
-		assert.False(t, env.MockClient.WaitForInvocation(consumer.ID, 80*time.Millisecond))
-		assert.True(t, env.MockClient.WaitForInvocation(consumer.ID, 180*time.Millisecond))
+		assert.False(t, env.MockClient.WaitForInvocation(consumer.ID, beforeWindowWait))
+		assert.True(t, env.MockClient.WaitForInvocation(consumer.ID, afterWindowWait))
 
 		close(releaseA)
 		close(releaseB)
@@ -686,13 +687,13 @@ func TestTimeoutStepReadyAnchor(t *testing.T) {
 
 		id := api.FlowID("wf-opt-timeout-step-ready")
 		waitForWorkStarted(env, id, []api.StepID{gate.ID, orderCreator.ID}, func() {
-			assert.NoError(t, env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"product_info": {"real-product"}}),
-			))
+			assert.NoError(t, env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"product_info": {"real-product"},
+			})))
 		})
 
-		assert.True(t, env.MockClient.WaitForInvocation(gate.ID, 500*time.Millisecond))
-		assert.False(t, env.MockClient.WaitForInvocation(userProvider.ID, 120*time.Millisecond))
+		assert.True(t, env.MockClient.WaitForInvocation(gate.ID, invocationWait))
+		assert.False(t, env.MockClient.WaitForInvocation(userProvider.ID, optionalWindowWait))
 		fl, err := env.Engine.GetFlowState(id)
 		assert.NoError(t, err)
 		assert.Equal(t, "guest", fl.Executions[orderCreator.ID].Inputs["user_info"])
@@ -797,11 +798,11 @@ func TestTimeoutAfterRequireds(t *testing.T) {
 			assert.NoError(t, env.Engine.StartPlan(id, pl))
 		})
 
-		assert.True(t, env.MockClient.WaitForInvocation(reqProvider.ID, 500*time.Millisecond))
-		assert.True(t, env.MockClient.WaitForInvocation(optProvider.ID, 500*time.Millisecond))
+		assert.True(t, env.MockClient.WaitForInvocation(reqProvider.ID, invocationWait))
+		assert.True(t, env.MockClient.WaitForInvocation(optProvider.ID, invocationWait))
 
 		close(releaseReq)
-		assert.True(t, env.MockClient.WaitForInvocation(consumer.ID, 500*time.Millisecond))
+		assert.True(t, env.MockClient.WaitForInvocation(consumer.ID, invocationWait))
 
 		fl, err := env.Engine.GetFlowState(id)
 		assert.NoError(t, err)
@@ -855,7 +856,11 @@ func TestFinalityDeadline(t *testing.T) {
 					for token := range items {
 						assert.NoError(t,
 							env.Engine.CompleteWork(
-								api.FlowStep{FlowID: fid, StepID: sid}, token, outputs, nil,
+								api.FlowStep{
+									FlowID: fid,
+									StepID: sid,
+								},
+								token, outputs, nil,
 							))
 					}
 				}
@@ -1098,13 +1103,12 @@ func TestOptionalZeroInline(t *testing.T) {
 						pl.Attributes["opt"].Consumers, other.ID,
 					)
 				}
-				pl.Steps["consumer"].Attributes["seed"].Required =
-					&api.RequiredConfig{
-						Match: &api.ScriptConfig{
-							Language: api.ScriptLangLua,
-							Source:   `return value == "ready"`,
-						},
-					}
+				seed := pl.Steps["consumer"].Attributes["seed"]
+				seed.Required = &api.RequiredConfig{}
+				seed.Match = &api.ScriptConfig{
+					Language: api.ScriptLangLua,
+					Source:   `return value == "ready"`,
+				}
 				assert.NoError(t, env.Engine.Start())
 				for sid, st := range pl.Steps {
 					if st.Type == api.StepTypeService {
@@ -1266,9 +1270,9 @@ func TestOptionalLastTimeout(t *testing.T) {
 
 		id := api.FlowID("wf-opt-last-timeout")
 		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"seed": {"x"}}),
-			)
+			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"seed": {"x"},
+			}))
 			assert.NoError(t, err)
 		})
 
@@ -1298,9 +1302,9 @@ func TestOptionalSomeTimeout(t *testing.T) {
 
 		id := api.FlowID("wf-opt-some-timeout")
 		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"seed": {"x"}}),
-			)
+			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"seed": {"x"},
+			}))
 			assert.NoError(t, err)
 		})
 
@@ -1572,10 +1576,9 @@ func registerOptionalWindow(
 
 func startOptionalPlan(t *testing.T, env *helpers.TestEngineEnv, pl *api.ExecutionPlan) {
 	t.Helper()
-	assert.NoError(t,
-		env.Engine.StartPlan(
-			"window", pl, flow.WithInit(api.InitArgs{"seed": {"ready"}}),
-		))
+	assert.NoError(t, env.Engine.StartPlan("window", pl.SetInit(api.InitArgs{
+		"seed": {"ready"},
+	})))
 }
 
 func completeOptionalWork(
@@ -1589,7 +1592,11 @@ func completeOptionalWork(
 	for token := range items {
 		assert.NoError(t,
 			env.Engine.CompleteWork(
-				api.FlowStep{FlowID: fl.ID, StepID: sid}, token, outputs, nil,
+				api.FlowStep{
+					FlowID: fl.ID,
+					StepID: sid,
+				},
+				token, outputs, nil,
 			))
 	}
 }

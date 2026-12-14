@@ -49,9 +49,15 @@ var stepSetters = map[string]setter[api.Step]{
 
 var httpSetters = map[string]setter[api.HTTPConfig]{
 	timeoutProp: func(h *api.HTTPConfig, v string) error {
-		ms, err := parseMillis(Option{Key: timeoutProp, Value: v})
+		ms, err := parseMillis(Option{
+			Key:   timeoutProp,
+			Value: v,
+		})
+		if err != nil {
+			return err
+		}
 		h.Invoke.Timeout = ms
-		return err
+		return nil
 	},
 }
 
@@ -61,7 +67,10 @@ var workSetters = map[string]setter[api.WorkConfig]{
 		return nil
 	},
 	maxRetriesProp: func(w *api.WorkConfig, v string) error {
-		n, err := parseInt(Option{Key: maxRetriesProp, Value: v})
+		n, err := parseInt(Option{
+			Key:   maxRetriesProp,
+			Value: v,
+		})
 		if err != nil {
 			return err
 		}
@@ -69,7 +78,10 @@ var workSetters = map[string]setter[api.WorkConfig]{
 		return nil
 	},
 	initBackoffProp: func(w *api.WorkConfig, v string) error {
-		ms, err := parseMillis(Option{Key: initBackoffProp, Value: v})
+		ms, err := parseMillis(Option{
+			Key:   initBackoffProp,
+			Value: v,
+		})
 		if err != nil {
 			return err
 		}
@@ -77,7 +89,10 @@ var workSetters = map[string]setter[api.WorkConfig]{
 		return nil
 	},
 	maxBackoffProp: func(w *api.WorkConfig, v string) error {
-		ms, err := parseMillis(Option{Key: maxBackoffProp, Value: v})
+		ms, err := parseMillis(Option{
+			Key:   maxBackoffProp,
+			Value: v,
+		})
 		if err != nil {
 			return err
 		}
@@ -85,7 +100,10 @@ var workSetters = map[string]setter[api.WorkConfig]{
 		return nil
 	},
 	parallelismProp: func(w *api.WorkConfig, v string) error {
-		n, err := parseInt(Option{Key: parallelismProp, Value: v})
+		n, err := parseInt(Option{
+			Key:   parallelismProp,
+			Value: v,
+		})
 		if err != nil {
 			return err
 		}
@@ -93,7 +111,10 @@ var workSetters = map[string]setter[api.WorkConfig]{
 		return nil
 	},
 	memoTTLProp: func(w *api.WorkConfig, v string) error {
-		ms, err := parseMillis(Option{Key: memoTTLProp, Value: v})
+		ms, err := parseMillis(Option{
+			Key:   memoTTLProp,
+			Value: v,
+		})
 		if err != nil {
 			return err
 		}
@@ -105,9 +126,15 @@ var workSetters = map[string]setter[api.WorkConfig]{
 // applied after the role, so each setter finds the config it writes into
 var attrSetters = map[string]setter[api.AttributeSpec]{
 	compensatedProp: func(s *api.AttributeSpec, v string) error {
-		on, err := parseFlag(Option{Key: compensatedProp, Value: v})
+		on, err := parseFlag(Option{
+			Key:   compensatedProp,
+			Value: v,
+		})
+		if err != nil {
+			return err
+		}
 		s.Compensated = on
-		return err
+		return nil
 	},
 	defaultProp: func(s *api.AttributeSpec, v string) error {
 		if s.Optional == nil {
@@ -141,9 +168,15 @@ var attrSetters = map[string]setter[api.AttributeSpec]{
 		if s.Optional == nil {
 			return roleError(deadlineProp, api.RoleOptional)
 		}
-		ms, err := parseMillis(Option{Key: deadlineProp, Value: v})
+		ms, err := parseMillis(Option{
+			Key:   deadlineProp,
+			Value: v,
+		})
+		if err != nil {
+			return err
+		}
 		s.Optional.Deadline = ms
-		return err
+		return nil
 	},
 	collectProp: func(s *api.AttributeSpec, v string) error {
 		switch {
@@ -157,7 +190,10 @@ var attrSetters = map[string]setter[api.AttributeSpec]{
 		return nil
 	},
 	forEachProp: func(s *api.AttributeSpec, v string) error {
-		on, err := parseFlag(Option{Key: forEachProp, Value: v})
+		on, err := parseFlag(Option{
+			Key:   forEachProp,
+			Value: v,
+		})
 		if err != nil || !on {
 			return err
 		}
@@ -172,14 +208,15 @@ var attrSetters = map[string]setter[api.AttributeSpec]{
 		return nil
 	},
 	matchTag: func(s *api.AttributeSpec, v string) error {
-		if s.Required == nil {
-			return roleError(matchTag, api.RoleRequired)
+		if !s.IsMatchable() {
+			return fmt.Errorf("%w: %q needs role %q, %q, or %q",
+				ErrBadProp, matchTag, api.RoleRequired, api.RoleOptional, api.RoleFeed)
 		}
 		cfg := &api.ScriptConfig{}
 		if !parseScript(cfg, v) {
 			return fmt.Errorf("%w: %w: %q", ErrBadProp, ErrScriptExpected, matchTag)
 		}
-		s.Required.Match = cfg
+		s.Match = cfg
 		return nil
 	},
 	mappingProp: func(s *api.AttributeSpec, v string) error {
@@ -307,14 +344,14 @@ func initMapping(s *api.AttributeSpec, prop string) (*api.MappingConfig, error) 
 }
 
 func parseScript(cfg *api.ScriptConfig, value string) bool {
-	language, script, prefixed := strings.Cut(value, optionAssign)
+	language, src, prefixed := strings.Cut(value, optionAssign)
 	language = strings.TrimSpace(language)
 	known := language == api.ScriptLangLua || language == api.ScriptLangArgyll
 	if !prefixed || !known {
 		return false
 	}
 	cfg.Language = language
-	cfg.Source = strings.TrimSpace(script)
+	cfg.Source = strings.TrimSpace(src)
 	return cfg.Source != ""
 }
 

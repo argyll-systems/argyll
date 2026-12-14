@@ -350,6 +350,28 @@ describe("useStepEditorForm", () => {
       expect(result.current.attributes[0].matchScript).toBe("value.foo");
     });
 
+    it("keeps match script when switching to feed", () => {
+      const { result } = renderHook(() =>
+        useStepEditorForm({ step: null, onUpdate, onClose })
+      );
+
+      act(() => {
+        result.current.addAttribute();
+      });
+
+      const attrId = result.current.attributes[0].id;
+
+      act(() => {
+        result.current.updateAttribute(attrId, "matchScript", "value < 5");
+      });
+
+      act(() => {
+        result.current.updateAttribute(attrId, "role", "feed");
+      });
+
+      expect(result.current.attributes[0].matchScript).toBe("value < 5");
+    });
+
     it("clears match script for non-input roles", () => {
       const { result } = renderHook(() =>
         useStepEditorForm({ step: null, onUpdate, onClose })

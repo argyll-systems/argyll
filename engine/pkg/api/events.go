@@ -96,8 +96,6 @@ type (
 	// FlowStartedEvent is emitted when a flow execution begins
 	FlowStartedEvent struct {
 		Plan     *ExecutionPlan `json:"plan"`
-		Init     InitArgs       `json:"init"`
-		Feeds    FeedValues     `json:"feeds,omitempty"`
 		Metadata Metadata       `json:"metadata,omitempty"`
 		Tags     Tags           `json:"tags,omitempty"`
 		FlowID   FlowID         `json:"flow_id"`
@@ -258,9 +256,11 @@ type (
 		Error  string `json:"error"`
 	}
 
+	// EventType names the kind of event an aggregate records
 	EventType string
 )
 
+// Event types of the catalog, cluster, Feed, and flow aggregates
 const (
 	EventTypeStepRegistered     EventType = "step_registered"
 	EventTypeStepUnregistered   EventType = "step_unregistered"

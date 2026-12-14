@@ -10,7 +10,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/internal/assert/wait"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
-	"github.com/argyll-systems/argyll/engine/pkg/flow"
 )
 
 func TestSetAttribute(t *testing.T) {
@@ -110,8 +109,11 @@ func TestFailedFanOutSettlesPending(t *testing.T) {
 			},
 			Attributes: api.AttributeSpecs{
 				"item": {
-					Role:     api.RoleRequired,
-					Required: &api.RequiredConfig{ForEach: true},
+					Role: api.RoleRequired,
+					Required: &api.RequiredConfig{
+						Collect: api.InputCollectAll,
+						ForEach: true,
+					},
 				},
 				"result": {Role: api.RoleOutput},
 			},
@@ -120,9 +122,9 @@ func TestFailedFanOutSettlesPending(t *testing.T) {
 			Goals: api.Goals{Steps: []api.StepID{st.ID}},
 			Steps: api.Steps{st.ID: st},
 		}
-		testify.NoError(t, env.Engine.StartPlan("fan-fail", pl,
-			flow.WithInit(api.InitArgs{"item": {[]any{1, 2, 3}}}),
-		))
+		testify.NoError(t, env.Engine.StartPlan("fan-fail", pl.SetInit(api.InitArgs{
+			"item": {1, 2, 3},
+		})))
 		testify.NoError(t, env.Engine.RecoverFlow("fan-fail"))
 		fl, err := env.Engine.GetFlowState("fan-fail")
 		testify.NoError(t, err)
@@ -394,9 +396,9 @@ func TestOutputMapping(t *testing.T) {
 
 		id := api.FlowID("wf-output-mapping")
 		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"input": {"value"}}),
-			)
+			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"input": {"value"},
+			}))
 			testify.NoError(t, err)
 		})
 		testify.Equal(t, api.FlowCompleted, fl.Status)
@@ -433,9 +435,9 @@ func TestOutputMappingWithRename(t *testing.T) {
 
 		id := api.FlowID("wf-output-rename")
 		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"input": {"test"}}),
-			)
+			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"input": {"test"},
+			}))
 			testify.NoError(t, err)
 		})
 		testify.Equal(t, api.FlowCompleted, fl.Status)

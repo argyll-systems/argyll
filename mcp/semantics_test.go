@@ -168,8 +168,8 @@ func TestRegistrationPreserved(t *testing.T) {
 		"http":{"invoke":{"endpoint":"https://service/order","mode":"async","method":"PUT"},
 		"compensate":{"endpoint":"https://service/undo","method":"DELETE"},
 		"health":"https://service/health"},
-		"attributes":{"input":{"role":"optional","optional":{"collect":"all","for_each":true,
-		"default":"[]","match":{"language":"argyll","source":"true"},
+		"attributes":{"input":{"role":"optional","match":{"language":"argyll","source":"true"},
+		"optional":{"collect":"all","for_each":true,"default":"[]",
 		"mapping":{"name":"body","selector":{"language":"lua","source":"return value"}}}}},
 		"predicate":{"language":"argyll","source":"true"},
 		"work_config":{"max_retries":3,"parallelism":2}

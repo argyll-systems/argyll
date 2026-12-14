@@ -18,7 +18,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/engine/script"
 	"github.com/argyll-systems/argyll/engine/internal/event"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
-	"github.com/argyll-systems/argyll/engine/pkg/flow"
 	"github.com/argyll-systems/argyll/engine/pkg/step"
 	"github.com/argyll-systems/argyll/engine/pkg/step/builtins"
 	"github.com/argyll-systems/argyll/engine/pkg/util"
@@ -59,9 +58,9 @@ func TestRetryPendingParallelism(t *testing.T) {
 		id := api.FlowID("wf-retry-parallel")
 		env.WithConsumer(func(consumer *event.Consumer) {
 			w := wait.On(t, consumer)
-			err := env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"items": {"a", "b"}}),
-			)
+			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"items": {"a", "b"},
+			}))
 			assert.NoError(t, err)
 			w.ForEvents(2, wait.WorkRetryScheduledDistinct(api.FlowStep{
 				FlowID: id,
@@ -199,7 +198,6 @@ func TestRetryOnHealthyPeer(t *testing.T) {
 						Data: api.FlowStartedEvent{
 							FlowID: id,
 							Plan:   pl,
-							Init:   api.InitArgs{},
 						},
 					},
 					helpers.FlowEvent{

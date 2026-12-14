@@ -7,7 +7,6 @@ import (
 
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
-	"github.com/argyll-systems/argyll/engine/pkg/flow"
 )
 
 func TestInlineScriptChain(t *testing.T) {
@@ -59,9 +58,9 @@ func TestInlineScriptChain(t *testing.T) {
 			},
 			Required: []api.Name{"x"},
 		}
-		assert.NoError(t, env.Engine.StartPlan("wf-inline", pl,
-			flow.WithInit(api.InitArgs{"x": {float64(2)}}),
-		))
+		assert.NoError(t, env.Engine.StartPlan("wf-inline", pl.SetInit(api.InitArgs{
+			"x": {float64(2)},
+		})))
 
 		fl, err := env.Engine.GetFlowState("wf-inline")
 		assert.NoError(t, err)

@@ -1,21 +1,18 @@
 import { validateDefaultValue } from "@/utils/stepUtils";
+import { isMatchableRole } from "./stepEditorConstants";
 import { Attribute, ValidationError } from "./stepEditorTypes";
 
 function validateAttributeRole(attr: Attribute): ValidationError | null {
-  if (attr.role === "required" && attr.matchScript?.trim()) {
-    const matchLanguage = attr.matchLanguage?.trim();
-    if (!matchLanguage) {
-      return {
-        key: "stepEditor.matchLanguageRequired",
-        vars: { name: attr.name },
-      };
-    }
+  const hasMatch = isMatchableRole(attr.role) && attr.matchScript?.trim();
+  if (hasMatch && !attr.matchLanguage?.trim()) {
+    return {
+      key: "stepEditor.matchLanguageRequired",
+      vars: { name: attr.name },
+    };
   }
 
-  if (
-    (attr.role === "optional" || attr.role === "const") &&
-    attr.defaultValue
-  ) {
+  const hasDefaultRole = attr.role === "optional" || attr.role === "const";
+  if (hasDefaultRole && attr.defaultValue) {
     const validation = validateDefaultValue(attr.defaultValue);
     if (!validation.valid) {
       return {
@@ -89,7 +86,8 @@ export function validateMappings(
       attr.role === "meta" ||
       attr.role === "feed" ||
       attr.role === "metric";
-    if (isEngineSupplied && (mappingName || mappingScript)) {
+    const isMapped = !!(mappingName || mappingScript);
+    if (isEngineSupplied && isMapped) {
       return {
         key: "stepEditor.constMappingNotAllowed",
         vars: { name: attr.name },

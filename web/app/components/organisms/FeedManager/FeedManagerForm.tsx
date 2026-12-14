@@ -74,8 +74,8 @@ const FeedManagerForm: React.FC<FeedManagerFormProps> = ({ editor }) => {
           <input
             type="text"
             className={styles.input}
-            value={draft.value}
-            onChange={(e) => patchDraft({ value: e.target.value })}
+            value={draft.seed}
+            onChange={(e) => patchDraft({ seed: e.target.value })}
             placeholder={t("feedManager.seedPlaceholder")}
           />
         </div>

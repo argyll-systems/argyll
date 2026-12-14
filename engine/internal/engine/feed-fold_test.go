@@ -7,46 +7,19 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/internal/assert/wait"
 	"github.com/argyll-systems/argyll/engine/internal/event"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/events"
+	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
-const testCharge = 5.0
-
-func newChargeStep(id api.StepID) *api.Step {
-	st := helpers.NewStepWithOutputs(id, "amount")
-	return st
-}
-
-func newCompensatedChargeStep(id api.StepID) *api.Step {
-	st := newCompensatingStep(id)
-	st.Attributes["amount"] = &api.AttributeSpec{
-		Role: api.RoleOutput,
-	}
-	return st
-}
-
-func feedTotal(t *testing.T, env *helpers.TestEngineEnv) any {
-	t.Helper()
-	res, err := env.Engine.GetFeed("order-total")
-	assert.NoError(t, err)
-	return res.State.Value
-}
-
-func runChargeFlow(env *helpers.TestEngineEnv, id api.FlowID, sid api.StepID) api.FlowState {
-	return env.WaitForFlowStatus(id, func() {
-		err := env.Engine.StartFlow(api.CreateFlowRequest{
-			ID:    id,
-			Goals: api.Goals{Steps: []api.StepID{sid}},
-		})
-		assert.NoError(env.T, err)
-	})
-}
+const (
+	testCharge      = 5.0
+	concurrentFolds = 8
+)
 
 func TestFeedFoldsOnCompletion(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
@@ -220,7 +193,7 @@ func TestFeedSkipsCompensatedWork(t *testing.T) {
 		fl, err := env.Engine.GetFlowState("flow-rollback")
 		assert.NoError(t, err)
 		assert.Equal(t, api.FlowFailed, fl.Status)
-		work := fl.Executions[charge.ID].WorkItems[firstToken(fl, charge.ID)]
+		work := fl.Executions[charge.ID].WorkItems[firstToken(&fl, charge.ID)]
 		assert.Equal(t, api.WorkCompensated, work.Status)
 		assert.EqualValues(t, 0, feedTotal(t, env))
 	})
@@ -244,7 +217,7 @@ func TestFeedFoldFailureKeepsValue(t *testing.T) {
 		charge := newChargeStep("charge")
 		assert.NoError(t, env.Engine.RegisterStep(charge))
 		f := newTestFeed()
-		f.Value = `{"charges":["initial"]}`
+		f.Seed = `{"charges":["initial"]}`
 		f.Fold.Source = `
 			feed.charges[1] = amount < 0 and "negative" or "positive"
 			if amount < 0 then error("negative charge") end
@@ -255,7 +228,7 @@ func TestFeedFoldFailureKeepsValue(t *testing.T) {
 
 		runChargeFlow(env, "flow-good-fold", charge.ID)
 		want := map[string]any{"charges": []any{"positive"}}
-		require.Equal(t, want, feedTotal(t, env))
+		assert.Equal(t, want, feedTotal(t, env))
 
 		env.MockClient.SetResponse(charge.ID, api.Args{"amount": -testCharge})
 		fl := runChargeFlow(env, "flow-bad-fold", charge.ID)
@@ -267,17 +240,17 @@ func TestFeedFoldFailureKeepsValue(t *testing.T) {
 func TestFeedNonFiniteResult(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		st := newChargeStep("charge")
-		require.NoError(t, env.Engine.RegisterStep(st))
+		assert.NoError(t, env.Engine.RegisterStep(st))
 		f := newTestFeed()
 		f.Fold.Source = "return 0/0"
-		require.NoError(t, env.Engine.RegisterFeed(f))
+		assert.NoError(t, env.Engine.RegisterFeed(f))
 		env.MockClient.SetResponse(st.ID, api.Args{"amount": testCharge})
 
 		fl := runChargeFlow(env, "bad-result", st.ID)
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 		key := events.FeedKey(f.ID, f.Version())
 		state, seq, err := env.Engine.GetFeedStateSeq(key)
-		require.NoError(t, err)
+		assert.NoError(t, err)
 		assert.EqualValues(t, 1, seq)
 		assert.Empty(t, state.Version)
 		assert.EqualValues(t, 0, feedTotal(t, env))
@@ -287,12 +260,12 @@ func TestFeedNonFiniteResult(t *testing.T) {
 func TestFeedFoldsMatchingOutputsTogether(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		st := helpers.NewStepWithOutputs("source", "a", "b")
-		require.NoError(t, env.Engine.RegisterStep(st))
+		assert.NoError(t, env.Engine.RegisterStep(st))
 		f := newTestFeed()
 		f.Attributes = api.Slice[api.Name]{"b", "a"}
-		f.Value = `{"pair":"left:right","count":1}`
+		f.Seed = `{"pair":"left:right","count":1}`
 		f.Fold.Source = `return {pair = a .. ":" .. b, count = 1}`
-		require.NoError(t, env.Engine.RegisterFeed(f))
+		assert.NoError(t, env.Engine.RegisterFeed(f))
 		key := events.FeedKey(f.ID, f.Version())
 		run := func(id api.FlowID, a string, wantSeq int64) api.FeedState {
 			env.MockClient.SetResponse(st.ID, api.Args{
@@ -301,13 +274,13 @@ func TestFeedFoldsMatchingOutputsTogether(t *testing.T) {
 			})
 			runChargeFlow(env, id, st.ID)
 			state, seq, err := env.Engine.GetFeedStateSeq(key)
-			require.NoError(t, err)
-			require.Equal(t, wantSeq, seq)
+			assert.NoError(t, err)
+			assert.Equal(t, wantSeq, seq)
 			return state
 		}
 		run("matches-seed", "left", 0)
 		changed := run("changes-pair", "new", 1)
-		require.Equal(t, "new:right", changed.Value.(map[string]any)["pair"])
+		assert.Equal(t, "new:right", changed.Value.(map[string]any)["pair"])
 		assert.Equal(t, changed, run("matches-current", "new", 1))
 	})
 }
@@ -328,19 +301,155 @@ func TestFeedSnapshotGatesPredicate(t *testing.T) {
 
 		before := runChargeFlow(env, "gate-before", gate.ID)
 		assert.Equal(t, api.FlowCompleted, before.Status)
-		assert.EqualValues(t, 0, before.Feeds["order-total"])
+		assert.EqualValues(t, 0, before.Plan.FeedValues["order-total"])
 		assert.Equal(t, api.StepCompleted, before.Executions[gate.ID].Status)
 
 		runChargeFlow(env, "charge-flow", charge.ID)
 
 		after := runChargeFlow(env, "gate-after", gate.ID)
-		assert.EqualValues(t, testCharge, after.Feeds["order-total"])
+		assert.EqualValues(t, testCharge, after.Plan.FeedValues["order-total"])
 		assert.Equal(t, api.StepSkipped, after.Executions[gate.ID].Status)
 
 		// the first Flow's snapshot is unchanged by later folds
 		again, err := env.Engine.GetFlowState("gate-before")
 		assert.NoError(t, err)
-		assert.EqualValues(t, 0, again.Feeds["order-total"])
+		assert.EqualValues(t, 0, again.Plan.FeedValues["order-total"])
+	})
+}
+
+func TestFeedMatchGatesStep(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		charge := newChargeStep("charge")
+		assert.NoError(t, env.Engine.RegisterStep(charge))
+		assert.NoError(t, env.Engine.RegisterFeed(newTestFeed()))
+		gate := helpers.NewStepWithOutputs("gate", "ran")
+		gate.Attributes["total"] = &api.AttributeSpec{
+			Role: api.RoleFeed,
+			Feed: &api.FeedConfig{ID: "order-total"},
+			Match: &api.ScriptConfig{
+				Language: api.ScriptLangLua,
+				Source:   "return value < 5",
+			},
+		}
+		assert.NoError(t, env.Engine.RegisterStep(gate))
+		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
+		env.MockClient.SetResponse(gate.ID, api.Args{"ran": "yes"})
+
+		before := runChargeFlow(env, "match-before", gate.ID)
+		assert.EqualValues(t, 0, before.Plan.FeedValues["order-total"])
+		assert.Equal(t, api.StepCompleted, before.Executions[gate.ID].Status)
+
+		runChargeFlow(env, "match-charge", charge.ID)
+
+		after := runChargeFlow(env, "match-after", gate.ID)
+		assert.EqualValues(t, testCharge, after.Plan.FeedValues["order-total"])
+		ex := after.Executions[gate.ID]
+		assert.True(t, policy.StepPrunedByRequiredMatch(ex.Status, ex.Error))
+	})
+}
+
+func TestFeedMatchGatesHealth(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		charge := newChargeStep("charge")
+		assert.NoError(t, env.Engine.RegisterStep(charge))
+		assert.NoError(t, env.Engine.RegisterFeed(newTestFeed()))
+		load := helpers.NewStepWithOutputs("load", "data")
+		gate := helpers.NewStepWithOutputs("gate", "ran")
+		gate.Attributes["data"] = &api.AttributeSpec{Role: api.RoleRequired}
+		gate.Attributes["total"] = &api.AttributeSpec{
+			Role: api.RoleFeed,
+			Feed: &api.FeedConfig{ID: "order-total"},
+			Match: &api.ScriptConfig{
+				Language: api.ScriptLangLua,
+				Source:   "return value < 5",
+			},
+		}
+		wrap := &api.Step{
+			ID:   "wrap",
+			Name: "Wrap",
+			Type: api.StepTypeFlow,
+			Flow: &api.FlowConfig{
+				Goals: api.Goals{Steps: []api.StepID{gate.ID}},
+			},
+			Attributes: api.AttributeSpecs{
+				"ran": {Role: api.RoleOutput},
+			},
+		}
+		assert.NoError(t, env.Engine.RegisterSteps(load, gate, wrap))
+		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
+		base := map[api.StepID]api.HealthState{
+			load.ID: {Status: api.HealthUnhealthy, Error: "endpoint down"},
+		}
+		health := func() api.HealthState {
+			cat, err := env.Engine.GetCatalogState()
+			assert.NoError(t, err)
+			return env.Engine.ResolveHealth(helpers.Matcher(), &cat, base)[wrap.ID]
+		}
+
+		assert.Equal(t, api.HealthUnhealthy, health().Status)
+
+		runChargeFlow(env, "health-charge", charge.ID)
+
+		assert.Equal(t, api.HealthHealthy, health().Status)
+	})
+}
+
+func TestDispatchSavedFeedSnapshot(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		eng := env.Engine
+		charge := newChargeStep("charge")
+		assert.NoError(t, eng.RegisterStep(charge))
+		assert.NoError(t, eng.RegisterFeed(newTestFeed()))
+		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
+
+		remote := helpers.NewSimpleStep("remote")
+		remote.Attributes["total"] = &api.AttributeSpec{
+			Role: api.RoleFeed,
+			Feed: &api.FeedConfig{ID: "order-total"},
+			Match: &api.ScriptConfig{
+				Language: api.ScriptLangLua,
+				Source:   "return value > 0",
+			},
+		}
+		fallback := helpers.NewScriptStep("fallback", api.ScriptLangLua, "return {ok = true}", "ok")
+		wrap := newSubFlowStep("wrap", remote.ID)
+		wrap.Flow.Goals.Else = &api.Goals{Steps: []api.StepID{fallback.ID}}
+		assert.NoError(t, eng.RegisterSteps(remote, fallback, wrap))
+		req := api.ExecutionPlanRequest{Goals: api.Goals{Steps: []api.StepID{wrap.ID}}}
+		pl, err := eng.CreatePlan(req)
+		if !assert.NoError(t, err) {
+			return
+		}
+
+		runChargeFlow(env, "change-total", charge.ID)
+		assert.NoError(t, eng.RefreshStepHealth(map[api.StepID]api.HealthState{
+			remote.ID: {Status: api.HealthUnhealthy, Error: "offline"},
+		}))
+		h, err := eng.GetStepHealth(wrap.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, api.HealthUnhealthy, h.Status)
+
+		assert.NoError(t, eng.StartPlan("saved", pl))
+		saved, err := eng.GetFlowState("saved")
+		assert.NoError(t, err)
+		assert.Equal(t, api.FlowCompleted, saved.Status)
+
+		assert.NoError(t, eng.StartFlow(api.CreateFlowRequest{
+			ID:    "fresh",
+			Goals: req.Goals,
+		}))
+		fresh, err := eng.GetFlowState("fresh")
+		assert.NoError(t, err)
+		childID := api.FlowID("fresh:wrap:" + string(firstToken(&fresh, wrap.ID)))
+		child, err := eng.GetFlowState(childID)
+		if assert.NoError(t, err) {
+			assert.Equal(t, api.FlowActive, child.Status)
+			assert.EqualValues(t, testCharge, child.Plan.FeedValues["order-total"])
+			assert.Equal(t, api.StepActive, child.Executions[remote.ID].Status)
+			for _, item := range child.Executions[remote.ID].WorkItems {
+				assert.Equal(t, api.WorkPending, item.Status)
+			}
+		}
 	})
 }
 
@@ -376,8 +485,6 @@ func TestFeedChildFlowSnapshot(t *testing.T) {
 		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
 		env.MockClient.SetResponse(peek.ID, api.Args{"ran": "yes"})
 
-		// The child starts after charge folds, so its snapshot is newer than the one its parent
-		// took when it started
 		fl := env.WaitForFlowStatus("parent-feed", func() {
 			err := env.Engine.StartFlow(api.CreateFlowRequest{
 				ID:    "parent-feed",
@@ -386,13 +493,13 @@ func TestFeedChildFlowSnapshot(t *testing.T) {
 			assert.NoError(t, err)
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
-		assert.EqualValues(t, 0, fl.Feeds["order-total"])
+		assert.EqualValues(t, 0, fl.Plan.FeedValues["order-total"])
 
 		child, err := env.Engine.GetFlowState(
-			api.FlowID("parent-feed:sub:" + string(firstToken(fl, sub.ID))),
+			api.FlowID("parent-feed:sub:" + string(firstToken(&fl, sub.ID))),
 		)
 		assert.NoError(t, err)
-		assert.EqualValues(t, testCharge, child.Feeds["order-total"])
+		assert.EqualValues(t, 0, child.Plan.FeedValues["order-total"])
 	})
 }
 
@@ -421,8 +528,7 @@ func TestFeedConcurrentFolds(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterFeed(newTestFeed()))
 		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
 
-		const n = 8
-		ids := make([]api.FlowID, n)
+		ids := make([]api.FlowID, concurrentFolds)
 		for i := range ids {
 			ids[i] = api.FlowID(fmt.Sprintf("concurrent-%d", i))
 		}
@@ -438,11 +544,41 @@ func TestFeedConcurrentFolds(t *testing.T) {
 		}
 		wg.Wait()
 		env.WaitForTerminalFlows(ids, wait.DefaultTimeout)
-		assert.EqualValues(t, n*testCharge, feedTotal(t, env))
+		assert.EqualValues(t, concurrentFolds*testCharge, feedTotal(t, env))
 	})
 }
 
-func firstToken(fl api.FlowState, sid api.StepID) api.Token {
+func newChargeStep(id api.StepID) *api.Step {
+	st := helpers.NewStepWithOutputs(id, "amount")
+	return st
+}
+
+func newCompensatedChargeStep(id api.StepID) *api.Step {
+	st := newCompensatingStep(id)
+	st.Attributes["amount"] = &api.AttributeSpec{
+		Role: api.RoleOutput,
+	}
+	return st
+}
+
+func feedTotal(t *testing.T, env *helpers.TestEngineEnv) any {
+	t.Helper()
+	res, err := env.Engine.GetFeed("order-total")
+	assert.NoError(t, err)
+	return res.State.Value
+}
+
+func runChargeFlow(env *helpers.TestEngineEnv, id api.FlowID, sid api.StepID) api.FlowState {
+	return env.WaitForFlowStatus(id, func() {
+		err := env.Engine.StartFlow(api.CreateFlowRequest{
+			ID:    id,
+			Goals: api.Goals{Steps: []api.StepID{sid}},
+		})
+		assert.NoError(env.T, err)
+	})
+}
+
+func firstToken(fl *api.FlowState, sid api.StepID) api.Token {
 	for tkn := range fl.Executions[sid].WorkItems {
 		return tkn
 	}

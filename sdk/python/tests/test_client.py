@@ -7,7 +7,13 @@ import responses
 
 from argyll import Client
 from argyll.errors import ClientError, FlowError
-from argyll.types import ActionMode, Handling, StepType
+from argyll.types import (
+    ActionMode,
+    AttributeRole,
+    FeedConfig,
+    Handling,
+    StepType,
+)
 
 
 def test_client_initialization():
@@ -430,13 +436,13 @@ def test_parse_step_with_all_fields():
                     "attributes": {
                         "input": {
                             "role": "required",
+                            "match": {
+                                "language": "lua",
+                                "source": "return true",
+                            },
                             "required": {
                                 "collect": "all",
                                 "for_each": True,
-                                "match": {
-                                    "language": "lua",
-                                    "source": "return true",
-                                },
                                 "mapping": {
                                     "name": "source",
                                     "selector": {
@@ -524,6 +530,7 @@ def test_parse_step_with_all_fields():
     assert step.http.invoke.mode == ActionMode.ASYNC
     assert step.http.compensate is not None
     assert step.attributes["input"].required is not None
+    assert step.attributes["input"].match is not None
     assert step.attributes["optional"].optional is not None
     assert step.attributes["const"].const is not None
     assert step.attributes["meta"].meta is not None
@@ -538,3 +545,47 @@ def test_parse_step_with_all_fields():
     assert step.flow is not None
     assert step.flow.goals.sets() == [["step-1", "step-2"], ["step-3"]]
     assert step.handling == Handling.COMPENSATED
+
+
+@responses.activate
+def test_match_attributes_round_trip():
+    attributes = {
+        "kind": {
+            "role": "required",
+            "required": {"collect": "last"},
+            "match": {"language": "argyll", "source": 'value == "email"'},
+        },
+        "hint": {
+            "role": "optional",
+            "optional": {"collect": "all", "default": "[]"},
+            "match": {"language": "lua", "source": "return value ~= nil"},
+        },
+        "mode": {
+            "role": "feed",
+            "feed": {"id": "mode"},
+            "match": {"language": "argyll", "source": 'value == "on"'},
+        },
+    }
+    responses.add(
+        responses.GET,
+        "http://localhost:8080/engine/steps",
+        json={
+            "steps": [
+                {
+                    "id": "route",
+                    "name": "Route",
+                    "type": "service",
+                    "attributes": attributes,
+                }
+            ],
+            "count": 1,
+        },
+        status=200,
+    )
+
+    step = Client().list_steps()[0]
+    assert step.attributes["mode"].role == AttributeRole.FEED
+    assert step.attributes["mode"].feed == FeedConfig(id="mode")
+    assert {
+        name: spec.to_dict() for name, spec in step.attributes.items()
+    } == attributes

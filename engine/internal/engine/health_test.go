@@ -184,6 +184,186 @@ func TestFlowHealthIncludesPreviewSteps(t *testing.T) {
 	})
 }
 
+func TestFlowHealthInheritedFeed(t *testing.T) {
+	helpers.WithEngine(t, func(eng *engine.Engine) {
+		feed := newTestFeed()
+		load := helpers.NewStepWithOutputs("load", "data")
+		goal := helpers.NewStepWithOutputs("goal", "result")
+		goal.Attributes["data"] = &api.AttributeSpec{Role: api.RoleRequired}
+		goal.Attributes["total"] = &api.AttributeSpec{
+			Role: api.RoleRequired,
+			Match: &api.ScriptConfig{
+				Language: api.ScriptLangLua,
+				Source:   "return value > 0",
+			},
+		}
+		wrap := newSubFlowStep("wrap", goal.ID)
+		wrap.Attributes = api.AttributeSpecs{
+			"total": {
+				Role: api.RoleFeed,
+				Feed: &api.FeedConfig{ID: feed.ID},
+			},
+		}
+		cat := api.CatalogState{
+			Feeds: api.Feeds{feed.ID: feed},
+			Steps: api.Steps{wrap.ID: wrap, goal.ID: goal, load.ID: load},
+		}
+		base := map[api.StepID]api.HealthState{
+			load.ID: {Status: api.HealthUnhealthy, Error: "load failed"},
+		}
+		h := eng.ResolveHealth(eng.Matcher, &cat, base)
+		assert.Equal(t, api.HealthHealthy, h[wrap.ID].Status)
+
+		feed.Seed = "1"
+		h = eng.ResolveHealth(eng.Matcher, &cat, base)
+		assert.Equal(t, api.HealthUnhealthy, h[wrap.ID].Status)
+	})
+}
+
+func TestNestedHealthSnapshot(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		charge := newChargeStep("charge")
+		assert.NoError(t, env.Engine.RegisterStep(charge))
+		feed := newTestFeed()
+		assert.NoError(t, env.Engine.RegisterFeed(feed))
+		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
+
+		goal := helpers.NewStepWithOutputs("goal", "result")
+		inner := newSubFlowStep("inner", goal.ID)
+		outer := newSubFlowStep("outer", inner.ID)
+		for _, st := range []*api.Step{inner, goal} {
+			st.Attributes = api.AttributeSpecs{
+				"total": {
+					Role: api.RoleFeed,
+					Feed: &api.FeedConfig{ID: feed.ID},
+					Match: &api.ScriptConfig{
+						Language: api.ScriptLangLua,
+						Source:   "return value == 0",
+					},
+				},
+			}
+		}
+		cat := api.CatalogState{
+			Feeds: api.Feeds{feed.ID: feed},
+			Steps: api.Steps{outer.ID: outer, inner.ID: inner, goal.ID: goal},
+		}
+		var seen []any
+		match := func(cfg *api.ScriptConfig, value any) (bool, error) {
+			seen = append(seen, value)
+			if len(seen) == 1 {
+				runChargeFlow(env, "fold-during-health", charge.ID)
+			}
+			return env.Engine.Matcher(cfg, value)
+		}
+		env.Engine.ResolveHealth(match, &cat, nil)
+		assert.GreaterOrEqual(t, len(seen), 2)
+		for _, value := range seen {
+			assert.EqualValues(t, 0, value)
+		}
+		assert.EqualValues(t, testCharge, feedTotal(t, env))
+	})
+}
+
+func TestFlowHealthOwnFeedGate(t *testing.T) {
+	helpers.WithEngine(t, func(eng *engine.Engine) {
+		feed := newTestFeed()
+		goal := helpers.NewSimpleStep("goal")
+		wrap := newSubFlowStep("wrap", goal.ID)
+		wrap.Attributes = api.AttributeSpecs{
+			"total": {
+				Role: api.RoleFeed,
+				Feed: &api.FeedConfig{ID: feed.ID},
+				Match: &api.ScriptConfig{
+					Language: api.ScriptLangLua,
+					Source:   "return value > 0",
+				},
+			},
+		}
+		cat := api.CatalogState{
+			Feeds: api.Feeds{feed.ID: feed},
+			Steps: api.Steps{wrap.ID: wrap, goal.ID: goal},
+		}
+		base := map[api.StepID]api.HealthState{
+			goal.ID: {Status: api.HealthUnhealthy, Error: "offline"},
+		}
+		h := eng.ResolveHealth(eng.Matcher, &cat, base)
+		assert.Equal(t, api.HealthHealthy, h[wrap.ID].Status)
+		feed.Seed = "1"
+		h = eng.ResolveHealth(eng.Matcher, &cat, base)
+		assert.Equal(t, api.HealthUnhealthy, h[wrap.ID].Status)
+	})
+}
+
+func TestDispatchInheritedSpace(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		eng := env.Engine
+		outside := helpers.NewStepWithOutputs("outside", "data")
+		inside := helpers.NewScriptStep("inside", api.ScriptLangLua, "return {data = 1}", "data")
+		goal := helpers.NewScriptStep("goal", api.ScriptLangLua, "return {result = data}", "result")
+		goal.Attributes["data"] = &api.AttributeSpec{Role: api.RoleRequired}
+		inner := newSubFlowStep("inner", goal.ID)
+		outer := newSubFlowStep("outer", inner.ID)
+		outer.Flow.SpaceID = "limited"
+		for _, st := range []*api.Step{inside, goal, inner} {
+			st.Tags = api.Tags{"domain:limited"}
+		}
+		assert.NoError(t, eng.RegisterSteps(outside, inside, goal, inner))
+		assert.NoError(t, eng.RegisterSpace(api.Space{
+			ID:   "limited",
+			Name: "Limited",
+			QBE:  api.SpaceQuery{{"domain:limited"}},
+		}))
+		assert.NoError(t, eng.RegisterStep(outer))
+		assert.NoError(t, eng.RefreshStepHealth(map[api.StepID]api.HealthState{
+			outside.ID: {Status: api.HealthUnhealthy, Error: "offline"},
+		}))
+		h, err := eng.GetStepHealth(inner.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, api.HealthUnhealthy, h.Status)
+		h, err = eng.GetStepHealth(outer.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, api.HealthHealthy, h.Status)
+
+		assert.NoError(t, eng.StartFlow(api.CreateFlowRequest{
+			ID:    "limited-run",
+			Goals: api.Goals{Steps: []api.StepID{outer.ID}},
+		}))
+		fl, err := eng.GetFlowState("limited-run")
+		assert.NoError(t, err)
+		assert.Equal(t, api.FlowCompleted, fl.Status)
+	})
+}
+
+func TestNestedHealthSpace(t *testing.T) {
+	helpers.WithEngine(t, func(eng *engine.Engine) {
+		load := helpers.NewStepWithOutputs("load", "data")
+		goal := helpers.NewStepWithOutputs("goal", "result")
+		goal.Attributes["data"] = &api.AttributeSpec{Role: api.RoleRequired}
+		inner := newSubFlowStep("inner", goal.ID)
+		outer := newSubFlowStep("outer", inner.ID)
+		outer.Flow.SpaceID = "limited"
+		cat := api.CatalogState{
+			Steps: api.Steps{outer.ID: outer, inner.ID: inner, goal.ID: goal, load.ID: load},
+			Spaces: api.Spaces{
+				Defined: api.Map[api.SpaceID, api.Space]{"limited": {ID: "limited"}},
+				Selected: api.Map[api.SpaceID, api.Slice[api.StepID]]{
+					"limited": {inner.ID, goal.ID},
+				},
+			},
+		}
+		base := map[api.StepID]api.HealthState{
+			load.ID: {Status: api.HealthUnhealthy, Error: "load failed"},
+		}
+		h := eng.ResolveHealth(eng.Matcher, &cat, base)
+		assert.Equal(t, api.HealthUnhealthy, h[inner.ID].Status)
+		assert.Equal(t, api.HealthHealthy, h[outer.ID].Status)
+
+		base[inner.ID] = h[inner.ID]
+		h = eng.ResolveHealth(eng.Matcher, &cat, base)
+		assert.Equal(t, api.HealthHealthy, h[outer.ID].Status)
+	})
+}
+
 func TestGetStepHealthNotFound(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
 		h := resolveHealth(t, eng)

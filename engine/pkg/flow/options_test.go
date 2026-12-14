@@ -11,7 +11,6 @@ import (
 )
 
 func TestDefaultOptions(t *testing.T) {
-	init := api.InitArgs{"a": {"b"}}
 	meta := api.Metadata{"k": "v"}
 	tags := api.Tags{"tier:test"}
 	parent := api.FlowStep{
@@ -21,11 +20,9 @@ func TestDefaultOptions(t *testing.T) {
 	tkn := api.Token("token-1")
 
 	opts := flow.Defaults(
-		flow.WithInit(init), flow.WithMetadata(meta), flow.WithParent(parent, tkn),
-		flow.WithTags(tags),
+		flow.WithMetadata(meta), flow.WithParent(parent, tkn), flow.WithTags(tags),
 	)
 
-	assert.Equal(t, init, opts.Init)
 	assert.Equal(t, meta["k"], opts.Metadata["k"])
 	assert.Equal(t, parent.FlowID, opts.Metadata[api.MetaParentFlowID])
 	assert.Equal(t, parent.StepID, opts.Metadata[api.MetaParentStepID])
@@ -40,15 +37,12 @@ func TestApply(t *testing.T) {
 		StepID: "parent-step",
 	}
 	tkn := api.Token("token-1")
-	init := api.InitArgs{"x": {"y"}}
 	call.Apply(opts,
-		flow.WithInit(init),
 		flow.WithMetadata(api.Metadata{"m": "n"}),
 		flow.WithParent(parent, tkn),
 		flow.WithTags(api.Tags{"l:z"}),
 	)
 
-	assert.Equal(t, init, opts.Init)
 	assert.Equal(t, "n", opts.Metadata["m"])
 	assert.Equal(t, parent.FlowID, opts.Metadata[api.MetaParentFlowID])
 	assert.Equal(t, parent.StepID, opts.Metadata[api.MetaParentStepID])

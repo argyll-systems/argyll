@@ -9,29 +9,19 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
-var (
-	ErrFlowIDEmpty   = errors.New("flow ID empty")
-	ErrFlowIDInvalid = errors.New("flow ID contains invalid characters")
-	ErrFlowIDTooLong = errors.New("flow ID too long")
-	ErrGoalsRequired = errors.New("at least one goal step is required")
-	ErrTooManyGoals  = errors.New("too many goals")
-	ErrTooManyInit   = errors.New("too many init keys")
-	ErrTooManyTags   = errors.New("too many tags")
-)
-
-const (
-	MaxFlowIDLen = 256
-	MaxGoalCount = 64
-	MaxInitKeys  = 128
-	MaxTagCount  = 32
-)
-
 type (
 	// CreateFlowRequest contains parameters for starting a new flow
 	CreateFlowRequest struct {
 		ExecutionPlanRequest
 		ID   FlowID `json:"id"`
 		Tags Tags   `json:"tags,omitempty"`
+	}
+
+	// StartPlanRequest contains an execution plan to start as a new flow
+	StartPlanRequest struct {
+		Plan *ExecutionPlan `json:"plan"`
+		ID   FlowID         `json:"id"`
+		Tags Tags           `json:"tags,omitempty"`
 	}
 
 	// ExecutionPlanRequest contains parameters for creating an execution plan
@@ -152,6 +142,24 @@ type (
 	}
 )
 
+// Request size limits for starting and planning flows
+const (
+	MaxFlowIDLen = 256
+	MaxGoalCount = 64
+	MaxInitKeys  = 128
+	MaxTagCount  = 32
+)
+
+var (
+	ErrFlowIDEmpty   = errors.New("flow ID empty")
+	ErrFlowIDInvalid = errors.New("flow ID contains invalid characters")
+	ErrFlowIDTooLong = errors.New("flow ID too long")
+	ErrGoalsRequired = errors.New("at least one goal step is required")
+	ErrTooManyGoals  = errors.New("too many goals")
+	ErrTooManyInit   = errors.New("too many init keys")
+	ErrTooManyTags   = errors.New("too many tags")
+)
+
 // Sanitized returns the request, or a copy with its flow ID and every ID it references sanitized
 func (r *CreateFlowRequest) Sanitized() *CreateFlowRequest {
 	if r == nil {
@@ -170,25 +178,52 @@ func (r *CreateFlowRequest) Sanitized() *CreateFlowRequest {
 
 // Validate checks that the request has a valid flow ID and at least one goal
 func (r *CreateFlowRequest) Validate() error {
-	if err := r.validateID(); err != nil {
+	if err := validateFlowID(r.ID); err != nil {
 		return err
 	}
 	if !r.Goals.Valid() {
 		return ErrGoalsRequired
 	}
-	if len(r.Goals.AllSteps()) > MaxGoalCount {
-		return fmt.Errorf("%w: maximum is %d", ErrTooManyGoals, MaxGoalCount)
+	if err := validateGoalCount(r.Goals); err != nil {
+		return err
 	}
-	if len(r.Init) > MaxInitKeys {
-		return fmt.Errorf("%w: maximum is %d", ErrTooManyInit, MaxInitKeys)
+	if err := validateInitCount(r.Init); err != nil {
+		return err
 	}
-	if len(r.Tags) > MaxTagCount {
-		return fmt.Errorf("%w: maximum is %d", ErrTooManyTags, MaxTagCount)
+	return validateTags(r.Tags)
+}
+
+// Sanitized returns the request, or a copy with its flow ID sanitized. The plan is executed as
+// written, so starting it rejects a plan whose Steps are not valid as they stand
+func (r *StartPlanRequest) Sanitized() *StartPlanRequest {
+	if r == nil {
+		return &StartPlanRequest{}
 	}
-	if slices.Contains(r.Tags, "") {
-		return ErrTagEmpty
+	id := SanitizeID(r.ID)
+	if id == r.ID {
+		return r
 	}
-	return nil
+	res := util.MutableCopy(r)
+	res.ID = id
+	return res
+}
+
+// Validate checks the request's flow ID and tags, and that its plan stays within the limits a
+// created flow would
+func (r *StartPlanRequest) Validate() error {
+	if err := validateFlowID(r.ID); err != nil {
+		return err
+	}
+	if err := validateTags(r.Tags); err != nil {
+		return err
+	}
+	if r.Plan == nil {
+		return fmt.Errorf("%w: missing plan", ErrInvalidPlan)
+	}
+	if err := validateGoalCount(r.Plan.Goals); err != nil {
+		return err
+	}
+	return validateInitCount(r.Plan.Init)
 }
 
 // Sanitized returns the request, or a copy with its goal and Space IDs sanitized
@@ -207,14 +242,38 @@ func (r *ExecutionPlanRequest) Sanitized() *ExecutionPlanRequest {
 	return res
 }
 
-func (r *CreateFlowRequest) validateID() error {
-	if r.ID == "" {
+func validateGoalCount(goals Goals) error {
+	if len(goals.AllSteps()) > MaxGoalCount {
+		return fmt.Errorf("%w: maximum is %d", ErrTooManyGoals, MaxGoalCount)
+	}
+	return nil
+}
+
+func validateInitCount(init InitArgs) error {
+	if len(init) > MaxInitKeys {
+		return fmt.Errorf("%w: maximum is %d", ErrTooManyInit, MaxInitKeys)
+	}
+	return nil
+}
+
+func validateTags(tags Tags) error {
+	if len(tags) > MaxTagCount {
+		return fmt.Errorf("%w: maximum is %d", ErrTooManyTags, MaxTagCount)
+	}
+	if slices.Contains(tags, "") {
+		return ErrTagEmpty
+	}
+	return nil
+}
+
+func validateFlowID(id FlowID) error {
+	if id == "" {
 		return ErrFlowIDEmpty
 	}
-	if unsanitized(r.ID) {
+	if unsanitized(id) {
 		return ErrFlowIDInvalid
 	}
-	if len(r.ID) > MaxFlowIDLen {
+	if len(id) > MaxFlowIDLen {
 		return fmt.Errorf("%w: maximum is %d", ErrFlowIDTooLong, MaxFlowIDLen)
 	}
 	return nil

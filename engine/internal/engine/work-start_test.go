@@ -47,17 +47,17 @@ func TestMemoizedParallelWork(t *testing.T) {
 					},
 				}
 				fl := env.WaitForFlowStatus("warm-items", func() {
-					err := env.Engine.StartPlan("warm-items", pl,
-						flow.WithInit(api.InitArgs{"items": {"a", "b"}}),
-					)
+					err := env.Engine.StartPlan("warm-items", pl.SetInit(api.InitArgs{
+						"items": {"a", "b"},
+					}))
 					assert.NoError(t, err)
 				})
 				assert.Equal(t, api.FlowCompleted, fl.Status)
 				assert.Len(t, env.MockClient.GetInvocations(), 2)
 
-				err := env.Engine.StartPlan("memoized-items", pl,
-					flow.WithInit(api.InitArgs{"items": tt.items}),
-				)
+				err := env.Engine.StartPlan("memoized-items", pl.SetInit(api.InitArgs{
+					"items": tt.items,
+				}))
 				if !assert.NoError(t, err) {
 					return
 				}
@@ -87,11 +87,18 @@ func TestMemoizedChildFlows(t *testing.T) {
 
 		sub := &api.Step{
 			ID:   "memoized-sub",
+			Name: "Memoized Sub",
 			Type: api.StepTypeFlow,
+			Flow: &api.FlowConfig{
+				Goals: api.Goals{Steps: []api.StepID{leaf.ID}},
+			},
 			Attributes: api.AttributeSpecs{
 				"items": {
-					Role:     api.RoleRequired,
-					Required: &api.RequiredConfig{ForEach: true},
+					Role: api.RoleRequired,
+					Required: &api.RequiredConfig{
+						Collect: api.InputCollectAll,
+						ForEach: true,
+					},
 				},
 			},
 			WorkConfig: &api.WorkConfig{Parallelism: 2},
@@ -100,10 +107,13 @@ func TestMemoizedChildFlows(t *testing.T) {
 			Goals:    api.Goals{Steps: []api.StepID{sub.ID}},
 			Steps:    api.Steps{sub.ID: sub},
 			Children: map[api.StepID]*api.ExecutionPlan{sub.ID: child},
+			Attributes: api.AttributeGraph{
+				"items": {Consumers: []api.StepID{sub.ID}},
+			},
 		}
-		err := env.Engine.StartPlan("memoized-parent", pl,
-			flow.WithInit(api.InitArgs{"items": {[]any{"a", "b"}}}),
-		)
+		err := env.Engine.StartPlan("memoized-parent", pl.SetInit(api.InitArgs{
+			"items": {"a", "b"},
+		}))
 		if !assert.NoError(t, err) {
 			return
 		}
@@ -134,16 +144,16 @@ func TestDeferredAfterMemoHit(t *testing.T) {
 			},
 		}
 		fl := env.WaitForFlowStatus("warm-deferred", func() {
-			assert.NoError(t, env.Engine.StartPlan("warm-deferred", pl,
-				flow.WithInit(api.InitArgs{"items": {"a"}}),
-			))
+			assert.NoError(t, env.Engine.StartPlan("warm-deferred", pl.SetInit(api.InitArgs{
+				"items": {"a"},
+			})))
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 
 		assert.NoError(t, env.Engine.UpdateStepHealth(st.ID, api.HealthUnhealthy, "offline"))
-		assert.NoError(t, env.Engine.StartPlan("deferred", pl,
-			flow.WithInit(api.InitArgs{"items": {"a", "c"}}),
-		))
+		assert.NoError(t, env.Engine.StartPlan("deferred", pl.SetInit(api.InitArgs{
+			"items": {"a", "c"},
+		})))
 		evs, err := env.Engine.GetFlowEvents("deferred")
 		assert.NoError(t, err)
 		deferred := 0
@@ -172,18 +182,18 @@ func TestMemoizedWork(t *testing.T) {
 		}
 
 		fl := env.WaitForFlowStatus("wf-memo-1", func() {
-			assert.NoError(t, env.Engine.StartPlan("wf-memo-1", pl,
-				flow.WithInit(api.InitArgs{"input": {"value"}}),
-			))
+			assert.NoError(t, env.Engine.StartPlan("wf-memo-1", pl.SetInit(api.InitArgs{
+				"input": {"value"},
+			})))
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 		firstInvocations := env.MockClient.GetInvocations()
 		assert.NotEmpty(t, firstInvocations)
 
 		fl = env.WaitForFlowStatus("wf-memo-2", func() {
-			assert.NoError(t, env.Engine.StartPlan("wf-memo-2", pl,
-				flow.WithInit(api.InitArgs{"input": {"value"}}),
-			))
+			assert.NoError(t, env.Engine.StartPlan("wf-memo-2", pl.SetInit(api.InitArgs{
+				"input": {"value"},
+			})))
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 
@@ -385,9 +395,9 @@ func TestScriptWorkExecutes(t *testing.T) {
 		}
 
 		fl := env.WaitForFlowStatus("wf-script", func() {
-			err := env.Engine.StartPlan("wf-script", pl,
-				flow.WithInit(api.InitArgs{"x": {float64(2)}}),
-			)
+			err := env.Engine.StartPlan("wf-script", pl.SetInit(api.InitArgs{
+				"x": {float64(2)},
+			}))
 			assert.NoError(t, err)
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -431,9 +441,9 @@ func TestScriptMapping(t *testing.T) {
 		}
 
 		fl := env.WaitForFlowStatus("wf-script-mapped", func() {
-			err := env.Engine.StartPlan("wf-script-mapped", pl,
-				flow.WithInit(api.InitArgs{"amount": {float64(2)}}),
-			)
+			err := env.Engine.StartPlan("wf-script-mapped", pl.SetInit(api.InitArgs{
+				"amount": {float64(2)},
+			}))
 			assert.NoError(t, err)
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -449,8 +459,6 @@ func TestScriptMapping(t *testing.T) {
 
 func TestUnsupportedStep(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		assert.NoError(t, env.Engine.Start())
-
 		st := &api.Step{
 			ID:         "bad-step-type",
 			Name:       "Bad Step Type",
@@ -461,16 +469,9 @@ func TestUnsupportedStep(t *testing.T) {
 			Goals: api.Goals{Steps: []api.StepID{st.ID}},
 			Steps: api.Steps{st.ID: st},
 		}
-		id := api.FlowID("wf-bad-step-type")
-
-		env.WaitFor(wait.FlowFailed(id), func() {
-			assert.NoError(t, env.Engine.StartPlan(id, pl))
-		})
-
-		fl, err := env.Engine.GetFlowState(id)
-		assert.NoError(t, err)
-		assert.Equal(t, api.FlowFailed, fl.Status)
-		assert.Contains(t, fl.Error, "unsupported step type")
+		err := env.Engine.ValidatePlan(pl)
+		assert.ErrorIs(t, err, api.ErrInvalidStep)
+		assert.ErrorIs(t, err, api.ErrInvalidStepType)
 	})
 }
 
@@ -500,9 +501,9 @@ func TestParallelWorkItems(t *testing.T) {
 			},
 		}
 
-		err := env.Engine.StartPlan("wf-parallel", pl,
-			flow.WithInit(api.InitArgs{"items": {"a", "b", "c"}}),
-		)
+		err := env.Engine.StartPlan("wf-parallel", pl.SetInit(api.InitArgs{
+			"items": {"a", "b", "c"},
+		}))
 		assert.NoError(t, err)
 
 		fl := env.WaitForTerminalFlow("wf-parallel")
@@ -546,9 +547,9 @@ func TestWorkPredicate(t *testing.T) {
 
 		id := api.FlowID("wf-pred-work-item")
 		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"items": {"a", "b"}}),
-			)
+			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"items": {"a", "b"},
+			}))
 			assert.NoError(t, err)
 		})
 
@@ -649,9 +650,9 @@ func TestWorkPredicateFilters(t *testing.T) {
 						},
 					},
 				}
-				assert.NoError(t,
-					env.Engine.StartPlan("filtered", pl,
-						flow.WithInit(api.InitArgs{"items": tt.input})))
+				assert.NoError(t, env.Engine.StartPlan("filtered", pl.SetInit(api.InitArgs{
+					"items": tt.input,
+				})))
 				fl, err := env.Engine.GetFlowState("filtered")
 				assert.NoError(t, err)
 				assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -741,9 +742,9 @@ func TestLuaScriptWithInputs(t *testing.T) {
 			Required: []api.Name{"x"},
 		}
 
-		err = eng.StartPlan("wf-lua-input", pl,
-			flow.WithInit(api.InitArgs{"x": {float64(21)}}),
-		)
+		err = eng.StartPlan("wf-lua-input", pl.SetInit(api.InitArgs{
+			"x": {float64(21)},
+		}))
 		assert.NoError(t, err)
 	})
 }

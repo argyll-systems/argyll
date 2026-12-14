@@ -3,7 +3,6 @@ package engine_test
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 
@@ -11,7 +10,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/assert/wait"
 	"github.com/argyll-systems/argyll/engine/internal/event"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
-	"github.com/argyll-systems/argyll/engine/pkg/flow"
 	"github.com/argyll-systems/argyll/engine/pkg/plan"
 )
 
@@ -44,9 +42,9 @@ func TestOptionalDefaults(t *testing.T) {
 		id := api.FlowID("wf-defaults")
 		env.WithConsumer(func(consumer *event.Consumer) {
 			w := wait.On(t, consumer)
-			err := env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"input": {"value"}}),
-			)
+			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"input": {"value"},
+			}))
 			assert.NoError(t, err)
 			w.ForAll(
 				wait.WorkSucceeded(api.FlowStep{
@@ -94,9 +92,9 @@ func TestCollectFirst(t *testing.T) {
 
 		id := api.FlowID("wf-collect-first")
 		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"input": {"a", "b"}}),
-			)
+			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"input": {"a", "b"},
+			}))
 			assert.NoError(t, err)
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -141,11 +139,11 @@ func TestCollectLast(t *testing.T) {
 		waitForWorkStarted(env, id, []api.StepID{providerA.ID, providerB.ID}, func() {
 			assert.NoError(t, env.Engine.StartPlan(id, pl))
 		})
-		assert.True(t, env.MockClient.WaitForInvocation(providerA.ID, 500*time.Millisecond))
-		assert.True(t, env.MockClient.WaitForInvocation(providerB.ID, 500*time.Millisecond))
+		assert.True(t, env.MockClient.WaitForInvocation(providerA.ID, invocationWait))
+		assert.True(t, env.MockClient.WaitForInvocation(providerB.ID, invocationWait))
 
 		close(releaseA)
-		assert.False(t, env.MockClient.WaitForInvocation(consumer.ID, 100*time.Millisecond))
+		assert.False(t, env.MockClient.WaitForInvocation(consumer.ID, noInvocationWait))
 
 		close(releaseB)
 		fl := env.WaitForTerminalFlow(id)
@@ -385,8 +383,9 @@ func TestCollectSomeInit(t *testing.T) {
 
 		id := api.FlowID("wf-collect-some-init-no-provider")
 		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"data": {"ready"}}))
+			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"data": {"ready"},
+			}))
 			assert.NoError(t, err)
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -447,8 +446,9 @@ func TestEmptyInit(t *testing.T) {
 
 				id := api.FlowID("wf-empty-init-" + name)
 				fl := env.WaitForFlowStatus(id, func() {
-					err := env.Engine.StartPlan(id, pl,
-						flow.WithInit(api.InitArgs{"data": {}}))
+					err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+						"data": {},
+					}))
 					assert.NoError(t, err)
 				})
 				assert.Equal(t, tt.status, fl.Status)
@@ -642,10 +642,9 @@ func TestInputMapping(t *testing.T) {
 
 		id := api.FlowID("wf-input-mapping")
 		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{
-					"input": {map[string]any{"foo": "value"}},
-				}),
+			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"input": {map[string]any{"foo": "value"}},
+			}),
 			)
 			assert.NoError(t, err)
 		})
@@ -682,9 +681,9 @@ func TestInputRename(t *testing.T) {
 
 		id := api.FlowID("wf-input-rename")
 		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"user_email": {"test@example.com"}}),
-			)
+			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"user_email": {"test@example.com"},
+			}))
 			assert.NoError(t, err)
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -717,9 +716,6 @@ func TestPredicateRuntimeFailure(t *testing.T) {
 		name   string
 		source string
 	}{
-		{
-			name: "empty",
-		},
 		{
 			name:   "runtime error",
 			source: `error("predicate failed")`,
@@ -756,10 +752,10 @@ func TestRequiredMatchError(t *testing.T) {
 			st := helpers.NewStepWithOutputs("match-error", "result")
 			st.Attributes["value"] = &api.AttributeSpec{
 				Role: api.RoleRequired,
-				Required: &api.RequiredConfig{Match: &api.ScriptConfig{
+				Match: &api.ScriptConfig{
 					Language: api.ScriptLangLua,
 					Source:   "return value.nonexistent.field == 1",
-				}},
+				},
 			}
 			other := helpers.NewStepWithOutputs("fallback", "other")
 			pl := &api.ExecutionPlan{
@@ -771,9 +767,9 @@ func TestRequiredMatchError(t *testing.T) {
 				pl.Steps[other.ID] = other
 				env.MockClient.SetResponse(other.ID, api.Args{"other": "ok"})
 			}
-			assert.NoError(t, env.Engine.StartPlan("match-error", pl,
-				flow.WithInit(api.InitArgs{"value": {map[string]any{}}}),
-			))
+			assert.NoError(t, env.Engine.StartPlan("match-error", pl.SetInit(api.InitArgs{
+				"value": {map[string]any{}},
+			})))
 			fl, err := env.Engine.GetFlowState("match-error")
 			assert.NoError(t, err)
 			assert.Equal(t, api.StepFailed, fl.Executions[st.ID].Status)
@@ -809,9 +805,9 @@ func TestArgExNullMatch(t *testing.T) {
 		}
 
 		fl := env.WaitForFlowStatus("wf-argex-null", func() {
-			err := env.Engine.StartPlan("wf-argex-null", pl,
-				flow.WithInit(api.InitArgs{"flag": {nil}}),
-			)
+			err := env.Engine.StartPlan("wf-argex-null", pl.SetInit(api.InitArgs{
+				"flag": {nil},
+			}))
 			assert.NoError(t, err)
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -904,7 +900,7 @@ func TestMatchRoutes(t *testing.T) {
 
 				id := api.FlowID("wf-match-" + tt.name)
 				fl := env.WaitForFlowStatus(id, func() {
-					err := env.Engine.StartPlan(id, pl, flow.WithInit(tt.init))
+					err := env.Engine.StartPlan(id, pl.SetInit(tt.init))
 					assert.NoError(t, err)
 				})
 				assert.Equal(t, tt.wantFlowStatus, fl.Status)
@@ -925,7 +921,7 @@ func TestMatchFilters(t *testing.T) {
 		providerB := fixture.providerB
 		consumer := fixture.consumer
 		pl := fixture.plan
-		consumer.Attributes["data"].Required.Match = &api.ScriptConfig{
+		consumer.Attributes["data"].Match = &api.ScriptConfig{
 			Language: api.ScriptLangLua,
 			Source:   `return value == "a"`,
 		}
@@ -961,7 +957,7 @@ func TestMatchFiltersForEachItems(t *testing.T) {
 		consumer := fixture.consumer
 		pl := fixture.plan
 		consumer.Attributes["data"].Required.ForEach = true
-		consumer.Attributes["data"].Required.Match = &api.ScriptConfig{
+		consumer.Attributes["data"].Match = &api.ScriptConfig{
 			Language: api.ScriptLangLua,
 			Source:   `return value > 0`,
 		}
@@ -999,7 +995,7 @@ func TestMatchFirstPending(t *testing.T) {
 		providerB := fixture.providerB
 		consumer := fixture.consumer
 		pl := fixture.plan
-		consumer.Attributes["data"].Required.Match = &api.ScriptConfig{
+		consumer.Attributes["data"].Match = &api.ScriptConfig{
 			Language: api.ScriptLangLua,
 			Source:   `return value == "a"`,
 		}
@@ -1034,7 +1030,7 @@ func TestMatchAllPrunes(t *testing.T) {
 		providerB := fixture.providerB
 		consumer := fixture.consumer
 		pl := fixture.plan
-		consumer.Attributes["data"].Required.Match = &api.ScriptConfig{
+		consumer.Attributes["data"].Match = &api.ScriptConfig{
 			Language: api.ScriptLangLua,
 			Source:   `return value == "a"`,
 		}
@@ -1072,10 +1068,10 @@ func TestOptionalMatchAllFallsBack(t *testing.T) {
 			Optional: &api.OptionalConfig{
 				Collect: api.InputCollectAll,
 				Default: `"fallback"`,
-				Match: &api.ScriptConfig{
-					Language: api.ScriptLangLua,
-					Source:   `return value == "a"`,
-				},
+			},
+			Match: &api.ScriptConfig{
+				Language: api.ScriptLangLua,
+				Source:   `return value == "a"`,
 			},
 		}
 
@@ -1110,11 +1106,9 @@ func TestMatchSkipInputs(t *testing.T) {
 			},
 			"payment_result": {
 				Role: api.RoleRequired,
-				Required: &api.RequiredConfig{
-					Match: &api.ScriptConfig{
-						Language: api.ScriptLangLua,
-						Source:   `return value == "paid"`,
-					},
+				Match: &api.ScriptConfig{
+					Language: api.ScriptLangLua,
+					Source:   `return value == "paid"`,
 				},
 			},
 		}
@@ -1127,11 +1121,10 @@ func TestMatchSkipInputs(t *testing.T) {
 		}
 
 		id := api.FlowID("wf-required-match-skip-inputs")
-		err := env.Engine.StartPlan(id, pl,
-			flow.WithInit(api.InitArgs{
-				"user_info":      {"resolved-user"},
-				"payment_result": {"declined"},
-			}),
+		err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+			"user_info":      {"resolved-user"},
+			"payment_result": {"declined"},
+		}),
 		)
 		assert.NoError(t, err)
 
@@ -1139,8 +1132,7 @@ func TestMatchSkipInputs(t *testing.T) {
 		ex := fl.Executions[consumer.ID]
 		assert.Equal(t, api.StepSkipped, ex.Status)
 		assert.Equal(t, "resolved-user", ex.Inputs["user_info"])
-		_, hasPaymentResult := ex.Inputs["payment_result"]
-		assert.False(t, hasPaymentResult)
+		assert.NotContains(t, ex.Inputs, "payment_result")
 		assert.Equal(t, []api.Name{"payment_result"}, ex.Unsatisfied)
 	})
 }
@@ -1177,9 +1169,9 @@ func TestInputLua(t *testing.T) {
 
 		id := api.FlowID("wf-lua-input")
 		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"amount": {float64(5)}}),
-			)
+			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"amount": {float64(5)},
+			}))
 			assert.NoError(t, err)
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -1341,11 +1333,9 @@ func routingSteps() routingStepsRes {
 		Attributes: api.AttributeSpecs{
 			"notification_type": {
 				Role: api.RoleRequired,
-				Required: &api.RequiredConfig{
-					Match: &api.ScriptConfig{
-						Language: api.ScriptLangLua,
-						Source:   `return value == "email"`,
-					},
+				Match: &api.ScriptConfig{
+					Language: api.ScriptLangLua,
+					Source:   `return value == "email"`,
 				},
 			},
 			"email_address": {
@@ -1366,11 +1356,9 @@ func routingSteps() routingStepsRes {
 		Attributes: api.AttributeSpecs{
 			"notification_type": {
 				Role: api.RoleRequired,
-				Required: &api.RequiredConfig{
-					Match: &api.ScriptConfig{
-						Language: api.ScriptLangLua,
-						Source:   `return value == "postal"`,
-					},
+				Match: &api.ScriptConfig{
+					Language: api.ScriptLangLua,
+					Source:   `return value == "postal"`,
 				},
 			},
 			"customer": {

@@ -43,8 +43,10 @@ info:
     Each role includes the permissions of the roles above it in this list.
 
     - `reader`: GET requests, plan and Space previews, and Flow queries
-    - `operator`: starting Flows
-    - `admin`: registering, updating, and removing Steps, Spaces, and Feeds
+    - `operator`: starting Flows from catalog goals
+    - `planner`: running supplied execution plans
+    - `admin`: registering, updating, and removing Steps, Spaces, Feeds, and
+      Schemas
 
     The `/health` endpoint stays public. Step callbacks authenticate with the
     secret in their URL.
@@ -1005,7 +1007,10 @@ paths:
   /engine/health:
     get:
       summary: Step Health Status
-      description: Get health status for all registered steps
+      description: |
+        Get health status for all registered steps. A Flow Step reports the
+        health of the Steps its current catalog preview uses. A running Flow
+        dispatches from its saved child plan.
       operationId: getStepHealthStatus
       tags:
         - Health
@@ -1067,6 +1072,9 @@ paths:
         - Previewing which steps will execute
         - Determining required inputs
         - Validating goal step dependencies before execution
+
+        For an input with only unsatisfiable providers, the preview keeps
+        their chain to show the path back to the missing init inputs.
       operationId: createExecutionPlan
       tags:
         - Flows
@@ -1165,10 +1173,14 @@ paths:
         4. Execute steps in dependency order until a goal set is reached
 
         `goals` is a chain of fallback goal sets. Every one of `steps` must
-        succeed. The set in `else` is attempted only when `steps` becomes
-        impossible, and it reuses every completed step and attribute from
-        earlier attempts. Required inputs are the union across all sets, so
-        every set is startable.
+        complete or skip, as `Goals` describes. The set in `else` is attempted
+        only when `steps` becomes impossible, and it reuses every completed
+        step and attribute from earlier attempts. Required inputs are the
+        union across all sets, so every set is startable.
+
+        If a flow with this ID already exists, nothing new is planned or
+        started. The request succeeds when its goals and init match that
+        flow's, and returns a conflict when they don't.
       operationId: createFlow
       tags:
         - Flows
@@ -1211,6 +1223,86 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
           description: Failed to create execution plan or load catalog state
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+  /engine/flows/plan:
+    post:
+      summary: Start Flow From Plan
+      description: |
+        With authentication enabled, this endpoint requires `planner`
+        or `admin`. Grant it only to callers trusted to supply executable
+        Steps, including scripts and HTTP actions.
+
+        Start a new flow that executes the supplied execution plan exactly as
+        given. The plan may come from Argyll's planner, another planner, or
+        be written by hand. Its `init` holds the flow's initial values, and
+        nothing in the plan is recomputed.
+
+        Before starting the Flow, the engine checks the entire plan tree.
+        Goals must be planned or excluded. Edges and Feed sources must
+        reference planned Steps. Each provider must declare the named
+        output or metric. Each consumer must declare the named required
+        or optional input. The engine rejects dependency cycles and
+        recursive child plans. It validates Step definitions, schemas,
+        Feed folds and the presence of every read Feed value.
+        Dependencies must list both providers and consumers. Each Step
+        excluded as satisfied must name outputs supplied by init or by
+        guaranteed child inputs. A Step can have only one exclusion reason.
+
+        Child plans must match their parent Step's goals. A closed gate
+        allows the child plan to be omitted. External inputs needed by the
+        plan must be declared. Root init must supply every required name.
+        A parent can pass an optional value to a required child input.
+        The engine checks those inputs when the child starts.
+
+        If a flow with this ID already exists, nothing new is started. The
+        request succeeds when its plan matches the one that flow started
+        with, and returns a conflict when it doesn't.
+      operationId: startPlan
+      tags:
+        - Flows
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartPlanRequest"
+      responses:
+        "201":
+          description: Flow started successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlowStartedResponse"
+        "400":
+          description: Invalid request or execution plan
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: Missing or invalid bearer token
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: The caller needs the planner or admin role
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Flow ID already exists with a different plan
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "500":
+          description: Failed to start flow
           content:
             application/problem+json:
               schema:
@@ -2182,7 +2274,7 @@ components:
             - `const`: Input fixed to a constant value
             - `meta`: Input drawn from step/flow execution metadata at
               invocation time
-            - `feed`: Feed value captured at Flow start
+            - `feed`: Feed value captured when the plan was created
             - `output`: Value the step may produce during execution
             - `metric`: Engine measurement of the step's finished work, for
               downstream steps and Feeds
@@ -2209,6 +2301,42 @@ components:
           $ref: "#/components/schemas/OutputConfig"
         metric:
           $ref: "#/components/schemas/MetricConfig"
+        match:
+          allOf:
+            - $ref: "#/components/schemas/ScriptConfig"
+          description: |
+            Optional predicate for a `required`, `optional`, or `feed`
+            attribute. Both Lua and Argyll Expressions receive one value as
+            `value`, and must return a boolean. For inputs it runs against each
+            candidate before collection.
+
+            On a `required` input the match is a gate on the Step. `first` and
+            `some` open once a candidate matches. `last` tests every candidate
+            and opens once all providers finish with at least one match, then
+            collects the last matching value. `all` opens only when every
+            upstream candidate matches, and `none` opens only when no candidate
+            matches. A declared empty init list leaves nothing to match, so
+            `none` opens and the others close. A closed gate skips the Step.
+
+            On an `optional` input the match only filters. Candidates that fail
+            are treated as absent, and the collection policy applies to the
+            matching ones, with the default as its fallback.
+
+            On a `feed` the match tests the Feed's captured value, and a failure
+            skips the Step.
+
+            A match evaluation error fails the consuming Step.
+
+            With `for_each`, Work Items expand from the matched candidates, so a
+            predicate that matches nothing yields none.
+
+            The planner decides a gate only from values fixed when it plans,
+            which are init values and captured Feed values. A Step that is not a
+            goal and whose gate is already closed is excluded and reported as
+            blocked. A goal whose gate is already closed stays in the plan and
+            skips, and the planner leaves out the providers of its other inputs.
+            A gate that depends on runtime values is decided when the Flow runs,
+            and its skip does not change the plan.
         compensated:
           type: boolean
           default: false
@@ -2252,18 +2380,6 @@ components:
             that resolve to an array of candidates.
           default: false
           example: false
-        match:
-          allOf:
-            - $ref: "#/components/schemas/ScriptConfig"
-          description: |
-            Optional predicate evaluated against each candidate value before
-            collection. Both Lua and Argyll Expressions receive one candidate
-            as `value`, and must return a boolean. Collect
-            semantics are then applied over matching candidates: `some`
-            requires at least one match, `all` requires every upstream candidate
-            to match, and `none` requires no candidate to match. With
-            `for_each`, Work Items expand from the matched candidates, so a
-            predicate that matches nothing yields none.
         mapping:
           $ref: "#/components/schemas/MappingConfig"
 
@@ -2296,14 +2412,6 @@ components:
             that resolve to an array of candidates.
           default: false
           example: false
-        match:
-          allOf:
-            - $ref: "#/components/schemas/ScriptConfig"
-          description: |
-            Optional predicate evaluated against each candidate value before
-            collection, exactly as in `RequiredConfig`. Candidates that fail to
-            match are treated as absent for collection purposes, so the default
-            below can still apply.
         default:
           type: string
           description: |
@@ -2359,8 +2467,8 @@ components:
     FeedConfig:
       type: object
       description: |
-        Configuration for a feed attribute, the named Feed's value at Flow
-        start
+        Configuration for a feed attribute, the named Feed's value when the
+        plan was created
       required:
         - id
       properties:
@@ -2395,8 +2503,8 @@ components:
             Script selecting the attribute's value from the step's measured
             work, bound as these names:
             - `succeeded`: Whether the step completed
-            - `skipped`: Whether a predicate or required match skipped the
-              step
+            - `skipped`: Whether a predicate, required match, or feed match
+              skipped the step
             - `elapsed`: Milliseconds from step start until it completes or
               fails
             - `work`: `items` and `failed` work items, and `attempts` with
@@ -2576,16 +2684,18 @@ components:
     Goals:
       type: object
       description: |
-        A chain of fallback goal sets. Every one of `steps` must succeed. The
-        set in `else` is attempted only when `steps` becomes impossible, and it
-        reuses every completed step and attribute from earlier attempts.
+        A chain of fallback goal sets. Every one of `steps` must complete or
+        skip. A set fails when any goal fails, or when closed `match` gates
+        skip every goal in it. The set in `else` is attempted only when
+        `steps` becomes impossible, and it reuses every completed step and
+        attribute from earlier attempts.
       required:
         - steps
       additionalProperties: false
       properties:
         steps:
           type: array
-          description: Goal step IDs that must all succeed
+          description: Goal step IDs that must all complete or skip
           minItems: 1
           items:
             type: string
@@ -2801,7 +2911,7 @@ components:
       required:
         - id
         - name
-        - value
+        - seed
         - fold
         - attributes
       properties:
@@ -2816,17 +2926,19 @@ components:
         description:
           type: string
           description: Optional Feed description
-        value:
+        seed:
           type: string
-          description: Seed value, as a JSON literal
+          description: Starting value of each Feed version, as a JSON literal
           example: "0"
         fold:
           allOf:
             - $ref: "#/components/schemas/ScriptConfig"
           description: |
-            Runs once per contributing Step with `feed` bound to the current
-            value and all matching outputs bound by name. Returning the current
-            value leaves the Feed event sequence unchanged.
+            Runs once per contribution with `feed` bound to the current value
+            and the contribution's watched values bound by name. A Step's
+            outputs and metrics fold together when they settle together, and
+            separately otherwise. Returning the current value leaves the Feed
+            event sequence unchanged.
         attributes:
           type: array
           minItems: 1
@@ -2844,11 +2956,13 @@ components:
       type: object
       required:
         - feed
+        - sources
       properties:
         feed:
           $ref: "#/components/schemas/Feed"
         sources:
           type: array
+          minItems: 1
           description: Planned Steps that fold into the Feed
           items:
             type: string
@@ -2961,18 +3075,34 @@ components:
     ExecutionPlan:
       type: object
       required:
+        - init
         - goals
         - required
         - steps
         - attributes
       properties:
+        init:
+          type: object
+          nullable: true
+          description: |
+            Initial flow attribute values the plan starts with. Each key
+            declares the resolved values for that attribute, and an empty array
+            declares that zero values were resolved. Null when the plan starts
+            with no init.
+          additionalProperties:
+            type: array
+            items: {}
+          example:
+            input_text: ["Hello, Argyll!"]
         goals:
           $ref: "#/components/schemas/Goals"
         required:
           type: array
+          nullable: true
           description: |
-            Inputs that must be declared in init, the union of what every goal
-            set requires. An empty array declares an input
+            External inputs that init must declare, the union of what every
+            goal set requires, including those init already declares. An empty
+            array in init declares an input. Null when the plan requires none.
           items:
             type: string
           example: ["input_text"]
@@ -2997,9 +3127,18 @@ components:
             $ref: "#/components/schemas/Dependencies"
         feeds:
           type: object
-          description: Feeds the plan reads or folds into, by Feed ID
+          description: Feeds the plan folds into, by Feed ID
           additionalProperties:
             $ref: "#/components/schemas/PlanFeed"
+        feed_values:
+          type: object
+          description: |
+            Values of the Feeds the planned Steps read, by Feed ID, captured
+            when the plan was created. Each plan, including each child plan,
+            holds only the Feeds its own Steps read. A Feed ID that appears in
+            several plans of one tree has the same value in all of them, since
+            the whole tree is planned from one capture.
+          additionalProperties: true
         schemas:
           type: object
           description: |
@@ -3049,8 +3188,9 @@ components:
             Steps skipped because one or more inputs can never satisfy their
             collection policy with the supplied init state. For example, a
             nonempty init array for a `collect: none` input blocks that step
-            because absence can no longer be proven. Map of step ID to blocked
-            input names.
+            because absence can no longer be proven. A provider whose `match`
+            already fails against init values or a Feed's captured value is
+            blocked by those inputs too. Map of step ID to blocked input names.
           additionalProperties:
             type: array
             items:
@@ -3111,6 +3251,30 @@ components:
           description: |
             Optional planning space that defaults to the global catalog
           example: "payments"
+        tags:
+          type: array
+          description: Optional tags for the flow
+          items:
+            type: string
+          example: ["env:prod"]
+
+    StartPlanRequest:
+      type: object
+      description: |
+        Starts a flow that executes an execution plan exactly as given, with
+        automatic compensation as for a created flow.
+      required:
+        - id
+        - plan
+      properties:
+        id:
+          type: string
+          description: |
+            Desired flow identifier. The server normalizes it by lowercasing,
+            replacing spaces with `-`, and removing unsupported characters.
+          example: "wf-text-processing-001"
+        plan:
+          $ref: "#/components/schemas/ExecutionPlan"
         tags:
           type: array
           description: Optional tags for the flow
@@ -3309,11 +3473,6 @@ components:
             type: array
             items:
               $ref: "#/components/schemas/AttributeValue"
-        feeds:
-          type: object
-          description: |
-            Value of each Feed the Flow's Steps read, captured when the Flow
-            started
         init:
           type: array
           description: |

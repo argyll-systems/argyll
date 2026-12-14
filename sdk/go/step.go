@@ -88,6 +88,15 @@ func (s Step) Meta(name api.Name, metaKey string) Step {
 	})
 }
 
+// Feed declares a feed input attribute, giving the step the value of the named Feed captured when
+// its plan was created
+func (s Step) Feed(name api.Name, id api.FeedID) Step {
+	return s.withAttribute(name, &api.AttributeSpec{
+		Role: api.RoleFeed,
+		Feed: &api.FeedConfig{ID: id},
+	})
+}
+
 // Output declares an output attribute that the step will produce
 func (s Step) Output(name api.Name) Step {
 	return s.withAttribute(name, &api.AttributeSpec{Role: api.RoleOutput})
@@ -172,20 +181,11 @@ func (s Step) WithPredicate(predicate api.ScriptConfig) Step {
 // attribute value as "value" before collect semantics are applied
 func (s Step) WithMatch(name api.Name, match api.ScriptConfig) Step {
 	attr, ok := s.step.Attributes[name]
-	if !ok {
+	if !ok || !attr.IsMatchable() {
 		return s
 	}
 	cpy := util.MutableCopy(attr)
-	switch cpy.Role {
-	case api.RoleRequired:
-		cpy.Required = util.MutableCopy(cpy.Required)
-		cpy.Required.Match = &match
-	case api.RoleOptional:
-		cpy.Optional = util.MutableCopy(cpy.Optional)
-		cpy.Optional.Match = &match
-	default:
-		return s
-	}
+	cpy.Match = &match
 	return s.withAttribute(name, cpy)
 }
 

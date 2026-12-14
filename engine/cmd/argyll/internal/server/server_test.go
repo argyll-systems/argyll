@@ -23,10 +23,14 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
-type testServerEnv struct {
-	Server *server.Server
-	*helpers.TestEngineEnv
-}
+type (
+	testServerEnv struct {
+		Server *server.Server
+		*helpers.TestEngineEnv
+	}
+
+	routeRole auth.Role
+)
 
 func TestHealthIncludesCustomStatus(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
@@ -254,6 +258,283 @@ func TestStartFlow(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		assert.Equal(t, http.StatusCreated, w.Code)
+	})
+}
+
+func TestPlanRoles(t *testing.T) {
+	withTestServerEnv(t, func(env *testServerEnv) {
+		st := helpers.NewSimpleStep("role-test")
+		assert.NoError(t, env.Engine.RegisterStep(st))
+		goals := api.Goals{Steps: []api.StepID{st.ID}}
+		pl, err := env.Engine.CreatePlan(api.ExecutionPlanRequest{Goals: goals})
+		assert.NoError(t, err)
+		for _, tc := range []struct {
+			role auth.Role
+			path string
+			want int
+		}{
+			{role: auth.RoleReader, path: "/flows/plan", want: http.StatusForbidden},
+			{role: auth.RoleOperator, path: "/flows/plan", want: http.StatusForbidden},
+			{role: auth.RoleOperator, path: "/flows", want: http.StatusCreated},
+			{role: auth.RolePlanner, path: "/flows/plan", want: http.StatusCreated},
+			{role: auth.RolePlanner, path: "/flows", want: http.StatusCreated},
+			{role: auth.RolePlanner, path: "/steps", want: http.StatusForbidden},
+			{role: auth.RoleAdmin, path: "/flows/plan", want: http.StatusCreated},
+		} {
+			t.Run(string(tc.role)+tc.path, func(t *testing.T) {
+				router := env.Server.WithAuthenticator(routeRole(tc.role)).SetupRoutes()
+				var payload any = st
+				switch tc.path {
+				case "/flows/plan":
+					payload = api.StartPlanRequest{
+						ID:   api.FlowID(tc.role) + "-plan",
+						Plan: pl,
+					}
+				case "/flows":
+					payload = api.CreateFlowRequest{
+						ID:    api.FlowID(tc.role),
+						Goals: goals,
+					}
+				}
+				body, err := json.Marshal(payload)
+				assert.NoError(t, err)
+				req := httptest.NewRequest(http.MethodPost, "/engine"+tc.path, bytes.NewReader(body))
+				req.Header.Set("Content-Type", api.JSONContentType)
+				w := httptest.NewRecorder()
+				router.ServeHTTP(w, req)
+				assert.Equal(t, tc.want, w.Code)
+			})
+		}
+	})
+}
+
+func TestStartPlan(t *testing.T) {
+	withTestServerEnv(t, func(testEnv *testServerEnv) {
+		st := helpers.NewSimpleStep("plan-step")
+		st.Attributes["input"] = &api.AttributeSpec{Role: api.RoleRequired}
+		assert.NoError(t, testEnv.Engine.RegisterStep(st))
+		pl, err := testEnv.Engine.CreatePlan(api.ExecutionPlanRequest{
+			Goals: api.Goals{Steps: []api.StepID{st.ID}},
+			Init:  api.InitArgs{"input": {"value"}},
+		})
+		assert.NoError(t, err)
+		router := testEnv.Server.SetupRoutes()
+		post := func(req api.StartPlanRequest) *httptest.ResponseRecorder {
+			body, err := json.Marshal(req)
+			assert.NoError(t, err)
+			r := httptest.NewRequest("POST", "/engine/flows/plan", bytes.NewReader(body))
+			r.Header.Set("Content-Type", api.JSONContentType)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, r)
+			return w
+		}
+
+		w := post(api.StartPlanRequest{
+			ID:   "planned",
+			Plan: pl,
+		})
+		assert.Equal(t, http.StatusCreated, w.Code)
+		fl, err := testEnv.Engine.GetFlowState("planned")
+		assert.NoError(t, err)
+		assert.Equal(t, "value", fl.Attributes["input"][0].Value)
+
+		w = post(api.StartPlanRequest{
+			ID:   "planned",
+			Plan: pl,
+		})
+		assert.Equal(t, http.StatusCreated, w.Code)
+
+		changed := pl.SetInit(api.InitArgs{"input": {"other"}})
+		w = post(api.StartPlanRequest{
+			ID:   "planned",
+			Plan: changed,
+		})
+		assert.Equal(t, http.StatusConflict, w.Code)
+
+		w = post(api.StartPlanRequest{
+			ID:   "missing",
+			Plan: pl.SetInit(nil),
+		})
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Contains(t, w.Body.String(), "required inputs")
+
+		w = post(api.StartPlanRequest{
+			ID:   "Needs Sanitizing",
+			Plan: pl,
+		})
+		assert.Equal(t, http.StatusCreated, w.Code)
+		assert.Contains(t, w.Body.String(), "needs-sanitizing")
+
+		w = post(api.StartPlanRequest{ID: "no-plan"})
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Contains(t, w.Body.String(), "missing plan")
+
+		w = post(api.StartPlanRequest{Plan: pl})
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+
+		bad := *pl
+		bad.Steps = api.Steps{st.ID: {ID: st.ID, Name: "Bad"}}
+		w = post(api.StartPlanRequest{
+			ID:   "bad-step",
+			Plan: &bad,
+		})
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Contains(t, w.Body.String(), "invalid execution plan")
+
+		goals := api.Goals{Steps: []api.StepID{st.ID}}
+		wrap := &api.Step{
+			ID:   "wrap",
+			Name: "Wrap",
+			Type: api.StepTypeFlow,
+			Flow: &api.FlowConfig{Goals: goals},
+		}
+		parent := &api.ExecutionPlan{
+			Goals: api.Goals{Steps: []api.StepID{wrap.ID}},
+			Steps: api.Steps{wrap.ID: wrap},
+			Children: map[api.StepID]*api.ExecutionPlan{
+				wrap.ID: {Goals: goals},
+			},
+		}
+		w = post(api.StartPlanRequest{
+			ID:   "bad-child",
+			Plan: parent,
+		})
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Contains(t, w.Body.String(), "invalid execution plan")
+		_, err = testEnv.Engine.GetFlowState("bad-child")
+		assert.ErrorIs(t, err, api.ErrFlowNotFound)
+	})
+}
+
+func TestStartPlanDependencies(t *testing.T) {
+	withTestServerEnv(t, func(env *testServerEnv) {
+		router := env.Server.SetupRoutes()
+		first := helpers.NewStepWithOutputs("first", "x")
+		second := helpers.NewStepWithOutputs("second", "y")
+		first.Attributes["y"] = &api.AttributeSpec{Role: api.RoleRequired}
+		second.Attributes["x"] = &api.AttributeSpec{Role: api.RoleRequired}
+		pl := &api.ExecutionPlan{
+			Goals: api.Goals{Steps: []api.StepID{first.ID}},
+			Steps: api.Steps{
+				first.ID:  first,
+				second.ID: second,
+			},
+			Attributes: api.AttributeGraph{}.AddStep(first).AddStep(second),
+		}
+		wrap := &api.Step{
+			ID:   "wrap",
+			Name: "Wrap",
+			Type: api.StepTypeFlow,
+			Flow: &api.FlowConfig{Goals: pl.Goals},
+		}
+		parent := &api.ExecutionPlan{
+			Goals:    api.Goals{Steps: []api.StepID{wrap.ID}},
+			Steps:    api.Steps{wrap.ID: wrap},
+			Children: map[api.StepID]*api.ExecutionPlan{wrap.ID: pl},
+		}
+		rejected := func(id api.FlowID, plan *api.ExecutionPlan, reason string) {
+			t.Helper()
+			body, err := json.Marshal(api.StartPlanRequest{
+				ID:   id,
+				Plan: plan,
+			})
+			assert.NoError(t, err)
+			req := httptest.NewRequest(http.MethodPost, "/engine/flows/plan", bytes.NewReader(body))
+			req.Header.Set("Content-Type", api.JSONContentType)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			assert.Contains(t, w.Body.String(), reason)
+			_, err = env.Engine.GetFlowState(id)
+			assert.ErrorIs(t, err, api.ErrFlowNotFound)
+		}
+		rejected("cycle", pl, api.ErrCircularDependency.Error())
+		rejected("child-cycle", parent, api.ErrCircularDependency.Error())
+		pl.Attributes["x"].Providers = []api.StepID{second.ID}
+		rejected("provider", pl, "does not provide")
+		rejected("child-provider", parent, "does not provide")
+		pl.Attributes["x"].Providers = []api.StepID{first.ID}
+		pl.Attributes["x"].Consumers = []api.StepID{first.ID}
+		rejected("consumer", pl, "does not consume")
+		rejected("child-consumer", parent, "does not consume")
+
+		delete(first.Attributes, "y")
+		pl.Attributes = api.AttributeGraph{}.AddStep(first).AddStep(second)
+		pl.Goals = api.Goals{Steps: []api.StepID{second.ID}}
+		wrap.Flow.Goals = pl.Goals
+		pl.Attributes["x"].Consumers = nil
+		rejected("missing-consumer", pl, "missing consumer")
+		rejected("nested-consumer", parent, "missing consumer")
+		pl.Attributes["x"].Consumers = []api.StepID{second.ID}
+		pl.Attributes["x"].Providers = nil
+		rejected("missing-provider", pl, "required input")
+		pl.Attributes = nil
+		rejected("missing-graph", pl, "required input")
+		pl.Attributes = api.AttributeGraph{}.AddStep(first).AddStep(second)
+		second.Attributes["token"] = &api.AttributeSpec{Role: api.RoleRequired}
+		rejected("missing-required", pl, "token")
+		rejected("nested-required", parent, "token")
+
+		pl.Excluded.Satisfied = map[api.StepID][]api.Name{"ready": {"result"}}
+		pl.Goals = api.Goals{
+			Steps: []api.StepID{"ready"},
+			Else:  &api.Goals{Steps: []api.StepID{second.ID}},
+		}
+		delete(second.Attributes, "token")
+		rejected("false-success", pl, "result")
+		pl.Excluded.Satisfied["ready"] = nil
+		rejected("empty-success", pl, "invalid satisfied step")
+		pl.Excluded.Satisfied["ready"] = []api.Name{"result"}
+		pl.Init = api.InitArgs{"result": {"ready"}}
+		pl.Excluded.Blocked = map[api.StepID][]api.Name{"ready": {"mode"}}
+		rejected("conflict", pl, "invalid satisfied step")
+	})
+}
+
+func TestStartGeneratedChildPlan(t *testing.T) {
+	withTestServerEnv(t, func(env *testServerEnv) {
+		leaf := helpers.NewStepWithOutputs("leaf", "out")
+		leaf.Attributes["x"] = &api.AttributeSpec{Role: api.RoleRequired}
+		wrap := &api.Step{
+			ID:   "wrap",
+			Name: "Wrap",
+			Type: api.StepTypeFlow,
+			Flow: &api.FlowConfig{Goals: api.Goals{Steps: []api.StepID{leaf.ID}}},
+			Attributes: api.AttributeSpecs{
+				"input": {
+					Role: api.RoleOptional,
+					Optional: &api.OptionalConfig{
+						Mapping: &api.MappingConfig{Name: "x"},
+					},
+				},
+			},
+		}
+		assert.NoError(t, env.Engine.RegisterSteps(leaf, wrap))
+		assert.NoError(t, env.Engine.Start())
+		env.MockClient.SetResponse(leaf.ID, api.Args{"out": "ok"})
+		pl, err := env.Engine.CreatePlan(api.ExecutionPlanRequest{
+			Goals: api.Goals{Steps: []api.StepID{wrap.ID}},
+			Init:  api.InitArgs{"input": {"here"}},
+		})
+		assert.NoError(t, err)
+		assert.Equal(t, []api.Name{"x"}, pl.Children[wrap.ID].Required)
+		assert.NoError(t, env.Engine.ValidatePlan(pl))
+		body, err := json.Marshal(api.StartPlanRequest{
+			ID:   "optional",
+			Plan: pl,
+		})
+		assert.NoError(t, err)
+		req := httptest.NewRequest(http.MethodPost, "/engine/flows/plan", bytes.NewReader(body))
+		req.Header.Set("Content-Type", api.JSONContentType)
+		router := env.Server.SetupRoutes()
+		fl := env.WaitForFlowStatus("optional", func() {
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			assert.Equal(t, http.StatusCreated, w.Code)
+		})
+		assert.Equal(t, api.FlowCompleted, fl.Status)
+		assert.Equal(t, []api.StepID{leaf.ID}, env.MockClient.GetInvocations())
+		assert.Equal(t, "here", fl.Executions[wrap.ID].Inputs["x"])
 	})
 }
 
@@ -1817,6 +2098,10 @@ func TestStartFlowTooManyTags(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, w.Code)
 		assert.Contains(t, w.Body.String(), "too many tags")
 	})
+}
+
+func (r routeRole) Authenticate(*http.Request) (*auth.Principal, error) {
+	return &auth.Principal{Roles: []auth.Role{auth.Role(r)}}, nil
 }
 
 func withTestServerEnv(t *testing.T, fn func(*testServerEnv)) {

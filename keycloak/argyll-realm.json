@@ -19,7 +19,8 @@
   "roles": {
     "realm": [
       { "name": "reader", "description": "Read engine state" },
-      { "name": "operator", "description": "Start Flows" },
+      { "name": "operator", "description": "Start Flows from catalog goals" },
+      { "name": "planner", "description": "Run supplied execution plans" },
       { "name": "admin", "description": "Change the catalog" }
     ]
   },

@@ -140,7 +140,7 @@ func (tx *flowTx) handleRetry(sid api.StepID, tkn api.Token) error {
 
 	work := ex.WorkItems[tkn]
 	if policy.WorkClaimableForRetry(work.Status) &&
-		!tx.canDispatchLocally(st.ID) {
+		!tx.canDispatchLocally(st) {
 		return ErrDispatchUnavailable
 	}
 

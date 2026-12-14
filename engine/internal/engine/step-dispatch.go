@@ -56,7 +56,7 @@ func (tx *flowTx) handleWorkDispatch(sid api.StepID) error {
 	st := fl.Plan.Steps[sid]
 
 	if policy.WorkReadyToDispatch(st, &ex, tx.Now()) &&
-		!tx.canDispatchLocally(st.ID) {
+		!tx.canDispatchLocally(st) {
 		return ErrDispatchUnavailable
 	}
 

@@ -10,6 +10,18 @@ import (
 )
 
 type (
+	// PlanFeeds contains the Feeds of a plan by their ID
+	PlanFeeds = Map[FeedID, PlanFeed]
+
+	// PlanFeed is a Feed a plan folds into, with the planned Steps whose outputs it folds
+	PlanFeed struct {
+		Feed    *Feed         `json:"feed"`
+		Sources Slice[StepID] `json:"sources,omitempty"`
+	}
+
+	// Feeds contains a map of Feeds by their ID
+	Feeds = Map[FeedID, *Feed]
+
 	// Feed folds settled values of its output Attributes from every Flow into one Catalog-wide
 	// value that Steps read as an input
 	Feed struct {
@@ -17,32 +29,20 @@ type (
 		ID          FeedID        `json:"id"`
 		Name        Name          `json:"name"`
 		Description string        `json:"description,omitempty"`
-		Value       string        `json:"value"`
+		Seed        string        `json:"seed"`
 		Attributes  Slice[Name]   `json:"attributes"`
 		SpaceID     SpaceID       `json:"space_id,omitempty"`
 	}
 
+	// FeedValues holds Feed values captured when a plan is created
+	FeedValues = Map[FeedID, any]
+
 	// FeedID uniquely identifies a Feed
 	FeedID string
 
-	// FeedValues holds Feed values captured when a Flow starts
-	FeedValues = Map[FeedID, any]
-
-	// Feeds contains a map of Feeds by their ID
-	Feeds = Map[FeedID, *Feed]
-
-	// PlanFeed is a Feed a plan reads or folds into, with the planned Steps whose outputs it folds
-	PlanFeed struct {
-		Feed    *Feed         `json:"feed"`
-		Sources Slice[StepID] `json:"sources,omitempty"`
-	}
-
-	// PlanFeeds contains the Feeds of a plan by their ID
-	PlanFeeds = Map[FeedID, PlanFeed]
-
 	feedHash struct {
 		Fold       *ScriptConfig `json:"fold"`
-		Value      string        `json:"value"`
+		Seed       string        `json:"seed"`
 		Attributes []Name        `json:"attributes"`
 		SpaceID    SpaceID       `json:"space_id"`
 	}
@@ -55,7 +55,7 @@ var (
 	ErrFeedIDEmpty           = errors.New("feed ID empty")
 	ErrFeedIDInvalid         = errors.New("feed ID contains invalid characters")
 	ErrFeedNameEmpty         = errors.New("feed name empty")
-	ErrFeedValueRequired     = errors.New("feed value required")
+	ErrFeedSeedRequired      = errors.New("feed seed required")
 	ErrFeedFoldEmpty         = errors.New("feed fold empty")
 	ErrFeedAttributesEmpty   = errors.New("feed attributes empty")
 	ErrFeedAttributeEmpty    = errors.New("feed attribute empty")
@@ -79,7 +79,7 @@ func (f *Feed) Validate() error {
 // Equal returns true if two definitions are equal
 func (f *Feed) Equal(other *Feed) bool {
 	return f.ID == other.ID && f.Name == other.Name &&
-		f.Description == other.Description && f.Value == other.Value &&
+		f.Description == other.Description && f.Seed == other.Seed &&
 		slices.Equal(f.Attributes, other.Attributes) &&
 		f.SpaceID == other.SpaceID &&
 		f.Fold.Equal(other.Fold)
@@ -90,7 +90,7 @@ func (f *Feed) Equal(other *Feed) bool {
 func (f *Feed) Version() string {
 	// The hash holds only strings, which always marshal
 	data, _ := json.Marshal(feedHash{
-		Value:      f.Value,
+		Seed:       f.Seed,
 		Fold:       f.Fold,
 		Attributes: slices.Sorted(slices.Values(f.Attributes)),
 		SpaceID:    f.SpaceID,
@@ -98,11 +98,11 @@ func (f *Feed) Version() string {
 	return sha256Hex(string(data))
 }
 
-// Seed returns the parsed initial value
-func (f *Feed) Seed() (any, error) {
+// SeedValue returns the parsed seed
+func (f *Feed) SeedValue() (any, error) {
 	var res any
-	if err := json.Unmarshal([]byte(f.Value), &res); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrFeedValueRequired, err)
+	if err := json.Unmarshal([]byte(f.Seed), &res); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrFeedSeedRequired, err)
 	}
 	return res, nil
 }
@@ -113,10 +113,7 @@ func (f *Feed) Folds(st *Step, selected []StepID) bool {
 	if f.SpaceID != NoSpace && !slices.Contains(selected, st.ID) {
 		return false
 	}
-	return slices.ContainsFunc(f.Attributes, func(name Name) bool {
-		attr, ok := st.Attributes[name]
-		return ok && attr.IsProducer()
-	})
+	return f.acceptsOutput(st)
 }
 
 // Sanitized returns the definition, or a copy with its ID and Space ID sanitized
@@ -135,6 +132,13 @@ func (f *Feed) Sanitized() *Feed {
 	return res
 }
 
+func (f *Feed) acceptsOutput(st *Step) bool {
+	return slices.ContainsFunc(f.Attributes, func(name Name) bool {
+		attr, ok := st.Attributes[name]
+		return ok && attr.IsProducer()
+	})
+}
+
 func (f *Feed) validateShape() error {
 	if f.ID == "" {
 		return ErrFeedIDEmpty
@@ -145,11 +149,11 @@ func (f *Feed) validateShape() error {
 	if f.Name == "" {
 		return ErrFeedNameEmpty
 	}
-	if f.Value == "" {
-		return ErrFeedValueRequired
+	if f.Seed == "" {
+		return ErrFeedSeedRequired
 	}
-	if err := validateJSON(f.Value); err != nil {
-		return fmt.Errorf("%w: %w", ErrFeedValueRequired, err)
+	if err := validateJSON(f.Seed); err != nil {
+		return fmt.Errorf("%w: %w", ErrFeedSeedRequired, err)
 	}
 	if f.Fold == nil || f.Fold.Source == "" {
 		return ErrFeedFoldEmpty

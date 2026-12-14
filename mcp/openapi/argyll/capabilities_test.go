@@ -13,19 +13,17 @@ import (
 func TestDefaultsDescribePlannerCapabilities(t *testing.T) {
 	got := argyll.Defaults()
 	raw, err := json.Marshal(api.MappingConfig{
-		Selector: &api.ScriptConfig{Language: api.ScriptLangLua, Source: "return value"},
+		Selector: &api.ScriptConfig{
+			Language: api.ScriptLangLua,
+			Source:   "return value",
+		},
 	})
 	assert.NoError(t, err)
 	var fields map[string]any
 	assert.NoError(t, json.Unmarshal(raw, &fields))
 	assert.Contains(t, fields, got.AttributeMapping.TransformField)
-	if !got.AttributeMapping.Supported {
-		t.Fatalf("expected attribute mapping support")
-	}
-	if got.RequiredMatch.Location != "required.match" {
-		t.Fatalf("unexpected required match location: %s", got.RequiredMatch.Location)
-	}
-	if got.EndpointArgs.PlaceholderSyntax != "{attribute_name}" {
-		t.Fatalf("unexpected endpoint placeholder syntax: %s", got.EndpointArgs.PlaceholderSyntax)
-	}
+	assert.True(t, got.AttributeMapping.Supported)
+	assert.Equal(t, "match", got.Match.Location)
+	assert.Equal(t, []string{"required", "optional", "feed"}, got.Match.Roles)
+	assert.Equal(t, "{attribute_name}", got.EndpointArgs.PlaceholderSyntax)
 }

@@ -378,7 +378,7 @@ func TestAttributeScripts(t *testing.T) {
 			Language: "argyll",
 			Source:   "value.ready",
 		},
-		attrs["argyll"].Required.Match)
+		attrs["argyll"].Match)
 	assert.Equal(t,
 		&api.ScriptConfig{
 			Language: "argyll",
@@ -390,13 +390,37 @@ func TestAttributeScripts(t *testing.T) {
 			Language: "lua",
 			Source:   "value = true; return value",
 		},
-		attrs["lua"].Required.Match)
+		attrs["lua"].Match)
 	assert.Equal(t,
 		&api.ScriptConfig{
 			Language: "argyll",
 			Source:   "value",
 		},
 		attrs["value"].Output.Mapping.Selector)
+}
+
+func TestMatchRoles(t *testing.T) {
+	src := "type In struct {\n" +
+		"Hint *string `argyll-match:\"lua:return value ~= nil\"`\n" +
+		"Mode string `argyll:\";role:feed;id:mode\" " +
+		"argyll-match:\"argyll:value == \\\"on\\\"\"`\n" +
+		"}\n" +
+		"//argyll:step\nfunc Run(in In) {}\n"
+	attrs := sourceSteps(t, src)["run"].Attributes
+	assert.Equal(t, api.RoleOptional, attrs["hint"].Role)
+	assert.Equal(t,
+		&api.ScriptConfig{
+			Language: "lua",
+			Source:   "return value ~= nil",
+		},
+		attrs["hint"].Match)
+	assert.Equal(t, api.RoleFeed, attrs["mode"].Role)
+	assert.Equal(t,
+		&api.ScriptConfig{
+			Language: "argyll",
+			Source:   `value == "on"`,
+		},
+		attrs["mode"].Match)
 }
 
 func TestAttributeProps(t *testing.T) {
@@ -408,12 +432,12 @@ func TestAttributeProps(t *testing.T) {
 	assert.True(t, attrs["note"].IsOptional())
 	assert.Equal(t, int64(5000), attrs["currency"].Optional.Deadline)
 	assert.Equal(t, "flow_id", attrs["flow"].Meta.Key)
-	assert.Equal(t, "argyll", attrs["amount"].Required.Match.Language)
+	assert.Equal(t, "argyll", attrs["amount"].Match.Language)
 
 	// a default or const value reaches the engine as JSON
 	assert.Equal(t, `"USD"`, attrs["currency"].Optional.Default)
 	assert.Equal(t, `"stripe"`, attrs["gateway"].Const.Value)
-	assert.Equal(t, "value > 0", attrs["amount"].Required.Match.Source)
+	assert.Equal(t, "value > 0", attrs["amount"].Match.Source)
 }
 
 func TestMetaKey(t *testing.T) {
@@ -858,10 +882,10 @@ func TestAdditionalDiagnostics(t *testing.T) {
 				"//argyll:step\nfunc Bad(in In) {}",
 			want: "for_each\" needs true or false",
 		},
-		"match needs a required input": {
-			src: "type In struct { Value *string `argyll-match:\"return true\"` }\n" +
-				"//argyll:step\nfunc Bad(in In) {}",
-			want: "argyll-match\" needs role",
+		"match needs a matchable role": {
+			src: "type Out struct { Value string `argyll-match:\"argyll:true\"` }\n" +
+				"//argyll:step\nfunc Bad() Out { return Out{} }",
+			want: "argyll-match\" needs role \"required\", \"optional\", or \"feed\"",
 		},
 		"mapping needs an input or output": {
 			src: "type In struct { Value string `argyll:\";role:const;mapping:x\"` }\n" +

@@ -7,6 +7,7 @@ import {
   SCRIPT_LANGUAGE_ARGYLL,
   ScriptConfig,
 } from "@/app/api";
+import { isMatchableRole } from "./stepEditorConstants";
 import { Attribute, AttributeRoleType } from "./stepEditorTypes";
 
 function buildInputAttrSpec(
@@ -16,7 +17,6 @@ function buildInputAttrSpec(
   const required: RequiredConfig = {};
   if (a.collect && a.collect !== "first") required.collect = a.collect;
   if (a.forEach) required.for_each = true;
-  if (a.matchScript?.trim()) required.match = buildMatchConfig(a);
   if (mapping) required.mapping = mapping;
   return Object.keys(required).length > 0 ? required : undefined;
 }
@@ -28,7 +28,6 @@ function buildOptionalAttrSpec(
   const optional: OptionalConfig = {};
   if (a.collect && a.collect !== "first") optional.collect = a.collect;
   if (a.forEach) optional.for_each = true;
-  if (a.matchScript?.trim()) optional.match = buildMatchConfig(a);
   if (a.defaultValue?.trim()) optional.default = a.defaultValue.trim();
   if (a.deadline) optional.deadline = a.deadline;
   if (mapping) optional.mapping = mapping;
@@ -101,6 +100,9 @@ export function createStepAttributes(
           },
         };
       }
+    }
+    if (isMatchableRole(a.role) && a.matchScript?.trim()) {
+      spec.match = buildMatchConfig(a);
     }
 
     stepAttributes[a.name] = spec;

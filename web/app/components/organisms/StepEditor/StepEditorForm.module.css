@@ -121,6 +121,11 @@
   min-width: 0;
 }
 
+.feedSelectInput {
+  flex: 0 0 200px;
+  min-width: 0;
+}
+
 .removeButtonStyle {
   composes: removeButton from "@/app/styles/components/form.module.css";
 }

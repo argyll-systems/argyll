@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -13,120 +14,127 @@ import (
 type (
 	// Request contains the inputs needed to build an execution plan
 	Request struct {
-		Match    api.Matcher
-		Children ChildrenFunc
-		Catalog  api.CatalogState
-		Steps    api.Steps
-		Goals    api.Goals
-		Init     api.InitArgs
+		Match     api.Matcher
+		FeedValue FeedValueFunc
+		Children  ChildrenFunc
+		Catalog   api.CatalogState
+		Steps     api.Steps
+		Goals     api.Goals
+		Init      api.InitArgs
 	}
 
 	// ChildrenFunc returns the child goal sets a step expands into
 	ChildrenFunc func(*api.Step) (*api.Goals, error)
 
+	// FeedValueFunc reads a Feed's current value
+	FeedValueFunc func(*api.Feed) (any, error)
+
 	builder struct {
+		*planning
+		*scope
+		gates       map[api.StepID]policy.MatchGate
 		satisfied   util.Set[api.Name]
 		available   util.Set[api.Name]
 		satisfiable util.Set[api.StepID]
 		visited     util.Set[api.StepID]
+		reported    util.Set[api.StepID]
 		included    util.Set[api.StepID]
-		needed      util.Set[api.StepID]
 		missing     util.Set[api.Name]
 		blocked     map[api.StepID][]api.Name
 		steps       api.Steps
 		attributes  api.AttributeGraph
-		planArgs
 	}
 
-	planArgs struct {
+	planning struct {
+		catalog   *api.CatalogState
+		match     api.Matcher
+		read      FeedValueFunc
+		feeds     map[api.FeedID]feedRead
+		providers selectProviders
+		children  ChildrenFunc
+		ancestors util.Set[api.StepID]
+	}
+
+	// scope is the part of the catalog one plan is built over. Names in unknown are declared like
+	// init names, but their values arrive only when the plan starts
+	scope struct {
 		dependencies api.AttributeGraph
 		candidates   api.Steps
-		catalog      api.CatalogState
-		match        api.Matcher
-		providers    selectProviders
 		init         api.InitArgs
+		unknown      util.Set[api.Name]
 		goals        api.Goals
 	}
 
 	selectProviders func(*builder, []api.StepID) []api.StepID
 )
 
+// NewHealthPlanner returns a function that resolves Flow dependencies from one Feed snapshot
+func NewHealthPlanner(req *Request) func(*api.Step, *api.Goals, api.SpaceID) (api.Steps, error) {
+	p := newPlanning(req, strictProviders)
+	var root *scope
+	return func(st *api.Step, goals *api.Goals, space api.SpaceID) (api.Steps, error) {
+		if root == nil {
+			root = newScope(req)
+		}
+		p.snapshotFeeds([]*api.Step{st})
+		if p.newBuilder(root).gateClosed(st) {
+			// A closed goal keeps its own Feed values but has no child plan
+			_, err := p.planFeedValues(readFeedIDs(api.Steps{st.ID: st}))
+			return nil, err
+		}
+		child, err := p.scopeForChild(root, st, goals, space)
+		if err != nil {
+			return nil, err
+		}
+		b, pl, err := p.build(child)
+		if err != nil {
+			return nil, err
+		}
+		for id, step := range pl.Steps {
+			if b.gateClosed(step) {
+				delete(pl.Steps, id)
+			}
+		}
+		return pl.Steps, nil
+	}
+}
+
 // Create builds an execution plan for the request's goals, resolving dependencies and required
 // inputs. Children from Request.Children are planned recursively into ExecutionPlan.Children
 func Create(req *Request) (*api.ExecutionPlan, error) {
-	return create(newPlanArgs(req, strictProviders), req.Children, util.Set[api.StepID]{})
+	return newPlanning(req, strictProviders).create(newScope(req))
 }
 
 // Preview builds an execution plan for preview purposes. Unlike Create, it falls back to
 // unsatisfied provider chains when no satisfiable provider exists so the UI can show the full
 // dependency path back to missing init inputs
 func Preview(req *Request) (*api.ExecutionPlan, error) {
-	return create(newPlanArgs(req, previewProviders), req.Children, util.Set[api.StepID]{})
+	return newPlanning(req, previewProviders).create(newScope(req))
 }
 
-// childPlanInit derives init args for a child plan from a parent step
-func childPlanInit(st *api.Step) api.InitArgs {
-	res := api.InitArgs{}
-	for name, attr := range st.Attributes {
-		if !policy.StepInputGuaranteed(attr) {
-			continue
-		}
-		mapped, _ := st.MappedName(name)
-		res[mapped] = []any{true}
-	}
-	return res
-}
-
-func newPlanArgs(req *Request, providers selectProviders) planArgs {
-	return planArgs{
-		dependencies: dependencyGraph(req.Steps),
-		candidates:   req.Steps,
-		catalog:      req.Catalog,
-		match:        req.Match,
-		providers:    providers,
-		init:         req.Init,
-		goals:        req.Goals,
-	}
-}
-
-func create(
-	args planArgs, children ChildrenFunc, ancestors util.Set[api.StepID],
-) (*api.ExecutionPlan, error) {
-	pl, err := build(args)
-	if err != nil || children == nil {
+func (p *planning) create(s *scope) (*api.ExecutionPlan, error) {
+	b, pl, err := p.build(s)
+	if err != nil || p.children == nil {
 		return pl, err
 	}
-	for sid, st := range pl.Steps {
-		childGoals, err := children(st)
+	for _, sid := range slices.Sorted(maps.Keys(pl.Steps)) {
+		st := pl.Steps[sid]
+		if b.gateClosed(st) {
+			continue
+		}
+		child, err := p.childScope(s, st)
 		if err != nil {
 			return nil, err
 		}
-		if childGoals == nil {
+		if child == nil {
 			continue
 		}
-		if ancestors.Contains(sid) {
+		if p.ancestors.Contains(sid) {
 			return nil, fmt.Errorf("%w: step %s", api.ErrCircularDependency, sid)
 		}
-		candidates := args.candidates
-		dependencies := args.dependencies
-		if st.Flow != nil && st.Flow.SpaceID != api.NoSpace {
-			if _, ok := args.catalog.Spaces.Defined[st.Flow.SpaceID]; !ok {
-				return nil, fmt.Errorf("%w: %s", api.ErrSpaceNotFound, st.Flow.SpaceID)
-			}
-			candidates = args.catalog.SpaceSteps(st.Flow.SpaceID)
-			dependencies = dependencyGraph(candidates)
-		}
-		ancestors.Add(sid)
-		childPlan, err := create(planArgs{
-			dependencies: dependencies,
-			candidates:   candidates,
-			catalog:      args.catalog,
-			match:        args.match,
-			providers:    args.providers,
-			init:         childPlanInit(st),
-			goals:        *childGoals,
-		}, children, ancestors)
-		ancestors.Remove(sid)
+		p.ancestors.Add(sid)
+		childPlan, err := p.create(child)
+		p.ancestors.Remove(sid)
 		if err != nil {
 			return nil, err
 		}
@@ -138,58 +146,148 @@ func create(
 	return pl, nil
 }
 
-func build(args planArgs) (*api.ExecutionPlan, error) {
-	if !args.goals.Valid() {
-		return nil, api.ErrGoalsRequired
-	}
-
-	if err := validateGoals(args.candidates, args.goals); err != nil {
+func (p *planning) childScope(parent *scope, st *api.Step) (*scope, error) {
+	goals, err := p.children(st)
+	if err != nil || goals == nil {
 		return nil, err
 	}
+	spaceID := api.NoSpace
+	if st.Flow != nil {
+		spaceID = st.Flow.SpaceID
+	}
+	return p.scopeForChild(parent, st, goals, spaceID)
+}
 
-	pb := newPlanBuilder(args)
-	pb.computeSatisfiable()
-	if err := pb.collectSteps(args.goals); err != nil {
+func (p *planning) scopeForChild(
+	parent *scope, st *api.Step, goals *api.Goals, spaceID api.SpaceID,
+) (*scope, error) {
+	res := &scope{
+		dependencies: parent.dependencies,
+		candidates:   parent.candidates,
+		goals:        *goals,
+	}
+	if _, ok := p.catalog.Spaces.Defined[spaceID]; spaceID != api.NoSpace && !ok {
+		return nil, fmt.Errorf("%w: %s", api.ErrSpaceNotFound, spaceID)
+	}
+	if spaceID != api.NoSpace {
+		res.candidates = p.catalog.SpaceSteps(spaceID)
+		res.dependencies = dependencyGraph(res.candidates)
+	}
+	var err error
+	res.init, res.unknown, err = p.childInit(st)
+	if err != nil {
 		return nil, err
 	}
-	pb.buildPlan()
-	excluded := pb.buildExcluded()
+	return res, nil
+}
 
-	return &api.ExecutionPlan{
-		Goals:      args.goals,
-		Required:   pb.getRequiredInputs(),
-		Steps:      pb.steps,
-		Attributes: pb.attributes,
-		Feeds:      planFeeds(&args.catalog, pb.steps),
-		Schemas:    planSchemas(&args.catalog, pb.steps),
-		Excluded:   excluded,
+// childInit derives a child plan's init from its parent step's guaranteed inputs. Const and Feed
+// values become init values, and every other input becomes a placeholder
+func (p *planning) childInit(st *api.Step) (api.InitArgs, util.Set[api.Name], error) {
+	init := api.InitArgs{}
+	unknown := util.Set[api.Name]{}
+	for name, attr := range st.Attributes {
+		if !policy.StepInputGuaranteed(attr) {
+			continue
+		}
+		mapped, _ := st.MappedName(name)
+		if m := attr.Mapping(); m != nil && m.Selector != nil {
+			unknown.Add(mapped)
+			continue
+		}
+		switch {
+		case attr.IsConst():
+			init[mapped] = []any{constValue(attr.ConstValue())}
+		case attr.IsFeed():
+			value, err := p.feedValue(attr.FeedID())
+			if err != nil {
+				return nil, nil, err
+			}
+			init[mapped] = []any{value}
+		default:
+			unknown.Add(mapped)
+		}
+	}
+	return init, unknown, nil
+}
+
+func (p *planning) build(s *scope) (*builder, *api.ExecutionPlan, error) {
+	if err := validateGoals(s.candidates, s.goals); err != nil {
+		return nil, nil, err
+	}
+
+	b := p.newBuilder(s)
+	reachable := b.reachable()
+	p.snapshotFeeds(reachable)
+	b.computeSatisfiable(reachable)
+	b.collectSteps()
+	b.buildPlan()
+	feedValues, err := p.planFeedValues(readFeedIDs(b.steps))
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return b, &api.ExecutionPlan{
+		Init:       s.init,
+		Goals:      s.goals,
+		Required:   b.getRequiredInputs(),
+		Steps:      b.steps,
+		Attributes: b.attributes,
+		Feeds:      planFeeds(p.catalog, b.steps),
+		FeedValues: feedValues,
+		Schemas:    planSchemas(p.catalog, b.steps),
+		Excluded:   b.buildExcluded(),
 	}, nil
 }
 
-func newPlanBuilder(args planArgs) *builder {
-	pb := &builder{
-		planArgs:    args,
+func (p *planning) newBuilder(s *scope) *builder {
+	b := &builder{
+		planning:    p,
+		scope:       s,
+		gates:       map[api.StepID]policy.MatchGate{},
 		satisfied:   util.Set[api.Name]{},
 		available:   util.Set[api.Name]{},
 		satisfiable: util.Set[api.StepID]{},
 		visited:     util.Set[api.StepID]{},
+		reported:    util.Set[api.StepID]{},
 		included:    util.Set[api.StepID]{},
-		needed:      util.Set[api.StepID]{},
 		missing:     util.Set[api.Name]{},
 		blocked:     map[api.StepID][]api.Name{},
 		steps:       api.Steps{},
 		attributes:  api.AttributeGraph{},
 	}
-
-	for key := range args.init {
-		pb.satisfied.Add(key)
+	for name := range s.init {
+		b.satisfied.Add(name)
 	}
-
-	return pb
+	for name := range s.unknown {
+		b.satisfied.Add(name)
+	}
+	return b
 }
 
-// Pass 1: determine which steps are satisfiable from init + other satisfiable outputs
-func (b *builder) computeSatisfiable() {
+func (b *builder) reachable() []*api.Step {
+	seen := util.Set[api.StepID]{}
+	todo := b.goals.AllSteps()
+	var res []*api.Step
+	for len(todo) > 0 {
+		sid := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		st, ok := b.candidates[sid]
+		if !ok || seen.Contains(sid) {
+			continue
+		}
+		seen.Add(sid)
+		res = append(res, st)
+		for name, attr := range st.Attributes {
+			if attr.IsConsumer() {
+				todo = append(todo, b.findProviders(name)...)
+			}
+		}
+	}
+	return res
+}
+
+func (b *builder) computeSatisfiable(reachable []*api.Step) {
 	for name := range b.satisfied {
 		b.available.Add(name)
 	}
@@ -197,21 +295,21 @@ func (b *builder) computeSatisfiable() {
 	progress := true
 	for progress {
 		progress = false
-		for _, st := range b.candidates {
+		for _, st := range reachable {
 			if b.satisfiable.Contains(st.ID) {
 				continue
 			}
 			if len(b.blockedInputs(st)) > 0 {
 				continue
 			}
-			if !policy.RequiredInputsAvailable(st, b.available.Contains) {
+			if !policy.RequiredInputsAvailable(st, b.available.Contains) || b.gateClosed(st) {
 				continue
 			}
 
 			b.satisfiable.Add(st.ID)
 			progress = true
 			for name, attr := range st.Attributes {
-				if attr.IsProducer() && !b.available.Contains(name) {
+				if attr.IsProducer() {
 					b.available.Add(name)
 				}
 			}
@@ -219,78 +317,82 @@ func (b *builder) computeSatisfiable() {
 	}
 }
 
-// Pass 2: collect steps and build plan from goal traversal. Each goal set is traversed
-// independently, so the plan and its required inputs are the union
-func (b *builder) collectSteps(goals api.Goals) error {
+// collectSteps visits each goal set independently so the plan includes every fallback
+func (b *builder) collectSteps() {
 	seen := util.Set[api.StepID]{}
-	for _, set := range goals.Sets() {
+	for _, set := range b.goals.Sets() {
 		b.visited = util.Set[api.StepID]{}
 		for _, goalID := range set {
-			if err := b.collectStep(goalID); err != nil {
-				return err
-			}
+			b.collectStep(goalID)
 		}
 		maps.Copy(seen, b.visited)
 	}
 	b.visited = seen
-	return nil
 }
 
-func (b *builder) collectStep(sid api.StepID) error {
+func (b *builder) collectStep(sid api.StepID) {
 	if b.visited.Contains(sid) {
-		return nil
+		return
 	}
 	b.visited.Add(sid)
 
 	st := b.candidates[sid]
+	if b.outputsAvailable(st) {
+		return
+	}
 	if blocked := b.blockedInputs(st); len(blocked) > 0 {
 		b.blocked[sid] = blocked
-		return nil
+		return
 	}
 
-	gate := b.stepGateStatus(st)
-	gateClosed := policy.MatchAllowsStepSkip(gate)
-	gateOpen := policy.MatchAllowsNormalDemand(gate)
-	allInputs := st.GetAllInputArgs()
-	required := buildRequired(st)
-	for _, name := range allInputs {
-		attr := st.Attributes[name]
-		isGateAttr := policy.RequiredInputHasMatch(attr)
-		if gateClosed && !isGateAttr {
-			continue
+	b.included.Add(sid)
+	gate := b.gate(st)
+	if policy.MatchAllowsStepSkip(gate.Status) {
+		for name, attr := range st.Attributes {
+			if attr.IsRequired() && policy.InputHasMatch(attr) && b.hasInit(name) {
+				b.missing.Add(name)
+			}
 		}
+		return
+	}
+	gateOpen := policy.MatchAllowsNormalDemand(gate.Status)
+	for _, name := range st.GetAllInputArgs() {
+		attr := st.Attributes[name]
+		external := attr.IsRequired() && (gateOpen || policy.RequiredInputHasMatch(attr))
 		if b.hasInit(name) {
 			b.markSatisfied(name)
+			if external {
+				b.missing.Add(name)
+			}
 			continue
 		}
-		hasProvider, err := b.includeProviders(name, attr)
-		if err != nil {
-			return err
-		}
-		if required.Contains(name) &&
-			policy.RequiredInputMissing(attr, hasProvider) {
-			if !gateOpen && (gateClosed || !isGateAttr) {
-				continue
-			}
+		provided := b.includeProviders(name, attr)
+		if external && policy.RequiredInputMissing(attr, provided) {
 			b.missing.Add(name)
 		}
 	}
-
-	if b.shouldInclude(st) {
-		b.included.Add(sid)
-	}
-
-	return nil
 }
 
-func (b *builder) stepGateStatus(st *api.Step) policy.MatchStatus {
-	status, err := policy.RequiredMatchStepStatus(policy.RequiredMatchStep{
+// gate returns a step's cached match decision against init and Feed snapshots. An evaluation
+// error leaves it unknown, and the error recurs when the step runs
+func (b *builder) gate(st *api.Step) policy.MatchGate {
+	if g, ok := b.gates[st.ID]; ok {
+		return g
+	}
+	g, err := policy.RequiredMatchStepGate(policy.RequiredMatchStep{
 		Step: st,
 		Values: func(name api.Name) []*api.AttributeValue {
+			if attr := st.Attributes[name]; attr.IsFeed() {
+				values, _ := b.feedCandidates(attr.FeedID())
+				return values
+			}
 			return initAttributeValues(b.init[name])
 		},
 		Providers: func(name api.Name) policy.ProviderSummary {
-			complete := b.hasInit(name)
+			_, complete := b.init[name]
+			if attr := st.Attributes[name]; attr.IsFeed() {
+				_, complete = b.feedCandidates(attr.FeedID())
+			}
 			return policy.ProviderSummary{
 				Terminal:     complete,
 				AllSucceeded: complete,
@@ -299,67 +401,78 @@ func (b *builder) stepGateStatus(st *api.Step) policy.MatchStatus {
 		Match: b.match,
 	})
 	if err != nil {
-		return policy.MatchUnknown
+		g = policy.MatchGate{Status: policy.MatchUnknown}
 	}
-	return status
+	b.gates[st.ID] = g
+	return g
+}
+
+func (b *builder) gateClosed(st *api.Step) bool {
+	return policy.MatchAllowsStepSkip(b.gate(st).Status)
 }
 
 func (b *builder) blockedInputs(st *api.Step) []api.Name {
 	var blocked []api.Name
 	for name, attr := range st.Attributes {
-		if policy.InitBlocksRuntime(attr, len(b.init[name]) > 0) {
+		hasValues := len(b.init[name]) > 0 || b.unknown.Contains(name)
+		if policy.InitBlocksRuntime(attr, hasValues) {
 			blocked = append(blocked, name)
 		}
 	}
+	slices.Sort(blocked)
 	return blocked
 }
 
 func (b *builder) markSatisfied(name api.Name) {
 	for _, providerID := range b.findProviders(name) {
-		st := b.candidates[providerID]
-		if b.outputsAvailable(st) {
-			b.visited.Add(providerID)
+		if b.outputsAvailable(b.candidates[providerID]) {
+			b.reported.Add(providerID)
 		}
 	}
 }
 
 func (b *builder) hasInit(name api.Name) bool {
 	_, ok := b.init[name]
-	return ok
+	return ok || b.unknown.Contains(name)
 }
 
-func (b *builder) includeProviders(name api.Name, attr *api.AttributeSpec) (bool, error) {
-	providers := b.findProviders(name)
+func (b *builder) includeProviders(name api.Name, attr *api.AttributeSpec) bool {
+	providers := b.openProviders(b.findProviders(name))
 	if len(providers) == 0 {
-		return false, nil
+		return false
 	}
 
 	selected := b.providers(b, providers)
 	if policy.RequiresAllProviders(attr.Collect()) &&
 		len(selected) != len(providers) {
-		return false, nil
+		return false
 	}
 
-	// Mark rejected providers as visited so they appear in excluded
 	for _, providerID := range providers {
-		if slices.Contains(selected, providerID) {
-			continue
+		if !slices.Contains(selected, providerID) {
+			b.reported.Add(providerID)
 		}
-		b.visited.Add(providerID)
-	}
-
-	if len(selected) == 0 {
-		return false, nil
 	}
 
 	for _, providerID := range selected {
-		b.needed.Add(providerID)
-		if err := b.collectStep(providerID); err != nil {
-			return false, err
-		}
+		b.collectStep(providerID)
 	}
 
-	return true, nil
+	return len(selected) > 0
+}
+
+func (b *builder) openProviders(providers []api.StepID) []api.StepID {
+	var res []api.StepID
+	for _, id := range providers {
+		g := b.gate(b.candidates[id])
+		if !policy.MatchAllowsStepSkip(g.Status) {
+			res = append(res, id)
+			continue
+		}
+		b.blocked[id] = g.Unmatched
+		b.reported.Add(id)
+	}
+	return res
 }
 
 func (b *builder) findProviders(name api.Name) []api.StepID {
@@ -369,21 +482,20 @@ func (b *builder) findProviders(name api.Name) []api.StepID {
 	return nil
 }
 
-func (b *builder) shouldInclude(st *api.Step) bool {
-	if b.needed.Contains(st.ID) {
-		return true
-	}
-	return !b.outputsAvailable(st)
-}
-
 func (b *builder) outputsAvailable(st *api.Step) bool {
 	return policy.StepOutputsSatisfied(st, b.satisfied.Contains)
 }
 
+// buildPlan records the included steps and their edges. A closed step provides nothing, and a
+// consumer edge exists only where init or a provider edge supplies the input
 func (b *builder) buildPlan() {
-	for id := range b.included {
+	included := slices.Sorted(maps.Keys(b.included))
+	for _, id := range included {
 		st := b.candidates[id]
 		b.steps[id] = st
+		if b.gateClosed(st) {
+			continue
+		}
 		for name, attr := range st.Attributes {
 			if attr.IsProducer() && !b.hasInit(name) {
 				b.addProvider(name, id)
@@ -391,9 +503,8 @@ func (b *builder) buildPlan() {
 		}
 	}
 
-	for id := range b.included {
-		st := b.candidates[id]
-		for name, attr := range st.Attributes {
+	for _, id := range included {
+		for name, attr := range b.candidates[id].Attributes {
 			if attr.IsConsumer() && b.inputSatisfied(name) {
 				b.addConsumer(name, id)
 			}
@@ -405,12 +516,8 @@ func (b *builder) inputSatisfied(name api.Name) bool {
 	if b.satisfied.Contains(name) {
 		return true
 	}
-	if deps, ok := b.dependencies[name]; ok {
-		if slices.ContainsFunc(deps.Providers, b.included.Contains) {
-			return true
-		}
-	}
-	return false
+	edges, ok := b.attributes[name]
+	return ok && len(edges.Providers) > 0
 }
 
 func (b *builder) missingRequired(st *api.Step) []api.Name {
@@ -420,6 +527,7 @@ func (b *builder) missingRequired(st *api.Step) []api.Name {
 			missing = append(missing, name)
 		}
 	}
+	slices.Sort(missing)
 	return missing
 }
 
@@ -429,7 +537,9 @@ func (b *builder) buildExcluded() api.ExcludedSteps {
 		Blocked:   map[api.StepID][]api.Name{},
 		Missing:   map[api.StepID][]api.Name{},
 	}
-	for sid := range b.visited {
+	seen := maps.Clone(b.visited)
+	maps.Copy(seen, b.reported)
+	for sid := range seen {
 		st := b.candidates[sid]
 		if b.included.Contains(sid) {
 			continue
@@ -442,8 +552,7 @@ func (b *builder) buildExcluded() api.ExcludedSteps {
 			excluded.Satisfied[sid] = stepOutputNames(st)
 			continue
 		}
-		missing := b.missingRequired(st)
-		if len(missing) > 0 {
+		if missing := b.missingRequired(st); len(missing) > 0 {
 			excluded.Missing[sid] = missing
 		}
 	}
@@ -469,20 +578,28 @@ func (b *builder) addConsumer(name api.Name, consumer api.StepID) {
 }
 
 func (b *builder) getRequiredInputs() []api.Name {
-	var required []api.Name
-	for input := range b.missing {
-		required = append(required, input)
-	}
-	return required
+	return slices.Sorted(maps.Keys(b.missing))
 }
 
-func validateGoals(steps api.Steps, goals api.Goals) error {
-	for _, goalID := range goals.AllSteps() {
-		if _, ok := steps[goalID]; !ok {
-			return api.ErrGoalNotFound
-		}
+func newPlanning(req *Request, providers selectProviders) *planning {
+	return &planning{
+		catalog:   &req.Catalog,
+		match:     req.Match,
+		read:      req.FeedValue,
+		feeds:     map[api.FeedID]feedRead{},
+		providers: providers,
+		children:  req.Children,
+		ancestors: util.Set[api.StepID]{},
 	}
-	return nil
+}
+
+func newScope(req *Request) *scope {
+	return &scope{
+		dependencies: dependencyGraph(req.Steps),
+		candidates:   req.Steps,
+		init:         req.Init,
+		goals:        req.Goals,
+	}
 }
 
 func initAttributeValues(values []any) []*api.AttributeValue {
@@ -493,14 +610,12 @@ func initAttributeValues(values []any) []*api.AttributeValue {
 	return res
 }
 
-func buildRequired(st *api.Step) util.Set[api.Name] {
-	required := util.Set[api.Name]{}
-	for name, attr := range st.Attributes {
-		if attr.IsRequired() {
-			required.Add(name)
-		}
+func constValue(raw string) any {
+	var res any
+	if err := json.Unmarshal([]byte(raw), &res); err != nil {
+		return nil
 	}
-	return required
+	return res
 }
 
 func stepOutputNames(st *api.Step) []api.Name {
@@ -510,6 +625,7 @@ func stepOutputNames(st *api.Step) []api.Name {
 			outputs = append(outputs, name)
 		}
 	}
+	slices.Sort(outputs)
 	return outputs
 }
 

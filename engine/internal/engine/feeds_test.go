@@ -14,9 +14,9 @@ import (
 
 func newTestFeed() *api.Feed {
 	return &api.Feed{
-		ID:    "order-total",
-		Name:  "Order Total",
-		Value: "0",
+		ID:   "order-total",
+		Name: "Order Total",
+		Seed: "0",
 		Fold: &api.ScriptConfig{
 			Language: api.ScriptLangLua,
 			Source:   "return feed + amount",
@@ -54,7 +54,7 @@ func TestFeedLifecycle(t *testing.T) {
 		assert.NotEmpty(t, res.State.Version)
 
 		clash := newTestFeed()
-		clash.Value = "1"
+		clash.Seed = "1"
 		err = env.Engine.RegisterFeed(clash)
 		assert.True(t, errors.Is(err, api.ErrFeedExists))
 
@@ -197,7 +197,7 @@ func TestFeedVersioning(t *testing.T) {
 		assert.NoError(t, err)
 
 		changed := newTestFeed()
-		changed.Value = "100"
+		changed.Seed = "100"
 		assert.NoError(t, env.Engine.UpdateFeed(changed))
 		after, err := env.Engine.GetFeed(f.ID)
 		assert.NoError(t, err)

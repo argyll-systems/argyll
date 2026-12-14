@@ -18,7 +18,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/engine"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/config"
-	"github.com/argyll-systems/argyll/engine/pkg/flow"
 )
 
 type memoRejectBackend struct {
@@ -61,9 +60,9 @@ func TestMemoizedPersistence(t *testing.T) {
 					if !assert.NoError(t, err) {
 						return
 					}
-					assert.NoError(t, env.Engine.StartPlan(
-						"source", pl, flow.WithInit(api.InitArgs{"input": {"value"}}),
-					))
+					assert.NoError(t, env.Engine.StartPlan("source", pl.SetInit(api.InitArgs{
+						"input": {"value"},
+					})))
 					fl := env.WaitForTerminalFlow("source")
 					assert.Equal(t, api.FlowCompleted, fl.Status)
 					if restart {
@@ -75,9 +74,9 @@ func TestMemoizedPersistence(t *testing.T) {
 						return
 					}
 					defer func() { assert.NoError(t, other.Stop()) }()
-					assert.NoError(t, other.StartPlan(
-						"reused", pl, flow.WithInit(api.InitArgs{"input": {"value"}}),
-					))
+					assert.NoError(t, other.StartPlan("reused", pl.SetInit(api.InitArgs{
+						"input": {"value"},
+					})))
 					fl, err = other.GetFlowState("reused")
 					assert.NoError(t, err)
 					assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -385,9 +384,9 @@ func TestMemoizedWorkHistory(t *testing.T) {
 				}
 				defer func() { assert.NoError(t, other.Stop()) }()
 				env.MockClient.SetResponse(st.ID, api.Args{"raw": "fresh"})
-				assert.NoError(t, other.StartPlan(
-					"later", pl, flow.WithInit(api.InitArgs{"item": {"a"}}),
-				))
+				assert.NoError(t, other.StartPlan("later", pl.SetInit(api.InitArgs{
+					"item": {"a"},
+				})))
 				fl := env.WaitForTerminalFlow("later")
 				assert.Equal(t, api.FlowCompleted, fl.Status)
 				want := "fresh"
@@ -413,10 +412,11 @@ func TestMemoizedAgentSchemas(t *testing.T) {
 			Type:     api.StepTypeAgent,
 			Handling: api.HandlingMemoized,
 			Agent: &api.AgentConfig{
-				Provider: "test",
-				Model:    "test-model",
-				Prologue: "# Score",
-				MaxTurns: 1,
+				Provider:  "test",
+				Model:     "test-model",
+				Prologue:  "# Score",
+				MaxTurns:  1,
+				MaxTokens: 1,
 			},
 			Attributes: api.AttributeSpecs{
 				"score": {Role: api.RoleOutput},

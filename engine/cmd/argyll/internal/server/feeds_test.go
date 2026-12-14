@@ -13,9 +13,9 @@ import (
 
 func testFeed() api.Feed {
 	return api.Feed{
-		ID:    "order-total",
-		Name:  "Order Total",
-		Value: "0",
+		ID:   "order-total",
+		Name: "Order Total",
+		Seed: "0",
 		Fold: &api.ScriptConfig{
 			Language: api.ScriptLangLua,
 			Source:   "return feed + amount",
@@ -44,7 +44,7 @@ func TestFeedAPI(t *testing.T) {
 		clash := api.Feed{
 			ID:         f.ID,
 			Name:       f.Name,
-			Value:      "1",
+			Seed:       "1",
 			Fold:       f.Fold,
 			Attributes: f.Attributes,
 		}

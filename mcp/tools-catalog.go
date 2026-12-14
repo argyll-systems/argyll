@@ -43,8 +43,8 @@ const (
 		`{"language": "argyll", "source": "..."} that receives the Step as value, such as ` +
 		`"\"domain:risk\" in value.tags". The Step has tags, type, handling, and attributes ` +
 		"keyed by name"
-	feedShape = `A Feed has id, name, optional description, value (the seed as a JSON literal, ` +
-		`such as "0"), attributes (the output Attribute names it folds), and fold ` +
+	feedShape = `A Feed has id, name, optional description, seed (its starting value as a JSON ` +
+		`literal, such as "0"), attributes (the output Attribute names it folds), and fold ` +
 		`{"language": "argyll", "source": "..."}. The fold runs once per contributing Step with ` +
 		"feed bound to the current value and each matching output bound by name, and returns " +
 		"the next value"

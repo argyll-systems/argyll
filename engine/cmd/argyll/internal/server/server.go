@@ -72,6 +72,7 @@ func (s *Server) SetupRoutes() *gin.Engine {
 	// Engine endpoints
 	reader := router.Group("/engine", requireRole(auth.RoleReader, s.authenticator))
 	operator := router.Group("/engine", requireRole(auth.RoleOperator, s.authenticator))
+	planner := router.Group("/engine", requireRole(auth.RolePlanner, s.authenticator))
 	admin := router.Group("/engine", requireRole(auth.RoleAdmin, s.authenticator))
 	{
 		reader.GET("", s.handleEngine)
@@ -124,6 +125,7 @@ func (s *Server) SetupRoutes() *gin.Engine {
 		// Flow endpoints
 		reader.GET("/flows", s.listFlows)
 		operator.POST("/flows", s.startFlow)
+		planner.POST("/flows/plan", s.startPlan)
 		reader.POST("/flows/query", s.queryFlows)
 		reader.GET("/flows/:flow_id/status", s.getFlowStatus)
 		reader.GET("/flows/:flow_id/events", s.getFlowEvents)

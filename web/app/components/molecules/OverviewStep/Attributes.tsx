@@ -1,5 +1,5 @@
 import React from "react";
-import { Step, AttributeRole } from "@/app/api";
+import { Step } from "@/app/api";
 import { useT } from "@/app/i18n";
 import { getArgIcon } from "@/utils/iconRegistry";
 import {
@@ -65,7 +65,9 @@ const Attributes: React.FC<AttributesProps> = ({
               <span title={t(ARG_TYPE_TITLE_KEY[arg.argType])}>
                 <Icon className={className} />
               </span>
-              {arg.name}
+              <span className={styles.argNameText} title={arg.name}>
+                {arg.name}
+              </span>
               <ArgModifiers modifiers={arg.modifiers} t={t} />
               <SchemaInfo name={arg.name} />
             </span>

@@ -265,7 +265,7 @@ func (tx *flowTx) handleCompensationRetry(sid api.StepID, tkn api.Token) error {
 	}
 
 	st := fl.Plan.Steps[sid]
-	if !tx.canDispatchLocally(st.ID) {
+	if !tx.canDispatchLocally(st) {
 		return ErrDispatchUnavailable
 	}
 

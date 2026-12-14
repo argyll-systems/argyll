@@ -123,7 +123,10 @@ const AttributeRow: React.FC<AttributeRowProps> = ({
             updateAttribute(attr.id, "forEach", forEach)
           }
         />
-        <AttributeValueControls attr={attr} updateAttribute={updateAttribute} />
+        <AttributeValueControls
+          attr={attr}
+          onUpdateAttribute={updateAttribute}
+        />
         {hasMapping && (
           <button
             type="button"

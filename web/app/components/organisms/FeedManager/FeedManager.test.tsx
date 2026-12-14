@@ -40,7 +40,7 @@ const mockApi = api as jest.Mocked<typeof api>;
 const TOTAL: Feed = {
   id: "total",
   name: "Order Total",
-  value: "0",
+  seed: "0",
   fold: { language: "argyll", source: "feed + amount" },
   attributes: ["amount"],
 };
@@ -187,7 +187,7 @@ describe("FeedManager", () => {
       expect(mockApi.registerFeed).toHaveBeenCalledWith({
         id: "count",
         name: "Count",
-        value: "0",
+        seed: "0",
         fold: { language: "argyll", source: "feed + 1" },
         attributes: ["amount"],
         space_id: "billing",

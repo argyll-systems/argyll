@@ -131,7 +131,6 @@ func TestRaiseFlowEvents(t *testing.T) {
 				Data: api.FlowStartedEvent{
 					FlowID: id,
 					Plan:   pl,
-					Init:   api.InitArgs{},
 				},
 			},
 			helpers.FlowEvent{

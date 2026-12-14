@@ -27,12 +27,14 @@ type (
 	}
 )
 
-// InitBlocksRuntime reports whether init values block a required input.
-// collect:none waits for absence, so values block it. Optional inputs fall
-// back instead
+// InitBlocksRuntime reports whether init values block a required input. An ungated collect:none
+// waits for absence, so any value blocks it. A match predicate decides a gated one through its
+// gate instead, and optional inputs fall back
 func InitBlocksRuntime(attr *api.AttributeSpec, hasValues bool) bool {
-	return hasValues && attr.IsRequired() &&
-		attr.Collect() == api.InputCollectNone
+	return hasValues &&
+		attr.IsRequired() &&
+		attr.Collect() == api.InputCollectNone &&
+		!InputHasMatch(attr)
 }
 
 // RequiredInputMissing reports whether a required input that init leaves undeclared needs an
@@ -78,11 +80,12 @@ func StepOutputsSatisfied(st *api.Step, satisfied func(api.Name) bool) bool {
 	return hasOutputs
 }
 
-// StepInputGuaranteed reports whether an input is guaranteed to have a value when planning a child
-// flow. Required inputs, const inputs, meta inputs, feed inputs, and optional inputs with defaults
-// are guaranteed
+// StepInputGuaranteed reports whether a parent will pass the input to its child Flow
 func StepInputGuaranteed(attr *api.AttributeSpec) bool {
-	if attr.IsRequired() || attr.IsConst() || attr.IsMeta() || attr.IsFeed() {
+	if attr.Collect() == api.InputCollectNone {
+		return false
+	}
+	if attr.IsRequired() || attr.IsConst() || attr.IsFeed() {
 		return true
 	}
 	return attr.IsOptional() && attr.OptionalDefault() != ""

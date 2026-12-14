@@ -11,9 +11,9 @@ import (
 
 func newFeed() *api.Feed {
 	return &api.Feed{
-		ID:    "order-total",
-		Name:  "Order Total",
-		Value: "0",
+		ID:   "order-total",
+		Name: "Order Total",
+		Seed: "0",
 		Fold: &api.ScriptConfig{
 			Language: api.ScriptLangLua,
 			Source:   "return feed + amount",
@@ -50,13 +50,13 @@ func TestFeedValidate(t *testing.T) {
 		},
 		{
 			"empty value",
-			func(f *api.Feed) { f.Value = "" },
-			api.ErrFeedValueRequired,
+			func(f *api.Feed) { f.Seed = "" },
+			api.ErrFeedSeedRequired,
 		},
 		{
 			"bad value",
-			func(f *api.Feed) { f.Value = "{" },
-			api.ErrFeedValueRequired,
+			func(f *api.Feed) { f.Seed = "{" },
+			api.ErrFeedSeedRequired,
 		},
 		{
 			"nil fold",
@@ -131,7 +131,7 @@ func TestFeedVersion(t *testing.T) {
 
 	t.Run("seed, fold, attributes, and space change it", func(t *testing.T) {
 		seed := newFeed()
-		seed.Value = "1"
+		seed.Seed = "1"
 		fold := newFeed()
 		fold.Fold = &api.ScriptConfig{
 			Language: "lua",
@@ -150,13 +150,13 @@ func TestFeedVersion(t *testing.T) {
 
 func TestFeedSeed(t *testing.T) {
 	f := newFeed()
-	seed, err := f.Seed()
+	seed, err := f.SeedValue()
 	assert.NoError(t, err)
 	assert.EqualValues(t, 0, seed)
 
-	f.Value = "{"
-	_, err = f.Seed()
-	assert.True(t, errors.Is(err, api.ErrFeedValueRequired))
+	f.Seed = "{"
+	_, err = f.SeedValue()
+	assert.True(t, errors.Is(err, api.ErrFeedSeedRequired))
 }
 
 func TestFeedFolds(t *testing.T) {

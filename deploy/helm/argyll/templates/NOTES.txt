@@ -19,8 +19,9 @@ only where the network keeps everyone else out.
 
 Sign in as {{ .Values.adminUser | quote }} with the admin password you chose.
 
-Add people and give them the reader, operator, or admin role in the Keycloak admin console,
-which the gateway keeps private. Forward it to this machine:
+Assign reader, operator, planner, or admin in the private Keycloak admin console.
+Only planner and admin can run supplied plans. For an existing realm, add the
+planner realm role before assigning it. Forward the console to this machine:
 
   kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "argyll.name" (dict "root" . "component" "keycloak") }} {{ .Values.keycloak.adminPort }}:8080
 

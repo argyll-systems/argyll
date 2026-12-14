@@ -124,7 +124,7 @@ func (tx *flowTx) startPendingWork(st *api.Step) (api.WorkItems, error) {
 	limit := policy.StepParallelism(st)
 	now := tx.Now()
 	started := api.WorkItems{}
-	canDispatch := tx.canDispatchLocally(st.ID)
+	canDispatch := tx.canDispatchLocally(st)
 	for _, tkn := range slices.Sorted(maps.Keys(ex.WorkItems)) {
 		ex = tx.Value().Executions[sid]
 		if !policy.StepActive(ex.Status) ||

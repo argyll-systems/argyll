@@ -168,6 +168,7 @@ class Client:
             AttributeSpec,
             BackoffType,
             ConstConfig,
+            FeedConfig,
             FlowConfig,
             Goals,
             Handling,
@@ -214,6 +215,7 @@ class Client:
             optional = None
             const = None
             meta = None
+            feed = None
             output = None
             metric = None
             if role == AttributeRole.REQUIRED and "required" in spec_data:
@@ -221,7 +223,6 @@ class Client:
                 required = RequiredConfig(
                     collect=InputCollect(rd.get("collect", "first")),
                     for_each=rd.get("for_each", False),
-                    match=_parse_script(rd.get("match")),
                     mapping=_parse_mapping(rd.get("mapping")),
                 )
             elif role == AttributeRole.OPTIONAL and "optional" in spec_data:
@@ -239,6 +240,8 @@ class Client:
             elif role == AttributeRole.META and "meta" in spec_data:
                 md = spec_data["meta"]
                 meta = MetaConfig(key=md.get("key", ""))
+            elif role == AttributeRole.FEED and "feed" in spec_data:
+                feed = FeedConfig(id=spec_data["feed"].get("id", ""))
             elif role == AttributeRole.OUTPUT and "output" in spec_data:
                 outd = spec_data["output"]
                 output = OutputConfig(
@@ -254,8 +257,10 @@ class Client:
                 optional=optional,
                 const=const,
                 meta=meta,
+                feed=feed,
                 output=output,
                 metric=metric,
+                match=_parse_script(spec_data.get("match")),
                 compensated=spec_data.get("compensated", False),
             )
 

@@ -3,7 +3,6 @@ package guidance_test
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -18,12 +17,8 @@ const goalsSchema = "engine-api.json#/components/schemas/%s/properties/goals"
 
 func TestRead(t *testing.T) {
 	text, err := guidance.Read("openapi-ingestion.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(text, "required.match") {
-		t.Fatalf("expected OpenAPI guidance to mention required.match")
-	}
+	assert.NoError(t, err)
+	assert.Contains(t, text, "put a `match` on the required Attribute")
 }
 
 func TestRenderTemplate(t *testing.T) {
@@ -44,12 +39,8 @@ func TestRenderTemplate(t *testing.T) {
 		Inputs:   []api.Name{"customer_id"},
 		Outputs:  []api.Name{"email"},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(code, "example-step") {
-		t.Fatalf("expected rendered template to include step name")
-	}
+	assert.NoError(t, err)
+	assert.Contains(t, code, "example-step")
 }
 
 func TestEngineAPIGoalsSchema(t *testing.T) {

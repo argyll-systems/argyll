@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -75,10 +76,8 @@ func (e *Engine) GetAttribute(fid api.FlowID, attr api.Name) (any, bool, error) 
 		return nil, false, err
 	}
 
-	if av, ok := fl.Attributes[attr]; ok {
-		if len(av) > 0 {
-			return av[0].Value, true, nil
-		}
+	if av := fl.Attributes[attr]; len(av) > 0 {
+		return av[0].Value, true, nil
 	}
 	return nil, false, nil
 }
@@ -108,14 +107,10 @@ func (e *Engine) HasInputProvider(name api.Name, fl *api.FlowState) bool {
 
 	for _, providerID := range deps.Providers {
 		ex := fl.Executions[providerID]
-		if policy.StepTerminal(ex.Status) {
-			succeeded := policy.StepSucceeded(ex.Status)
-			if _, ok := ex.Outputs[name]; ok && succeeded {
-				return true
-			}
-			continue
+		if !policy.StepTerminal(ex.Status) && e.canStepComplete(providerID, fl) {
+			return true
 		}
-		if e.canStepComplete(providerID, fl) {
+		if _, ok := ex.Outputs[name]; ok && policy.StepSucceeded(ex.Status) {
 			return true
 		}
 	}
@@ -146,17 +141,17 @@ func (e *Engine) canStepComplete(sid api.StepID, fl *api.FlowState) bool {
 	if _, ok := fl.Plan.Excluded.Satisfied[sid]; ok {
 		return true
 	}
+	st, ok := fl.Plan.Steps[sid]
+	if !ok {
+		return false
+	}
 	ex := fl.Executions[sid]
 	if policy.StepTerminal(ex.Status) {
 		return policy.StepSucceeded(ex.Status)
 	}
 
-	st := fl.Plan.Steps[sid]
-	willSkip, err := e.matchGateWillSkip(st, fl)
-	if err != nil {
-		return false
-	}
-	if willSkip {
+	// Let preparation record a closed gate's skip, or a broken gate's failure and its cause
+	if willSkip, err := e.matchGateWillSkip(st, fl); willSkip || err != nil {
 		return true
 	}
 	if hasPendingMatchGate(st, fl) {
@@ -167,9 +162,13 @@ func (e *Engine) canStepComplete(sid api.StepID, fl *api.FlowState) bool {
 		if !attr.IsRequired() {
 			continue
 		}
+		hasValue, err := e.inputHasValue(name, attr, fl)
+		if err != nil {
+			return true
+		}
 		if !policy.InputSatisfiable(attr.Collect(), policy.InputOutlook{
 			HasInit:        fl.HasInit(name),
-			HasValue:       e.inputHasValue(name, attr, fl),
+			HasValue:       hasValue,
 			AllCollectable: canCollectAll(name, fl),
 			Providable: func() bool {
 				return e.HasInputProvider(name, fl)
@@ -190,30 +189,29 @@ func (e *Engine) matchGateWillSkip(st *api.Step, fl *api.FlowState) (bool, error
 	return len(unsatisfied) > 0, nil
 }
 
+// matchGateUnsatisfiedInputs evaluates a step's decidable required match gates in name order. An
+// evaluation error takes precedence over any closed gate, so the step fails instead of skipping
 func (e *Engine) matchGateUnsatisfiedInputs(st *api.Step, fl *api.FlowState) ([]api.Name, error) {
 	var unsatisfied []api.Name
-	for name, attr := range st.Attributes {
-		if !policy.RequiredInputHasMatch(attr) {
-			continue
-		}
-		providers, _ := providerSummaryFor(fl, name)
+	for _, name := range policy.MatchGateNames(st) {
+		attr := st.Attributes[name]
+		values, providers := matchCandidates(fl, name, attr)
 		if !providers.Terminal {
 			continue
 		}
 		status, err := policy.RequiredMatchStatus(policy.RequiredMatchSpec{
 			Attr:     attr,
-			Values:   fl.AttributeValues(name),
+			Values:   values,
 			Provider: providers,
 			Match:    e.Matcher,
 		})
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: input %s", err, name)
 		}
 		if policy.MatchAllowsStepSkip(status) {
 			unsatisfied = append(unsatisfied, name)
 		}
 	}
-	slices.Sort(unsatisfied)
 	return unsatisfied, nil
 }
 
@@ -247,16 +245,20 @@ func (e *Engine) needsOutput(
 		if input == nil {
 			continue
 		}
-		if willSkip, _ := e.matchGateWillSkip(consumer, fl); willSkip {
+		if willSkip, err := e.matchGateWillSkip(consumer, fl); willSkip || err != nil {
 			continue
 		}
 		s := e.newStepEval(sid, fl, when)
 		if input.IsOptional() && s.hasOptionalDecision(name, input) {
 			continue
 		}
+		hasValue, err := e.inputHasValue(name, input, fl)
+		if err != nil {
+			continue
+		}
 		if policy.ProviderOutputNeeded(input.Collect(), policy.InputOutlook{
 			HasInit:        fl.HasInit(name),
-			HasValue:       e.inputHasValue(name, input, fl),
+			HasValue:       hasValue,
 			AllCollectable: canCollectAll(name, fl),
 		}) {
 			return true
@@ -265,13 +267,13 @@ func (e *Engine) needsOutput(
 	return false
 }
 
-func (e *Engine) inputHasValue(name api.Name, attr *api.AttributeSpec, fl *api.FlowState) bool {
-	values := fl.AttributeValues(name)
-	if !policy.InputHasMatch(attr) {
-		return len(values) > 0
-	}
-	matched, _, _ := policy.MatchCandidateValues(attr, values, e.Matcher)
-	return len(matched) > 0
+// inputHasValue reports whether an input has a candidate its match predicate accepts. A match error
+// means preparation will fail the step with that error
+func (e *Engine) inputHasValue(
+	name api.Name, attr *api.AttributeSpec, fl *api.FlowState,
+) (bool, error) {
+	matched, _, err := policy.MatchCandidateValues(attr, fl.AttributeValues(name), e.Matcher)
+	return len(matched) > 0, err
 }
 
 // isFlowComplete reports whether the active goals have succeeded and no step is pending or running
@@ -322,15 +324,30 @@ func keptGoals(fl *api.FlowState) []api.StepID {
 
 func hasPendingMatchGate(st *api.Step, fl *api.FlowState) bool {
 	for name, attr := range st.Attributes {
-		if !policy.InputHasMatch(attr) {
+		if !policy.RequiredInputHasMatch(attr) || attr.IsFeed() {
 			continue
 		}
-		providers, _ := providerSummaryFor(fl, name)
-		if !providers.Terminal {
+		if providers, _ := providerSummaryFor(fl, name); !providers.Terminal {
 			return true
 		}
 	}
 	return false
+}
+
+// matchCandidates returns the values a match predicate tests and whether more can arrive. A feed
+// input has exactly one value, captured when the plan was created
+func matchCandidates(
+	fl *api.FlowState, name api.Name, attr *api.AttributeSpec,
+) ([]*api.AttributeValue, policy.ProviderSummary) {
+	if attr.IsFeed() {
+		captured := policy.ProviderSummary{
+			Terminal:     true,
+			AllSucceeded: true,
+		}
+		return []*api.AttributeValue{{Value: fl.Plan.FeedValues[attr.FeedID()]}}, captured
+	}
+	providers, _ := providerSummaryFor(fl, name)
+	return fl.AttributeValues(name), providers
 }
 
 // goalSetFailed reports whether a goal in the set failed, or every goal in it was pruned by a

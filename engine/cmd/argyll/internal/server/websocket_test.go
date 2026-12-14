@@ -769,9 +769,7 @@ func TestSocketCallbackCluster(t *testing.T) {
 
 func TestSocketCallbackFlow(t *testing.T) {
 	withTestServerEnv(t, func(env *testServerEnv) {
-		err := env.Engine.StartPlan("wf-123", &api.ExecutionPlan{
-			Steps: api.Steps{},
-		})
+		err := env.Engine.StartPlan("wf-123", wsPlan("ws-step"))
 		assert.NoError(t, err)
 
 		ws := testServerWebSocket(t, env.Server)
@@ -897,7 +895,6 @@ func wsFlowStarted(fid api.FlowID, sid api.StepID) api.FlowStartedEvent {
 	return api.FlowStartedEvent{
 		FlowID:   fid,
 		Plan:     wsPlan(sid),
-		Init:     api.InitArgs{},
 		Metadata: api.Metadata{},
 	}
 }

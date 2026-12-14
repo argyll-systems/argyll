@@ -244,7 +244,6 @@ func TestLiveChildFlowSurvivesDeadline(t *testing.T) {
 			Data: api.FlowStartedEvent{
 				FlowID: childID,
 				Plan:   pl,
-				Init:   api.InitArgs{},
 				Metadata: api.Metadata{
 					api.MetaParentFlowID:    string(id),
 					api.MetaParentStepID:    string(parent.ID),

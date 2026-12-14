@@ -26,6 +26,15 @@ export const ATTRIBUTE_ROLE_TYPES: AttributeRoleType[] = [
   "metric",
 ];
 
+const MATCHABLE_ROLE_TYPES: AttributeRoleType[] = [
+  "required",
+  "optional",
+  "feed",
+];
+
+export const isMatchableRole = (role: AttributeRoleType): boolean =>
+  MATCHABLE_ROLE_TYPES.includes(role);
+
 export const SCRIPT_LANGUAGE_OPTIONS = [
   { value: SCRIPT_LANGUAGE_ARGYLL, labelKey: "script.language.argyll" },
   { value: SCRIPT_LANGUAGE_LUA, labelKey: "script.language.lua" },

@@ -312,42 +312,35 @@ func TestValidateMetaRole(t *testing.T) {
 		err := spec.Validate("meta_attr")
 		assert.ErrorIs(t, err, api.ErrWrongRoleConfig)
 	})
+
+	t.Run("match_on_matchable_roles", func(t *testing.T) {
+		match := &api.ScriptConfig{
+			Language: api.ScriptLangLua,
+			Source:   "return true",
+		}
+		for _, spec := range []*api.AttributeSpec{
+			{Role: api.RoleRequired, Match: match},
+			{Role: api.RoleOptional, Match: match},
+			{Role: api.RoleFeed, Feed: &api.FeedConfig{ID: "f"}, Match: match},
+		} {
+			assert.NoError(t, spec.Validate("attr"))
+		}
+	})
+
+	t.Run("match_not_allowed", func(t *testing.T) {
+		spec := &api.AttributeSpec{
+			Role:  api.RoleConst,
+			Const: &api.ConstConfig{Value: `"x"`},
+			Match: &api.ScriptConfig{
+				Language: api.ScriptLangLua,
+				Source:   "return true",
+			},
+		}
+		assert.ErrorIs(t, spec.Validate("attr"), api.ErrMatchNotAllowed)
+	})
 }
 
 func TestAccessors(t *testing.T) {
-	t.Run("Match_required_with_match", func(t *testing.T) {
-		spec := &api.AttributeSpec{
-			Role: api.RoleRequired,
-			Required: &api.RequiredConfig{
-				Match: &api.ScriptConfig{Source: "value.foo"},
-			},
-		}
-		assert.Equal(t, "value.foo", spec.Match().Source)
-	})
-
-	t.Run("Match_optional_with_match", func(t *testing.T) {
-		spec := &api.AttributeSpec{
-			Role: api.RoleOptional,
-			Optional: &api.OptionalConfig{
-				Match: &api.ScriptConfig{Source: "value.foo"},
-			},
-		}
-		assert.Equal(t, "value.foo", spec.Match().Source)
-	})
-
-	t.Run("Match_no_match", func(t *testing.T) {
-		spec := &api.AttributeSpec{
-			Role:     api.RoleRequired,
-			Required: &api.RequiredConfig{},
-		}
-		assert.Nil(t, spec.Match())
-	})
-
-	t.Run("Match_no_required", func(t *testing.T) {
-		spec := &api.AttributeSpec{Role: api.RoleRequired}
-		assert.Nil(t, spec.Match())
-	})
-
 	t.Run("ConstValue_with_value", func(t *testing.T) {
 		spec := &api.AttributeSpec{
 			Role:  api.RoleConst,
@@ -714,12 +707,11 @@ func TestEqualNilConfigs(t *testing.T) {
 				Required: &api.RequiredConfig{},
 			},
 			right: &api.AttributeSpec{
-				Role: api.RoleRequired,
-				Required: &api.RequiredConfig{
-					Match: &api.ScriptConfig{
-						Language: api.ScriptLangLua,
-						Source:   "x",
-					},
+				Role:     api.RoleRequired,
+				Required: &api.RequiredConfig{},
+				Match: &api.ScriptConfig{
+					Language: api.ScriptLangLua,
+					Source:   "x",
 				},
 			},
 		},

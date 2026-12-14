@@ -26,7 +26,9 @@ Each service reaches only the services it uses, matching the Kubernetes chart's 
 
 Docker Compose enables Keycloak authentication by default. Sign in through Keycloak to use the UI. Run `AUTH_PROVIDER=none docker compose up` to disable authentication for local development. That command starts without `ARGYLL_ADMIN_PASSWORD`.
 
-With authentication on, Compose starts once `ARGYLL_ADMIN_PASSWORD` is set, in `.env` or the shell. `ARGYLL_ADMIN_USER` names the admin and defaults to `admin`. Keycloak creates that admin, in the Argyll realm and the Keycloak admin console, when it first creates the realm. Sign in as the admin to add people and give them the `reader`, `operator`, or `admin` role.
+With authentication on, Compose starts once `ARGYLL_ADMIN_PASSWORD` is set, in `.env` or the shell. `ARGYLL_ADMIN_USER` names the admin and defaults to `admin`. Keycloak creates that admin, in the Argyll realm and the Keycloak admin console, when it first creates the realm. Sign in as the admin to add people and give them the `reader`, `operator`, `planner`, or `admin` role.
+
+Each role includes the permissions of the preceding roles. Operators can start Flows from catalog goals. Grant `planner` only to callers trusted to run supplied Step definitions, including scripts and HTTP actions, through `POST /engine/flows/plan`. Only admins can change the catalog. For an existing Keycloak realm, create the `planner` realm role, assign it to the intended users or service accounts, and refresh their tokens. External identity providers must include the same role name in the configured roles claim.
 
 Set `ARGYLL_PUBLIC_URL` to the address people use to reach the stack, such as `https://argyll.example.com`. It sets Keycloak's public address, the token issuer the services accept, and the UI's sign-in redirect. Keycloak reads it when it first creates the realm. To change the address afterward, update the `argyll-web` client's redirect URI in the Keycloak admin console.
 

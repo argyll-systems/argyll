@@ -11,7 +11,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/internal/engine"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
-	"github.com/argyll-systems/argyll/engine/pkg/flow"
 )
 
 func TestForEachAggregatesOutputs(t *testing.T) {
@@ -54,9 +53,9 @@ func TestForEachAggregatesOutputs(t *testing.T) {
 		}
 
 		fl := env.WaitForFlowStatus("wf-foreach", func() {
-			err := env.Engine.StartPlan("wf-foreach", pl,
-				flow.WithInit(api.InitArgs{"item": {"a", "b"}}),
-			)
+			err := env.Engine.StartPlan("wf-foreach", pl.SetInit(api.InitArgs{
+				"item": {"a", "b"},
+			}))
 			assert.NoError(t, err)
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -106,9 +105,9 @@ func TestMappedFanOut(t *testing.T) {
 				"items": &api.AttributeEdges{Consumers: []api.StepID{st.ID}},
 			},
 		}
-		assert.NoError(t, env.Engine.StartPlan("mapped", pl,
-			flow.WithInit(api.InitArgs{"items": {1, 2, 3}}),
-		))
+		assert.NoError(t, env.Engine.StartPlan("mapped", pl.SetInit(api.InitArgs{
+			"items": {1, 2, 3},
+		})))
 		fl, err := env.Engine.GetFlowState("mapped")
 		assert.NoError(t, err)
 		assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -171,9 +170,9 @@ func TestOutputMappingDescendants(t *testing.T) {
 		}
 
 		fl := env.WaitForFlowStatus("wf-desc-mapping", func() {
-			err := env.Engine.StartPlan("wf-desc-mapping", pl,
-				flow.WithInit(api.InitArgs{"input": {"value"}}),
-			)
+			err := env.Engine.StartPlan("wf-desc-mapping", pl.SetInit(api.InitArgs{
+				"input": {"value"},
+			}))
 			assert.NoError(t, err)
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -246,7 +245,7 @@ func TestForEachEmptyProduct(t *testing.T) {
 			Steps:      api.Steps{st.ID: st},
 			Attributes: attrGraph,
 		}
-		assert.NoError(t, env.Engine.StartPlan("empty-product", pl, flow.WithInit(init)))
+		assert.NoError(t, env.Engine.StartPlan("empty-product", pl.SetInit(init)))
 		fl, err := env.Engine.GetFlowState("empty-product")
 		assert.NoError(t, err)
 		assert.Equal(t, api.FlowCompleted, fl.Status)
@@ -279,7 +278,7 @@ func TestWorkItemCountOverflow(t *testing.T) {
 			Steps:      api.Steps{st.ID: st},
 			Attributes: attrGraph,
 		}
-		err := env.Engine.StartPlan("overflow-each", pl, flow.WithInit(init))
+		err := env.Engine.StartPlan("overflow-each", pl.SetInit(init))
 		assert.ErrorIs(t, err, engine.ErrTooManyWorkItems)
 		_, err = env.Engine.GetFlowState("overflow-each")
 		assert.ErrorIs(t, err, api.ErrFlowNotFound)
@@ -331,11 +330,10 @@ func TestTooManyWorkItems(t *testing.T) {
 				"y": &api.AttributeEdges{Consumers: []api.StepID{st.ID}},
 			},
 		}
-		err := env.Engine.StartPlan("wf-too-many", pl,
-			flow.WithInit(api.InitArgs{
-				"x": xArr,
-				"y": yArr,
-			}),
+		err := env.Engine.StartPlan("wf-too-many", pl.SetInit(api.InitArgs{
+			"x": xArr,
+			"y": yArr,
+		}),
 		)
 		assert.True(t, errors.Is(err, engine.ErrTooManyWorkItems))
 	})

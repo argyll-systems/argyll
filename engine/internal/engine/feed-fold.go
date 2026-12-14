@@ -26,35 +26,6 @@ func (tx storeTx) feedTx(
 	)
 }
 
-// snapshotFeeds reads the values of the Feeds a plan's Steps consume
-func (tx *flowTx) snapshotFeeds(pl *api.ExecutionPlan) (api.FeedValues, error) {
-	res := api.FeedValues{}
-	for _, st := range pl.Steps {
-		for _, attr := range st.Attributes {
-			if attr == nil || !attr.IsFeed() {
-				continue
-			}
-			id := attr.FeedID()
-			f := pl.Feeds[id].Feed
-			if _, ok := res[id]; ok || f == nil {
-				continue
-			}
-			state, err := tx.feedTx(f, func(*FeedAggregator) error {
-				return nil
-			})
-			if err != nil {
-				return nil, err
-			}
-			value, err := feedValue(f, state)
-			if err != nil {
-				return nil, err
-			}
-			res[id] = value
-		}
-	}
-	return res, nil
-}
-
 type foldCompletedFeedsArgs struct {
 	step    *api.Step
 	outputs api.Args
@@ -71,18 +42,20 @@ func (tx *flowTx) foldCompletedFeeds(args foldCompletedFeedsArgs) error {
 	if err != nil {
 		return err
 	}
-	if args.step.Type == api.StepTypeFlow {
-		if comp == nil {
-			if err := tx.foldFeeds(args.step.ID, args.outputs); err != nil {
-				return err
-			}
+	nested := args.step.Type == api.StepTypeFlow
+	if nested && comp == nil {
+		if err := tx.foldFeeds(args.step.ID, args.outputs); err != nil {
+			return err
 		}
+	}
+	switch {
+	case nested:
 		return tx.foldFlowStepMetrics(args.step.ID)
-	}
-	if comp != nil {
+	case comp != nil:
 		return tx.foldFeeds(args.step.ID, args.metrics)
+	default:
+		return tx.foldFeeds(args.step.ID, args.outputs.Apply(args.metrics))
 	}
-	return tx.foldFeeds(args.step.ID, args.outputs.Apply(args.metrics))
 }
 
 // foldSettledFeeds folds, at deactivation, the outputs of completed Steps with a compensator whose
@@ -199,10 +172,10 @@ func (tx *flowTx) foldFeed(f *api.Feed, sid api.StepID, outputs api.Args) error 
 			return err
 		}
 		next, err := tx.evaluateFold(f, outputs.Set(api.FeedCurrent, current))
+		if err == nil && util.EqualJSON(current, next) {
+			return nil
+		}
 		if err == nil {
-			if util.EqualJSON(current, next) {
-				return nil
-			}
 			err = events.Raise(ag, api.EventTypeFeedFolded,
 				api.FeedFoldedEvent{
 					Value:   next,
@@ -257,7 +230,7 @@ func feedValue(f *api.Feed, state api.FeedState) (any, error) {
 	if state.Version != "" {
 		return state.Value, nil
 	}
-	return f.Seed()
+	return f.SeedValue()
 }
 
 // uncompensatedWork keeps the work whose effect still stands

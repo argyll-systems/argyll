@@ -88,6 +88,23 @@ func (w *flowCycleWalker) check(sid api.StepID) error {
 	return nil
 }
 
+func detectPlanCycles(pl *api.ExecutionPlan) error {
+	w := &attrCycleWalker{
+		deps:  pl.Attributes,
+		steps: pl.Steps,
+		stack: stepSet{},
+		done:  stepSet{},
+	}
+	for _, edges := range pl.Attributes {
+		for _, sid := range edges.Providers {
+			if err := w.check(sid); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func detectStepCycles(
 	cat *api.CatalogState, newStep *api.Step, children func(*api.Step) (*api.Goals, error),
 ) error {

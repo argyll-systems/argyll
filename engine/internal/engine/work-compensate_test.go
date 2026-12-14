@@ -13,7 +13,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/assert/wait"
 	"github.com/argyll-systems/argyll/engine/internal/event"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
-	"github.com/argyll-systems/argyll/engine/pkg/flow"
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
@@ -112,10 +111,9 @@ func TestLateSuccessCompensates(t *testing.T) {
 			},
 		}
 		assert.NoError(t,
-			env.Engine.StartPlan("late-success", pl,
-				flow.WithInit(api.InitArgs{
-					"items": {"fail", "late"},
-				})))
+			env.Engine.StartPlan("late-success", pl.SetInit(api.InitArgs{
+				"items": {"fail", "late"},
+			})))
 		fl, err := env.Engine.GetFlowState("late-success")
 		assert.NoError(t, err)
 		var failed api.Token
@@ -1425,7 +1423,6 @@ func setupPartlyUnwoundFlow(args setupPartlyUnwoundFlowArgs) {
 			Data: api.FlowStartedEvent{
 				FlowID: id,
 				Plan:   pl,
-				Init:   api.InitArgs{},
 			},
 		},
 	}
@@ -1546,7 +1543,6 @@ func setupCompensatingFlow(args setupCompensatingFlowArgs) {
 			Data: api.FlowStartedEvent{
 				FlowID: args.id,
 				Plan:   pl,
-				Init:   api.InitArgs{},
 			},
 		},
 	}

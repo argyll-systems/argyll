@@ -1,6 +1,10 @@
 package mcp
 
-import "github.com/argyll-systems/argyll/engine/pkg/api"
+import (
+	"strings"
+
+	"github.com/argyll-systems/argyll/engine/pkg/api"
+)
 
 type (
 	semanticVerification struct {
@@ -16,10 +20,12 @@ type (
 		Kind     string     `json:"kind"`
 	}
 
+	// semanticConfig is one script setting to read back. Path holds literal keys, since an
+	// Attribute name may itself contain dots
 	semanticConfig struct {
 		Value any
-		Path  string
 		Kind  string
+		Path  []string
 	}
 )
 
@@ -55,7 +61,7 @@ func verifyAppliedSemantics(
 			}
 			issues = append(issues, semanticIssue{
 				StepID:   id,
-				Path:     cfg.Path,
+				Path:     strings.Join(cfg.Path, "."),
 				Kind:     cfg.Kind,
 				Expected: cfg.Value,
 				Actual:   got,
@@ -82,24 +88,25 @@ func semanticConfigs(st map[string]any) []semanticConfig {
 		if !ok {
 			continue
 		}
+		base := []string{"attributes", name}
 		role := api.AttributeRole(stringValue(attr["role"]))
 		switch role {
 		case api.RoleRequired, api.RoleOptional:
-			path := "attributes." + name + "." + string(role)
-			res = appendRoleConfigs(res, path, attr[string(role)], "mapping", "match")
+			res = appendRoleConfigs(res, withKey(base, string(role)), attr[string(role)], "mapping")
+			res = appendRoleConfigs(res, base, attr, "match")
+		case api.RoleFeed:
+			res = appendRoleConfigs(res, base, attr, "match")
 		case api.RoleOutput:
-			path := "attributes." + name + ".output"
-			res = appendRoleConfigs(res, path, attr["output"], "mapping", "match")
+			res = appendRoleConfigs(res, withKey(base, "output"), attr["output"], "mapping")
 		case api.RoleMetric:
-			path := "attributes." + name + ".metric"
-			res = appendRoleConfigs(res, path, attr["metric"], "selector")
+			res = appendRoleConfigs(res, withKey(base, "metric"), attr["metric"], "selector")
 		}
 	}
 	return res
 }
 
 func appendRoleConfigs(
-	res []semanticConfig, base string, raw any, keys ...string,
+	res []semanticConfig, base []string, raw any, keys ...string,
 ) []semanticConfig {
 	cfg, ok := asMap(raw)
 	if !ok {
@@ -111,7 +118,7 @@ func appendRoleConfigs(
 			continue
 		}
 		res = append(res, semanticConfig{
-			Path:  base + "." + key,
+			Path:  withKey(base, key),
 			Kind:  key,
 			Value: value,
 		})
@@ -119,14 +126,14 @@ func appendRoleConfigs(
 	return res
 }
 
-func valueAtPath(root map[string]any, path string) (any, bool) {
+func valueAtPath(root map[string]any, path []string) (any, bool) {
 	var curr any = root
-	for _, part := range splitPath(path) {
+	for _, key := range path {
 		m, ok := asMap(curr)
 		if !ok {
 			return nil, false
 		}
-		curr, ok = m[part]
+		curr, ok = m[key]
 		if !ok {
 			return nil, false
 		}
@@ -134,16 +141,6 @@ func valueAtPath(root map[string]any, path string) (any, bool) {
 	return curr, true
 }
 
-func splitPath(path string) []string {
-	var res []string
-	start := 0
-	for i, r := range path {
-		if r != '.' {
-			continue
-		}
-		res = append(res, path[start:i])
-		start = i + 1
-	}
-	res = append(res, path[start:])
-	return res
+func withKey(path []string, key string) []string {
+	return append(path[:len(path):len(path)], key)
 }

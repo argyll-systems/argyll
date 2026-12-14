@@ -44,6 +44,7 @@ class AttributeRole(str, Enum):
     OPTIONAL = "optional"
     CONST = "const"
     META = "meta"
+    FEED = "feed"
     OUTPUT = "output"
     METRIC = "metric"
 
@@ -96,7 +97,6 @@ class RequiredConfig:
 
     collect: InputCollect = InputCollect.FIRST
     for_each: bool = False
-    match: Optional["ScriptConfig"] = None
     mapping: Optional[MappingConfig] = None
 
     def to_dict(self) -> Dict[str, Any]:
@@ -106,8 +106,6 @@ class RequiredConfig:
             result["collect"] = self.collect.value
         if self.for_each:
             result["for_each"] = True
-        if self.match:
-            result["match"] = self.match.to_dict()
         if self.mapping:
             result["mapping"] = self.mapping.to_dict()
         return result
@@ -162,6 +160,17 @@ class MetaConfig:
 
 
 @dataclass(frozen=True)
+class FeedConfig:
+    """Configuration for feed attributes, naming the Feed they read."""
+
+    id: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to API dictionary format."""
+        return {"id": self.id}
+
+
+@dataclass(frozen=True)
 class OutputConfig:
     """Configuration for output attributes."""
 
@@ -195,8 +204,10 @@ class AttributeSpec:
     optional: Optional[OptionalConfig] = None
     const: Optional[ConstConfig] = None
     meta: Optional[MetaConfig] = None
+    feed: Optional[FeedConfig] = None
     output: Optional[OutputConfig] = None
     metric: Optional[MetricConfig] = None
+    match: Optional["ScriptConfig"] = None
     compensated: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
@@ -210,10 +221,14 @@ class AttributeSpec:
             result["const"] = self.const.to_dict()
         if self.meta is not None:
             result["meta"] = self.meta.to_dict()
+        if self.feed is not None:
+            result["feed"] = self.feed.to_dict()
         if self.output is not None:
             result["output"] = self.output.to_dict()
         if self.metric is not None:
             result["metric"] = self.metric.to_dict()
+        if self.match is not None:
+            result["match"] = self.match.to_dict()
         if self.compensated:
             result["compensated"] = True
         return result
@@ -303,8 +318,8 @@ class WorkConfig:
 class Goals:
     """Chain of fallback goal sets.
 
-    Every one of steps must succeed. The set in else_ is attempted only when
-    steps becomes impossible.
+    Every one of steps must complete or skip. The set in else_ is attempted
+    only when steps becomes impossible.
     """
 
     steps: List[StepID]

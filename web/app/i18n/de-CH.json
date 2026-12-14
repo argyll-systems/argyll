@@ -131,7 +131,7 @@
   "liveStep.reasonTitle": "Grund",
   "liveStep.skipOutputsNotNeeded": "Step wurde übersprungen, weil seine Outputs nicht benötigt werden",
   "liveStep.skipPredicate": "Step wurde übersprungen, weil Predicate false war",
-  "liveStep.skipRequiredMatch": "Step wurde übersprungen, weil erforderliche Inputs nicht gematcht haben",
+  "liveStep.skipRequiredMatch": "Step wurde übersprungen, weil Inputs nicht gematcht haben",
   "liveStep.skipUnknown": "Step wurde übersprungen",
   "liveStep.activeTimeoutTitle": "Aktives Timeout",
   "liveStep.retryCountdownTitle": "Retry in",

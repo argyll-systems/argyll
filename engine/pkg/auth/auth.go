@@ -33,6 +33,7 @@ type (
 const (
 	RoleReader   Role = "reader"
 	RoleOperator Role = "operator"
+	RolePlanner  Role = "planner"
 	RoleAdmin    Role = "admin"
 
 	// WebSocketTokenPrefix marks the WebSocket subprotocol that carries a bearer token
@@ -45,7 +46,7 @@ var (
 )
 
 // roleOrder ranks Roles so that a higher Role includes every lower one
-var roleOrder = []Role{RoleReader, RoleOperator, RoleAdmin}
+var roleOrder = []Role{RoleReader, RoleOperator, RolePlanner, RoleAdmin}
 
 // Handler serves next only for callers holding the Role a request requires
 func Handler(next http.Handler, a Authenticator, role Role) http.Handler {

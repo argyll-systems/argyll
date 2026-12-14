@@ -92,20 +92,18 @@ def test_attribute_spec_with_mapping():
 def test_attribute_spec_with_match():
     spec = AttributeSpec(
         role=AttributeRole.REQUIRED,
-        required=RequiredConfig(
-            match=ScriptConfig(
-                language=ScriptLanguage.ARGYLL, source="value.product_type"
-            )
+        required=RequiredConfig(),
+        match=ScriptConfig(
+            language=ScriptLanguage.ARGYLL, source="value.product_type"
         ),
     )
     result = spec.to_dict()
     assert result == {
         "role": "required",
-        "required": {
-            "match": {
-                "language": "argyll",
-                "source": "value.product_type",
-            }
+        "required": {},
+        "match": {
+            "language": "argyll",
+            "source": "value.product_type",
         },
     }
 

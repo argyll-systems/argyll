@@ -11,6 +11,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/events"
 	"github.com/argyll-systems/argyll/engine/pkg/flow"
 	"github.com/argyll-systems/argyll/engine/pkg/plan"
+	"github.com/argyll-systems/argyll/engine/pkg/util"
 	"github.com/argyll-systems/argyll/engine/pkg/util/call"
 )
 
@@ -30,19 +31,24 @@ func (e *Engine) StartFlow(req api.CreateFlowRequest) error {
 	if err := req.Validate(); err != nil {
 		return err
 	}
+	fl, err := e.GetFlowState(req.ID)
+	if err == nil {
+		return startedFrom(fl.Plan, req.ExecutionPlanRequest)
+	}
+	if !errors.Is(err, api.ErrFlowNotFound) {
+		return err
+	}
 	pl, err := e.CreatePlan(req.ExecutionPlanRequest)
 	if err != nil {
 		return err
 	}
-
-	var apps []flow.Applier
-	if req.Init != nil {
-		apps = append(apps, flow.WithInit(req.Init))
-	}
-	if len(req.Tags) > 0 {
-		apps = append(apps, flow.WithTags(req.Tags))
-	}
-	return e.StartPlan(req.ID, pl, apps...)
+	opts := flow.Defaults(flow.WithTags(req.Tags))
+	return e.flowTx(req.ID, func(tx *flowTx) error {
+		if fl := tx.Value(); fl.ID != "" {
+			return startedFrom(fl.Plan, req.ExecutionPlanRequest)
+		}
+		return tx.startPlan(pl, opts)
+	})
 }
 
 // CreatePlan builds an execution plan over the current catalog, narrowed to a space when given
@@ -64,12 +70,67 @@ func (e *Engine) PreviewPlan(req api.ExecutionPlanRequest) (*api.ExecutionPlan, 
 	return plan.Preview(planReq)
 }
 
-// StartPlan begins a new flow execution with the given plan and options
+// StartPlan runs a trusted plan and checks its required inputs when the Flow starts
 func (e *Engine) StartPlan(fid api.FlowID, pl *api.ExecutionPlan, apps ...flow.Applier) error {
 	opts := flow.Defaults(apps...)
 	return e.flowTx(fid, func(tx *flowTx) error {
 		return tx.startPlan(pl, opts)
 	})
+}
+
+// ValidatePlan checks a supplied plan tree against this engine's handlers and script languages
+// before runtime inputs are bound
+func (e *Engine) ValidatePlan(pl *api.ExecutionPlan) error {
+	return e.validatePlan(pl, nil, stepSet{})
+}
+
+func (e *Engine) validatePlan(
+	pl *api.ExecutionPlan, deferred util.Set[api.Name], ancestors stepSet,
+) error {
+	if err := pl.ValidateStructure(); err != nil {
+		return err
+	}
+	if err := detectPlanCycles(pl); err != nil {
+		return fmt.Errorf("%w: %w", api.ErrInvalidPlan, err)
+	}
+	schemas, err := compilePlanSchemas(pl.Schemas)
+	if err != nil {
+		return err
+	}
+	for id, pf := range pl.Feeds {
+		if _, err := e.prepareFeed(pf.Feed); err != nil {
+			return fmt.Errorf("%w: Feed %s: %w", api.ErrInvalidPlan, id, err)
+		}
+	}
+	for sid, st := range pl.Steps {
+		if err := e.validateStep(st); err != nil {
+			return fmt.Errorf("%w: step %s: %w", api.ErrInvalidPlan, sid, err)
+		}
+		if err := e.checkTypedStep(schemas.forStep(st), st); err != nil {
+			return fmt.Errorf("%w: step %s: %w", api.ErrInvalidPlan, sid, err)
+		}
+		goals, err := e.Children(st)
+		if err != nil {
+			return fmt.Errorf("%w: step %s: %w", api.ErrInvalidPlan, sid, err)
+		}
+		child, inputs, err := plan.ValidateChild(pl, st, goals, e.Matcher)
+		if err != nil {
+			return err
+		}
+		if child == nil {
+			continue
+		}
+		if ancestors.Contains(sid) {
+			return fmt.Errorf("%w: %w: step %s", api.ErrInvalidPlan, api.ErrCircularDependency, sid)
+		}
+		ancestors.Add(sid)
+		err = e.validatePlan(child, inputs, ancestors)
+		ancestors.Remove(sid)
+		if err != nil {
+			return fmt.Errorf("%w: child of %s", err, sid)
+		}
+	}
+	return plan.ValidateDependencies(pl, deferred, e.Matcher)
 }
 
 // planRequest builds a planning request over the current catalog, narrowed to a space when given
@@ -79,52 +140,43 @@ func (e *Engine) planRequest(req api.ExecutionPlanRequest) (*plan.Request, error
 		return nil, err
 	}
 
+	if _, ok := cat.Spaces.Defined[req.SpaceID]; req.SpaceID != api.NoSpace && !ok {
+		return nil, fmt.Errorf("%w: %s", api.ErrSpaceNotFound, req.SpaceID)
+	}
 	steps := cat.Steps
 	if req.SpaceID != api.NoSpace {
-		if _, ok := cat.Spaces.Defined[req.SpaceID]; !ok {
-			return nil, fmt.Errorf("%w: %s", api.ErrSpaceNotFound, req.SpaceID)
-		}
 		steps = cat.SpaceSteps(req.SpaceID)
 	}
 
 	return &plan.Request{
-		Match:    e.Matcher,
-		Children: e.Children,
-		Catalog:  cat,
-		Steps:    steps,
-		Goals:    req.Goals,
-		Init:     req.Init,
+		Match:     e.Matcher,
+		FeedValue: e.feedValue,
+		Children:  e.Children,
+		Catalog:   cat,
+		Steps:     steps,
+		Goals:     req.Goals,
+		Init:      req.Init,
 	}, nil
 }
 
 func (tx *flowTx) startPlan(pl *api.ExecutionPlan, opts *flow.Options) error {
-	if err := call.Perform(
-		call.WithArg(validateParentMetadata, opts.Metadata),
-		call.WithArg(pl.ValidateInputs, opts.Init),
-	); err != nil {
-		return err
+	fl := tx.Value()
+	if fl.ID != "" && fl.Plan.Equal(pl) {
+		return nil
 	}
-
-	if tx.Value().ID != "" {
-		match, err := tx.matchesStartedFlow(tx.flowID, pl, opts.Init)
-		if err != nil {
-			return err
-		}
-		if match {
-			return nil
-		}
+	if fl.ID != "" {
 		return api.ErrFlowExists
 	}
-	feeds, err := tx.snapshotFeeds(pl)
-	if err != nil {
+	if err := call.Perform(
+		call.WithArg(validateParentMetadata, opts.Metadata),
+		pl.ValidateInputs,
+	); err != nil {
 		return err
 	}
 	if err := events.Raise(tx.FlowAggregator, api.EventTypeFlowStarted,
 		api.FlowStartedEvent{
 			FlowID:   tx.flowID,
 			Plan:     pl,
-			Init:     opts.Init,
-			Feeds:    feeds,
 			Metadata: opts.Metadata,
 			Tags:     opts.Tags,
 		},
@@ -136,6 +188,10 @@ func (tx *flowTx) startPlan(pl *api.ExecutionPlan, opts *flow.Options) error {
 
 func (tx *flowTx) startChildFlow(sid api.StepID, tkn api.Token, inputs api.Args) error {
 	fl := tx.Value()
+	childPlan := fl.Plan.Children[sid]
+	if childPlan == nil {
+		return fmt.Errorf("%w: missing child plan for %s", api.ErrInvalidPlan, sid)
+	}
 	fs := api.FlowStep{
 		FlowID: fl.ID,
 		StepID: sid,
@@ -144,37 +200,11 @@ func (tx *flowTx) startChildFlow(sid api.StepID, tkn api.Token, inputs api.Args)
 	for name, value := range inputs {
 		init[name] = []any{value}
 	}
-	opts := flow.Defaults(
-		flow.WithInit(init), flow.WithMetadata(fl.Metadata), flow.WithParent(fs, tkn),
-	)
+	opts := flow.Defaults(flow.WithMetadata(fl.Metadata), flow.WithParent(fs, tkn))
 	_, err := tx.flowTx(childFlowID(fs, tkn), func(child *flowTx) error {
-		return child.startPlan(fl.Plan.Children[sid], opts)
+		return child.startPlan(childPlan.SetInit(init), opts)
 	})
 	return err
-}
-
-func (e *Engine) matchesStartedFlow(
-	fid api.FlowID, pl *api.ExecutionPlan, init api.InitArgs,
-) (bool, error) {
-	evs, err := e.GetFlowEvents(fid)
-	if err != nil {
-		return false, err
-	}
-	for _, ev := range evs {
-		if api.EventType(ev.Type) != api.EventTypeFlowStarted {
-			continue
-		}
-		data, err := ev.GetValue[api.FlowStartedEvent]()
-		if err != nil {
-			return false, err
-		}
-		return data.FlowID == fid && data.Plan.Goals.Equal(&pl.Goals) &&
-			initArgsEqual(initArgsEqualArgs{
-				existing: data.Init,
-				proposed: init,
-			}), nil
-	}
-	return false, nil
 }
 
 func (e *Engine) flowTx(fid api.FlowID, fn func(*flowTx) error) error {
@@ -202,6 +232,17 @@ func (tx storeTx) flowTx(
 			})
 		},
 	)
+}
+
+func startedFrom(pl *api.ExecutionPlan, req api.ExecutionPlanRequest) error {
+	same := pl.Goals.Equal(&req.Goals) && initArgsEqual(initArgsEqualArgs{
+		existing: pl.Init,
+		proposed: req.Init,
+	})
+	if same {
+		return nil
+	}
+	return api.ErrFlowExists
 }
 
 func childFlowID(parent api.FlowStep, tkn api.Token) api.FlowID {

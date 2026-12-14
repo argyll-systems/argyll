@@ -10,6 +10,9 @@ import (
 )
 
 type (
+	// AttributeSpecs maps attribute names to their specifications
+	AttributeSpecs Map[Name, *AttributeSpec]
+
 	// AttributeSpec defines the specification for a step attribute
 	AttributeSpec struct {
 		Required    *RequiredConfig `json:"required,omitempty"`
@@ -19,13 +22,13 @@ type (
 		Feed        *FeedConfig     `json:"feed,omitempty"`
 		Output      *OutputConfig   `json:"output,omitempty"`
 		Metric      *MetricConfig   `json:"metric,omitempty"`
+		Match       *ScriptConfig   `json:"match,omitempty"`
 		Role        AttributeRole   `json:"role"`
 		Compensated bool            `json:"compensated,omitempty"`
 	}
 
 	// RequiredConfig configures a required input attribute
 	RequiredConfig struct {
-		Match   *ScriptConfig  `json:"match,omitempty"`
 		Mapping *MappingConfig `json:"mapping,omitempty"`
 		Collect InputCollect   `json:"collect,omitempty"`
 		ForEach bool           `json:"for_each,omitempty"`
@@ -33,7 +36,6 @@ type (
 
 	// OptionalConfig configures an optional input attribute
 	OptionalConfig struct {
-		Match    *ScriptConfig  `json:"match,omitempty"`
 		Mapping  *MappingConfig `json:"mapping,omitempty"`
 		Collect  InputCollect   `json:"collect,omitempty"`
 		Default  string         `json:"default,omitempty"`
@@ -73,16 +75,15 @@ type (
 		Name     string        `json:"name,omitempty"`
 	}
 
-	// AttributeSpecs is a map of attribute names to their specifications
-	AttributeSpecs Map[Name, *AttributeSpec]
-
-	// AttributeRole defines whether an attribute is required, optional, const, or an output
+	// AttributeRole defines how a Step uses an attribute: as a required, optional, const, meta, or
+	// feed input, or as an output or metric
 	AttributeRole string
 
 	// InputCollect defines how an input collects upstream provider outputs
 	InputCollect string
 )
 
+// Roles an attribute can take
 const (
 	RoleRequired AttributeRole = "required"
 	RoleOptional AttributeRole = "optional"
@@ -113,6 +114,7 @@ const (
 	MetricUsage    = "usage"
 )
 
+// Policies for how an input collects its providers' values
 const (
 	InputCollectFirst InputCollect = "first"
 	InputCollectLast  InputCollect = "last"
@@ -121,9 +123,16 @@ const (
 	InputCollectNone  InputCollect = "none"
 )
 
+// Bounds of an optional attribute's deadline in milliseconds
+const (
+	MinAttributeDeadline = 0
+	MaxAttributeDeadline = Year
+)
+
 var (
 	ErrInvalidAttributeRole     = errors.New("invalid attribute role")
 	ErrWrongRoleConfig          = errors.New("config type does not match attribute role")
+	ErrMatchNotAllowed          = errors.New("match not allowed for attribute role")
 	ErrConstValueRequired       = errors.New("const value required for const attribute")
 	ErrMetaKeyRequired          = errors.New("meta key required for meta attribute")
 	ErrFeedIDRequired           = errors.New("feed ID required for feed attribute")
@@ -139,11 +148,6 @@ var (
 	ErrInvalidInputCollect = errors.New("invalid input collect")
 
 	ErrDefaultJSON = errors.New("must be valid JSON")
-)
-
-const (
-	MinAttributeDeadline = 0
-	MaxAttributeDeadline = Year
 )
 
 var (
@@ -185,6 +189,206 @@ func (s *AttributeSpec) Validate(name Name) error {
 	return nil
 }
 
+// IsConsumer returns true if the attribute consumes a value from the Flow (required or optional)
+func (s *AttributeSpec) IsConsumer() bool {
+	return s.Role == RoleRequired || s.Role == RoleOptional
+}
+
+// IsMatchable returns true if the attribute's values can be tested by a match predicate
+func (s *AttributeSpec) IsMatchable() bool {
+	return s.IsConsumer() || s.IsFeed()
+}
+
+// IsRuntimeInput returns true if the attribute is passed into a step
+func (s *AttributeSpec) IsRuntimeInput() bool {
+	return s.IsConsumer() || s.IsConst() || s.IsMeta() || s.IsFeed()
+}
+
+// IsOutput returns true if the attribute is an output
+func (s *AttributeSpec) IsOutput() bool {
+	return s.Role == RoleOutput
+}
+
+// IsMetric returns true if the engine measures the attribute when the Step completes or fails
+func (s *AttributeSpec) IsMetric() bool {
+	return s.Role == RoleMetric
+}
+
+// IsProducer returns true if the Step produces the attribute's value for the Flow, as an output or
+// a metric
+func (s *AttributeSpec) IsProducer() bool {
+	return s.IsOutput() || s.IsMetric()
+}
+
+// IsRequired returns true if the attribute is required
+func (s *AttributeSpec) IsRequired() bool {
+	return s.Role == RoleRequired
+}
+
+// IsOptional returns true if the attribute is optional
+func (s *AttributeSpec) IsOptional() bool {
+	return s.Role == RoleOptional
+}
+
+// IsConst returns true if the attribute is a constant input
+func (s *AttributeSpec) IsConst() bool {
+	return s.Role == RoleConst
+}
+
+// IsMeta returns true if the attribute is a metadata input
+func (s *AttributeSpec) IsMeta() bool {
+	return s.Role == RoleMeta
+}
+
+// IsFeed returns true if the attribute reads a Feed
+func (s *AttributeSpec) IsFeed() bool {
+	return s.Role == RoleFeed
+}
+
+// Mapping returns the mapping for the attribute, if any
+func (s *AttributeSpec) Mapping() *MappingConfig {
+	switch {
+	case s.Role == RoleRequired && s.Required != nil:
+		return s.Required.Mapping
+	case s.Role == RoleOptional && s.Optional != nil:
+		return s.Optional.Mapping
+	case s.Role == RoleOutput && s.Output != nil:
+		return s.Output.Mapping
+	}
+	return nil
+}
+
+// ForEach returns true if the input expands into one Work Item per collected value
+func (s *AttributeSpec) ForEach() bool {
+	switch s.Role {
+	case RoleRequired:
+		return s.Required != nil && s.Required.ForEach
+	case RoleOptional:
+		return s.Optional != nil && s.Optional.ForEach
+	}
+	return false
+}
+
+// ConstValue returns the JSON value of a const attribute
+func (s *AttributeSpec) ConstValue() string {
+	if s.Const == nil {
+		return ""
+	}
+	return s.Const.Value
+}
+
+// MetaKey returns the metadata key a meta attribute reads
+func (s *AttributeSpec) MetaKey() string {
+	if s.Meta == nil {
+		return ""
+	}
+	return s.Meta.Key
+}
+
+// MetricSelector returns the script a metric attribute selects its value with
+func (s *AttributeSpec) MetricSelector() *ScriptConfig {
+	if s.Metric == nil {
+		return nil
+	}
+	return s.Metric.Selector
+}
+
+// FeedID returns the ID of the Feed a feed attribute reads
+func (s *AttributeSpec) FeedID() FeedID {
+	if s.Feed == nil {
+		return ""
+	}
+	return s.Feed.ID
+}
+
+// OptionalDefault returns the JSON default of an optional attribute
+func (s *AttributeSpec) OptionalDefault() string {
+	if s.Optional == nil {
+		return ""
+	}
+	return s.Optional.Default
+}
+
+// OptionalDeadline returns the inactivity window of an optional attribute in milliseconds
+func (s *AttributeSpec) OptionalDeadline() int64 {
+	if s.Optional == nil {
+		return 0
+	}
+	return s.Optional.Deadline
+}
+
+// Collect returns the input's collection policy, defaulting to first
+func (s *AttributeSpec) Collect() InputCollect {
+	switch {
+	case s.Role == RoleRequired && s.Required != nil && s.Required.Collect != "":
+		return s.Required.Collect
+	case s.Role == RoleOptional && s.Optional != nil && s.Optional.Collect != "":
+		return s.Optional.Collect
+	}
+	return InputCollectFirst
+}
+
+// Equal returns true if two attribute specs are equal
+func (s *AttributeSpec) Equal(other *AttributeSpec) bool {
+	return s.Role == other.Role &&
+		s.Compensated == other.Compensated &&
+		s.Required.equal(other.Required) &&
+		s.Optional.equal(other.Optional) &&
+		s.Const.equal(other.Const) &&
+		s.Meta.equal(other.Meta) &&
+		s.Feed.equal(other.Feed) &&
+		s.Output.equal(other.Output) &&
+		s.Metric.equal(other.Metric) &&
+		s.Match.equal(other.Match)
+}
+
+// Sanitized returns the spec, or a copy with its Feed ID sanitized when it reads a Feed
+func (s *AttributeSpec) Sanitized() *AttributeSpec {
+	if s == nil || s.Feed == nil {
+		return s
+	}
+	id := SanitizeID(s.Feed.ID)
+	if id == s.Feed.ID {
+		return s
+	}
+	res := util.MutableCopy(s)
+	res.Feed = &FeedConfig{ID: id}
+	return res
+}
+
+// Equal returns true if two attribute spec maps are equal
+func (a AttributeSpecs) Equal(other AttributeSpecs) bool {
+	if len(a) != len(other) {
+		return false
+	}
+	for name, spec := range a {
+		otherSpec, ok := other[name]
+		if !ok || !spec.Equal(otherSpec) {
+			return false
+		}
+	}
+	return true
+}
+
+// sanitized returns the spec map, or a copy with every Feed ID sanitized, and whether it changed
+func (a AttributeSpecs) sanitized() (AttributeSpecs, bool) {
+	var res AttributeSpecs
+	for name, spec := range a {
+		san := spec.Sanitized()
+		if san == spec {
+			continue
+		}
+		if res == nil {
+			res = maps.Clone(a)
+		}
+		res[name] = san
+	}
+	if res == nil {
+		return a, false
+	}
+	return res, true
+}
+
 func (s *AttributeSpec) validateRoleConfig(name Name) error {
 	hasConfig := map[AttributeRole]bool{
 		RoleRequired: s.Required != nil,
@@ -199,6 +403,9 @@ func (s *AttributeSpec) validateRoleConfig(name Name) error {
 		if role != s.Role && set {
 			return fmt.Errorf("%w: %q", ErrWrongRoleConfig, name)
 		}
+	}
+	if s.Match != nil && !s.IsMatchable() {
+		return fmt.Errorf("%w: %s for attribute %q", ErrMatchNotAllowed, s.Role, name)
 	}
 	return nil
 }
@@ -222,10 +429,8 @@ func (s *AttributeSpec) validateOptional(name Name) error {
 	if cfg == nil {
 		return nil
 	}
-	if cfg.Default != "" {
-		if err := validateJSON(cfg.Default); err != nil {
-			return fmt.Errorf("%w for attribute %q: %w", ErrInvalidDefaultValue, name, err)
-		}
+	if cfg.Default != "" && !json.Valid([]byte(cfg.Default)) {
+		return fmt.Errorf("%w: %w for attribute %q", ErrInvalidDefaultValue, ErrDefaultJSON, name)
 	}
 	if cfg.Deadline < MinAttributeDeadline ||
 		cfg.Deadline > MaxAttributeDeadline {
@@ -283,219 +488,6 @@ func (s *AttributeSpec) validateMetric(name Name) error {
 	return nil
 }
 
-// IsConsumer returns true if the attribute consumes a value from the Flow (required or optional)
-func (s *AttributeSpec) IsConsumer() bool {
-	return s.Role == RoleRequired || s.Role == RoleOptional
-}
-
-// IsRuntimeInput returns true if the attribute is passed into a step
-func (s *AttributeSpec) IsRuntimeInput() bool {
-	return s.IsConsumer() || s.IsConst() || s.IsMeta() || s.IsFeed()
-}
-
-// IsOutput returns true if the attribute is an output
-func (s *AttributeSpec) IsOutput() bool {
-	return s.Role == RoleOutput
-}
-
-// IsMetric returns true if the engine measures the attribute when the Step completes or fails
-func (s *AttributeSpec) IsMetric() bool {
-	return s.Role == RoleMetric
-}
-
-// IsProducer returns true if the Step produces the attribute's value for the Flow, as an output or
-// a metric
-func (s *AttributeSpec) IsProducer() bool {
-	return s.IsOutput() || s.IsMetric()
-}
-
-// IsRequired returns true if the attribute is required
-func (s *AttributeSpec) IsRequired() bool {
-	return s.Role == RoleRequired
-}
-
-// IsOptional returns true if the attribute is optional
-func (s *AttributeSpec) IsOptional() bool {
-	return s.Role == RoleOptional
-}
-
-// IsConst returns true if the attribute is a constant input
-func (s *AttributeSpec) IsConst() bool {
-	return s.Role == RoleConst
-}
-
-// IsMeta returns true if the attribute is a metadata input
-func (s *AttributeSpec) IsMeta() bool {
-	return s.Role == RoleMeta
-}
-
-// IsFeed returns true if the attribute reads a Feed
-func (s *AttributeSpec) IsFeed() bool {
-	return s.Role == RoleFeed
-}
-
-// Mapping returns the mapping for the attribute, if any
-func (s *AttributeSpec) Mapping() *MappingConfig {
-	switch s.Role {
-	case RoleRequired:
-		if s.Required != nil {
-			return s.Required.Mapping
-		}
-	case RoleOptional:
-		if s.Optional != nil {
-			return s.Optional.Mapping
-		}
-	case RoleOutput:
-		if s.Output != nil {
-			return s.Output.Mapping
-		}
-	}
-	return nil
-}
-
-func (s *AttributeSpec) ForEach() bool {
-	switch s.Role {
-	case RoleRequired:
-		return s.Required != nil && s.Required.ForEach
-	case RoleOptional:
-		return s.Optional != nil && s.Optional.ForEach
-	}
-	return false
-}
-
-// Match returns the match predicate configured for the attribute, if any
-func (s *AttributeSpec) Match() *ScriptConfig {
-	switch s.Role {
-	case RoleRequired:
-		if s.Required != nil {
-			return s.Required.Match
-		}
-	case RoleOptional:
-		if s.Optional != nil {
-			return s.Optional.Match
-		}
-	}
-	return nil
-}
-
-func (s *AttributeSpec) ConstValue() string {
-	if s.Const == nil {
-		return ""
-	}
-	return s.Const.Value
-}
-
-func (s *AttributeSpec) MetaKey() string {
-	if s.Meta == nil {
-		return ""
-	}
-	return s.Meta.Key
-}
-
-// MetricSelector returns the script a metric attribute selects its value with
-func (s *AttributeSpec) MetricSelector() *ScriptConfig {
-	if s.Metric == nil {
-		return nil
-	}
-	return s.Metric.Selector
-}
-
-// FeedID returns the ID of the Feed a feed attribute reads
-func (s *AttributeSpec) FeedID() FeedID {
-	if s.Feed == nil {
-		return ""
-	}
-	return s.Feed.ID
-}
-
-func (s *AttributeSpec) OptionalDefault() string {
-	if s.Optional == nil {
-		return ""
-	}
-	return s.Optional.Default
-}
-
-func (s *AttributeSpec) OptionalDeadline() int64 {
-	if s.Optional == nil {
-		return 0
-	}
-	return s.Optional.Deadline
-}
-
-func (s *AttributeSpec) Collect() InputCollect {
-	switch s.Role {
-	case RoleRequired:
-		if s.Required != nil && s.Required.Collect != "" {
-			return s.Required.Collect
-		}
-	case RoleOptional:
-		if s.Optional != nil && s.Optional.Collect != "" {
-			return s.Optional.Collect
-		}
-	}
-	return InputCollectFirst
-}
-
-// Equal returns true if two attribute specs are equal
-func (s *AttributeSpec) Equal(other *AttributeSpec) bool {
-	return s.Role == other.Role &&
-		s.Compensated == other.Compensated &&
-		s.Required.equal(other.Required) &&
-		s.Optional.equal(other.Optional) &&
-		s.Const.equal(other.Const) &&
-		s.Meta.equal(other.Meta) &&
-		s.Feed.equal(other.Feed) &&
-		s.Output.equal(other.Output) &&
-		s.Metric.equal(other.Metric)
-}
-
-// Sanitized returns the spec, or a copy with its Feed ID sanitized when it reads a Feed
-func (s *AttributeSpec) Sanitized() *AttributeSpec {
-	if s == nil || s.Feed == nil {
-		return s
-	}
-	id := SanitizeID(s.Feed.ID)
-	if id == s.Feed.ID {
-		return s
-	}
-	res := util.MutableCopy(s)
-	res.Feed = &FeedConfig{ID: id}
-	return res
-}
-
-// Equal returns true if two attribute spec maps are equal
-func (a AttributeSpecs) Equal(other AttributeSpecs) bool {
-	if len(a) != len(other) {
-		return false
-	}
-	for name, spec := range a {
-		otherSpec, ok := other[name]
-		if !ok || !spec.Equal(otherSpec) {
-			return false
-		}
-	}
-	return true
-}
-
-// sanitized returns the spec map, or a copy with every Feed ID sanitized, and whether it changed
-func (a AttributeSpecs) sanitized() (AttributeSpecs, bool) {
-	var res AttributeSpecs
-	for name, spec := range a {
-		san := spec.Sanitized()
-		if san == spec {
-			continue
-		}
-		if res == nil {
-			res = maps.Clone(a)
-		}
-		res[name] = san
-	}
-	if res == nil {
-		return a, false
-	}
-	return res, true
-}
-
 func (c *RequiredConfig) equal(other *RequiredConfig) bool {
 	if c == nil && other == nil {
 		return true
@@ -505,7 +497,6 @@ func (c *RequiredConfig) equal(other *RequiredConfig) bool {
 	}
 	return c.Collect == other.Collect &&
 		c.ForEach == other.ForEach &&
-		c.Match.equal(other.Match) &&
 		c.Mapping.equal(other.Mapping)
 }
 
@@ -520,7 +511,6 @@ func (c *OptionalConfig) equal(other *OptionalConfig) bool {
 		c.ForEach == other.ForEach &&
 		c.Default == other.Default &&
 		c.Deadline == other.Deadline &&
-		c.Match.equal(other.Match) &&
 		c.Mapping.equal(other.Mapping)
 }
 

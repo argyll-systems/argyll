@@ -23,7 +23,7 @@ func TestSDKGuidance(t *testing.T) {
 
 	openAPIText := getResourceText(t, c, "/openapi/ingestion")
 	assert.Contains(t, openAPIText, "schema facts")
-	assert.Contains(t, openAPIText, "required.match")
+	assert.Contains(t, openAPIText, "put a `match` on the required Attribute")
 }
 
 func TestServerInstructions(t *testing.T) {

@@ -35,7 +35,7 @@ const space: Space = {
 const feed: Feed = {
   id: "total",
   name: "Total",
-  value: "0",
+  seed: "0",
   fold: { language: "lua", source: "return feed + amount" },
   attributes: ["amount"],
 };

@@ -66,6 +66,13 @@ func TestOIDCAuthenticate(t *testing.T) {
 			assert.NoError(t, err)
 			assert.Equal(t, []auth.Role{auth.RoleOperator}, p.Roles)
 			assert.WithinDuration(t, time.Now().Add(time.Hour), p.Expires, time.Minute)
+
+			p, err = o.Authenticate(bearer(idp.token(t, idp.claims("planner"))))
+			if assert.NoError(t, err) {
+				assert.True(t, p.Allows(auth.RolePlanner))
+				assert.True(t, p.Allows(auth.RoleOperator))
+				assert.False(t, p.Allows(auth.RoleAdmin))
+			}
 		})
 	}
 }

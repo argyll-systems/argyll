@@ -13,6 +13,48 @@ import (
 
 const sharedGraphDepth = 24
 
+func TestValidatePlanDependencies(t *testing.T) {
+	helpers.WithEngine(t, func(eng *engine.Engine) {
+		steps := sharedGraphSteps()
+		first := steps[0]
+		last := steps[len(steps)-1]
+		pl := &api.ExecutionPlan{
+			Goals:      api.Goals{Steps: []api.StepID{last.ID}},
+			Steps:      api.Steps{},
+			Attributes: api.AttributeGraph{},
+		}
+		for _, st := range steps {
+			pl.Steps[st.ID] = st
+			pl.Attributes = pl.Attributes.AddStep(st)
+		}
+		assert.NoError(t, eng.ValidatePlan(pl))
+
+		name := api.Name(last.ID)
+		first.Attributes[name] = &api.AttributeSpec{Role: api.RoleOptional}
+		err := eng.ValidatePlan(pl)
+		assert.ErrorIs(t, err, api.ErrInvalidPlan)
+		assert.ErrorIs(t, err, api.ErrCircularDependency)
+
+		pl.Attributes[name].Providers = nil
+		pl.Init = api.InitArgs{name: {1}}
+		assert.NoError(t, eng.ValidatePlan(pl))
+	})
+}
+
+func TestValidatePlanChildCycles(t *testing.T) {
+	helpers.WithEngine(t, func(eng *engine.Engine) {
+		wrap := newSubFlowStep("wrap", "wrap")
+		pl := &api.ExecutionPlan{
+			Goals: wrap.Flow.Goals,
+			Steps: api.Steps{wrap.ID: wrap},
+		}
+		pl.Children = map[api.StepID]*api.ExecutionPlan{wrap.ID: pl}
+		err := eng.ValidatePlan(pl)
+		assert.ErrorIs(t, err, api.ErrInvalidPlan)
+		assert.ErrorIs(t, err, api.ErrCircularDependency)
+	})
+}
+
 func TestRegisterSharedGraph(t *testing.T) {
 	for _, batch := range []bool{false, true} {
 		t.Run(fmt.Sprintf("batch=%t", batch), func(t *testing.T) {

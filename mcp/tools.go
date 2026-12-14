@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"strconv"
@@ -55,6 +56,12 @@ type (
 		SpaceID api.SpaceID  `json:"space_id,omitempty" jsonschema:"Omit to plan with all Steps"`
 		Goals   api.Goals    `json:"goals" jsonschema:"Goal sets to reach"`
 		ID      api.FlowID   `json:"id,omitempty" jsonschema:"Leave out for a fresh ID"`
+	}
+
+	startPlanInput struct {
+		Plan map[string]any `json:"plan" jsonschema:"Execution plan, as preview_plan returns it"`
+		Tags api.Tags       `json:"tags,omitempty" jsonschema:"Tags to find the Flow by"`
+		ID   api.FlowID     `json:"id,omitempty" jsonschema:"Leave out for a fresh ID"`
 	}
 )
 
@@ -270,6 +277,36 @@ func (s *Server) registerFlowWriteTools(reg *toolRegistry) {
 			}
 			return s.httpPost(ctx, "/engine/flows", api.CreateFlowRequest{
 				Init: args.Init, SpaceID: args.SpaceID, Goals: args.Goals,
+				ID:   id,
+				Tags: args.Tags,
+			})
+		},
+	)
+	addTool(reg, &mcp.Tool{
+		Name: "start_plan",
+		Description: "Start a Flow that runs a supplied execution plan, such as one preview_plan " +
+			"returned with every required name declared in its init. Needs the planner role. " +
+			"The engine validates the plan and its child plans. The response names the Flow " +
+			"ID. Never reuse an earlier ID",
+	},
+		func(ctx context.Context, args startPlanInput) (any, error) {
+			raw, err := json.Marshal(args.Plan)
+			if err != nil {
+				return nil, err
+			}
+			var pl api.ExecutionPlan
+			if err := json.Unmarshal(raw, &pl); err != nil {
+				return nil, errInvalidParams(err.Error())
+			}
+			if !pl.Goals.Valid() {
+				return nil, errInvalidParams("plan goals require at least one non-empty goal set")
+			}
+			id := args.ID
+			if id == "" {
+				id = newFlowID(pl.Goals)
+			}
+			return s.httpPost(ctx, "/engine/flows/plan", api.StartPlanRequest{
+				Plan: &pl,
 				ID:   id,
 				Tags: args.Tags,
 			})

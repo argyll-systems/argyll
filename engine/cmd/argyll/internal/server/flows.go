@@ -13,8 +13,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/flow"
 )
 
-type planner func(api.ExecutionPlanRequest) (*api.ExecutionPlan, error)
-
 const (
 	MaxFlowBodyBytes = 1 * 1024 * 1024 // 1 MB
 	MaxQueryLimit    = 1000
@@ -75,20 +73,6 @@ func (s *Server) listFlows(c *gin.Context) {
 	writeFlowPage(c, resp, err)
 }
 
-func validQueryLimit(c *gin.Context, limit int) bool {
-	if limit >= 0 && limit <= MaxQueryLimit {
-		return true
-	}
-	writeProblem(c, api.ProblemInvalid,
-		fmt.Errorf("%w: must be between 0 and %d", ErrInvalidLimit, MaxQueryLimit),
-	)
-	return false
-}
-
-func writeFlowPage(c *gin.Context, resp *api.QueryFlowsResponse, err error) {
-	writeValue(c, ErrQueryFlows, resp, err)
-}
-
 func (s *Server) startFlow(c *gin.Context) {
 	req, ok := bindJSON[*api.CreateFlowRequest](c, MaxFlowBodyBytes)
 	if !ok {
@@ -100,30 +84,27 @@ func (s *Server) startFlow(c *gin.Context) {
 		return
 	}
 
-	pl := s.createPlan(c, req.ExecutionPlanRequest, s.engine.CreatePlan)
-	if pl == nil {
+	err := goalsError(s.engine.StartFlow(*req), req.Goals)
+	writeFlowStarted(c, req.ID, err)
+}
+
+func (s *Server) startPlan(c *gin.Context) {
+	req, ok := bindJSON[*api.StartPlanRequest](c, MaxFlowBodyBytes)
+	if !ok {
 		return
 	}
-	var apps []flow.Applier
-	if req.Init != nil {
-		apps = append(apps, flow.WithInit(req.Init))
-	}
-	if len(req.Tags) > 0 {
-		apps = append(apps, flow.WithTags(req.Tags))
-	}
-	err := s.engine.StartPlan(req.ID, pl, apps...)
-	if errors.Is(err, api.ErrFlowExists) {
-		err = fmt.Errorf("%w: %s", err, req.ID)
-	}
-	if writeError(c, writeErrorArgs{
-		sentinel: ErrStartFlow,
-		err:      err,
-	}) {
+
+	if err := req.Validate(); err != nil {
+		writeProblem(c, api.ProblemInvalid, err)
 		return
 	}
-	c.JSON(http.StatusCreated, api.FlowStartedResponse{
-		FlowID: req.ID,
-	})
+
+	if err := s.engine.ValidatePlan(req.Plan); err != nil {
+		writeProblem(c, api.ProblemInvalid, err)
+		return
+	}
+	err := s.engine.StartPlan(req.ID, req.Plan, flow.WithTags(req.Tags))
+	writeFlowStarted(c, req.ID, err)
 }
 
 func (s *Server) getFlow(c *gin.Context) {
@@ -160,22 +141,6 @@ func (s *Server) getFlowStatus(c *gin.Context) {
 	}, flowError(err, id))
 }
 
-func (s *Server) createPlan(
-	c *gin.Context, req api.ExecutionPlanRequest, planner planner,
-) *api.ExecutionPlan {
-	pl, err := planner(req)
-	if errors.Is(err, api.ErrGoalNotFound) || errors.Is(err, api.ErrSpaceNotFound) {
-		err = fmt.Errorf("%w: %v", err, req.Goals)
-	}
-	if writeError(c, writeErrorArgs{
-		sentinel: ErrCreateExecutionPlan,
-		err:      err,
-	}) {
-		return nil
-	}
-	return pl
-}
-
 func (s *Server) handlePlanPreview(c *gin.Context) {
 	req, ok := bindJSON[*api.ExecutionPlanRequest](c, MaxFlowBodyBytes)
 	if !ok {
@@ -187,10 +152,49 @@ func (s *Server) handlePlanPreview(c *gin.Context) {
 		return
 	}
 
-	pl := s.createPlan(c, *req, s.engine.PreviewPlan)
-	if pl != nil {
-		c.JSON(http.StatusOK, pl)
+	pl, err := s.engine.PreviewPlan(*req)
+	if writeError(c, writeErrorArgs{
+		sentinel: ErrCreateExecutionPlan,
+		err:      goalsError(err, req.Goals),
+	}) {
+		return
 	}
+	c.JSON(http.StatusOK, pl)
+}
+
+func validQueryLimit(c *gin.Context, limit int) bool {
+	if limit >= 0 && limit <= MaxQueryLimit {
+		return true
+	}
+	err := fmt.Errorf("%w: must be between 0 and %d", ErrInvalidLimit, MaxQueryLimit)
+	writeProblem(c, api.ProblemInvalid, err)
+	return false
+}
+
+func writeFlowPage(c *gin.Context, resp *api.QueryFlowsResponse, err error) {
+	writeValue(c, ErrQueryFlows, resp, err)
+}
+
+func writeFlowStarted(c *gin.Context, id api.FlowID, err error) {
+	if errors.Is(err, api.ErrFlowExists) {
+		err = fmt.Errorf("%w: %s", err, id)
+	}
+	if writeError(c, writeErrorArgs{
+		sentinel: ErrStartFlow,
+		err:      err,
+	}) {
+		return
+	}
+	c.JSON(http.StatusCreated, api.FlowStartedResponse{
+		FlowID: id,
+	})
+}
+
+func goalsError(err error, goals api.Goals) error {
+	if errors.Is(err, api.ErrGoalNotFound) || errors.Is(err, api.ErrSpaceNotFound) {
+		return fmt.Errorf("%w: %v", err, goals)
+	}
+	return err
 }
 
 func validFlowStatuses(statuses []api.FlowStatus) bool {

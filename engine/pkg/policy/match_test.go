@@ -10,6 +10,8 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
+const repeatedRuns = 50
+
 func TestRequiredMatchStatus(t *testing.T) {
 	cfg := &api.ScriptConfig{
 		Language: api.ScriptLangArgyll,
@@ -190,7 +192,29 @@ func TestStepPrunedByRequiredMatch(t *testing.T) {
 	assert.False(t, policy.StepPrunedByRequiredMatch(api.StepSkipped, "other reason"))
 }
 
-func TestRequiredMatchStepStatus(t *testing.T) {
+func TestMatchGateNames(t *testing.T) {
+	cfg := &api.ScriptConfig{Source: "true"}
+	st := &api.Step{
+		Attributes: api.AttributeSpecs{
+			"plain":  {Role: api.RoleRequired},
+			"output": {Role: api.RoleOutput},
+			"optional": {
+				Role:  api.RoleOptional,
+				Match: cfg,
+			},
+		},
+	}
+	assert.Empty(t, policy.MatchGateNames(st))
+	st.Attributes["z"] = requiredMatch(cfg, api.InputCollectFirst)
+	st.Attributes["a"] = &api.AttributeSpec{
+		Role:  api.RoleFeed,
+		Feed:  &api.FeedConfig{ID: "total"},
+		Match: cfg,
+	}
+	assert.Equal(t, []api.Name{"a", "z"}, policy.MatchGateNames(st))
+}
+
+func TestRequiredMatchStepGate(t *testing.T) {
 	cfg := &api.ScriptConfig{
 		Language: api.ScriptLangArgyll,
 		Source:   "value.kind",
@@ -213,7 +237,7 @@ func TestRequiredMatchStepStatus(t *testing.T) {
 		return terminalProvider()
 	}
 
-	status, err := policy.RequiredMatchStepStatus(policy.RequiredMatchStep{
+	gate, err := policy.RequiredMatchStepGate(policy.RequiredMatchStep{
 		Step:      st,
 		Values:    valuesFor,
 		Providers: providers,
@@ -222,20 +246,30 @@ func TestRequiredMatchStepStatus(t *testing.T) {
 		},
 	})
 	assert.NoError(t, err)
-	assert.Equal(t, policy.MatchMatched, status)
+	assert.Equal(t, policy.MatchGate{Status: policy.MatchMatched}, gate)
 
-	status, err = policy.RequiredMatchStepStatus(policy.RequiredMatchStep{
+	gate, err = policy.RequiredMatchStepGate(policy.RequiredMatchStep{
 		Step:      st,
 		Values:    valuesFor,
 		Providers: providers,
-		Match: func(_ *api.ScriptConfig, value any) (bool, error) {
-			return value == "email", nil
-		},
+		Match:     matchString("email"),
 	})
 	assert.NoError(t, err)
-	assert.Equal(t, policy.MatchUnmatched, status)
+	assert.Equal(t, policy.MatchGate{
+		Unmatched: []api.Name{"region"},
+		Status:    policy.MatchUnmatched,
+	}, gate)
 
-	status, err = policy.RequiredMatchStepStatus(policy.RequiredMatchStep{
+	gate, err = policy.RequiredMatchStepGate(policy.RequiredMatchStep{
+		Step:      st,
+		Values:    valuesFor,
+		Providers: providers,
+		Match:     matchString("none"),
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, []api.Name{"kind", "region"}, gate.Unmatched)
+
+	gate, err = policy.RequiredMatchStepGate(policy.RequiredMatchStep{
 		Step: st,
 		Values: func(name api.Name) []*api.AttributeValue {
 			if name == "region" {
@@ -249,12 +283,52 @@ func TestRequiredMatchStepStatus(t *testing.T) {
 			}
 			return terminalProvider()
 		},
-		Match: func(_ *api.ScriptConfig, value any) (bool, error) {
-			return value == "email", nil
-		},
+		Match: matchString("email"),
 	})
 	assert.NoError(t, err)
-	assert.Equal(t, policy.MatchUnknown, status)
+	assert.Equal(t, policy.MatchUnknown, gate.Status)
+}
+
+func TestRequiredMatchStepGateErrorPrecedence(t *testing.T) {
+	cfg := &api.ScriptConfig{
+		Language: api.ScriptLangArgyll,
+		Source:   "value",
+	}
+	st := &api.Step{
+		Attributes: api.AttributeSpecs{
+			"closed": requiredMatch(cfg, api.InputCollectFirst),
+			"broken": requiredMatch(cfg, api.InputCollectFirst),
+		},
+	}
+	errBroken := errors.New("broken")
+	for range repeatedRuns {
+		gate, err := policy.RequiredMatchStepGate(policy.RequiredMatchStep{
+			Step: st,
+			Values: func(name api.Name) []*api.AttributeValue {
+				return matchValues(string(name))
+			},
+			Providers: func(api.Name) policy.ProviderSummary {
+				return terminalProvider()
+			},
+			Match: func(_ *api.ScriptConfig, value any) (bool, error) {
+				if value == "broken" {
+					return false, errBroken
+				}
+				return false, nil
+			},
+		})
+		assert.ErrorIs(t, err, errBroken)
+		assert.Equal(t, policy.MatchGate{Status: policy.MatchUnknown}, gate)
+	}
+}
+
+func TestMatchCandidateValuesMissingMatcher(t *testing.T) {
+	attr := requiredMatch(&api.ScriptConfig{
+		Language: api.ScriptLangArgyll,
+		Source:   "value",
+	}, api.InputCollectFirst)
+	_, _, err := policy.MatchCandidateValues(attr, matchValues("x"), nil)
+	assert.ErrorIs(t, err, policy.ErrMatcherMissing)
 }
 
 func matchString(want string) func(*api.ScriptConfig, any) (bool, error) {
@@ -280,10 +354,8 @@ func terminalProvider() policy.ProviderSummary {
 
 func requiredMatch(cfg *api.ScriptConfig, collect api.InputCollect) *api.AttributeSpec {
 	return &api.AttributeSpec{
-		Role: api.RoleRequired,
-		Required: &api.RequiredConfig{
-			Collect: collect,
-			Match:   cfg,
-		},
+		Role:     api.RoleRequired,
+		Required: &api.RequiredConfig{Collect: collect},
+		Match:    cfg,
 	}
 }

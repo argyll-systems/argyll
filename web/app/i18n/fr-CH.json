@@ -131,7 +131,7 @@
   "liveStep.reasonTitle": "Raison",
   "liveStep.skipOutputsNotNeeded": "Step ignoré car ses outputs ne sont pas nécessaires",
   "liveStep.skipPredicate": "Step ignoré car le Predicate a évalué à false",
-  "liveStep.skipRequiredMatch": "Step ignoré car les inputs requis ne correspondaient pas",
+  "liveStep.skipRequiredMatch": "Step ignoré car les inputs ne correspondaient pas",
   "liveStep.skipUnknown": "Step ignoré",
   "liveStep.activeTimeoutTitle": "Timeout actif",
   "liveStep.retryCountdownTitle": "Retry dans",

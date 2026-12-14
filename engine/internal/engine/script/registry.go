@@ -77,25 +77,25 @@ var (
 	ErrNotBoolean    = errors.New("must return boolean")
 )
 
-// MatchStep returns the minimal synthetic step used as the compilation context for a required match
-// predicate, exposing only the candidate value
-var MatchStep = &api.Step{
-	Attributes: api.AttributeSpecs{
-		MatchValue: {Role: api.RoleRequired},
-	},
-}
+var (
+	// MatchStep exposes the candidate value to match predicates and Space selectors
+	MatchStep = &api.Step{
+		Attributes: api.AttributeSpecs{
+			MatchValue: {Role: api.RoleRequired},
+		},
+	}
 
-// MetricStep is the synthetic step a metric selector compiles against, exposing each
-// top-level metric
-var MetricStep = &api.Step{
-	ID: "metric",
-	Attributes: api.AttributeSpecs{
-		api.MetricSucceeded: {Role: api.RoleRequired},
-		api.MetricSkipped:   {Role: api.RoleRequired},
-		api.MetricElapsed:   {Role: api.RoleRequired},
-		api.MetricWork:      {Role: api.RoleRequired},
-	},
-}
+	// MetricStep exposes the top-level metrics to metric selectors
+	MetricStep = &api.Step{
+		ID: "metric",
+		Attributes: api.AttributeSpecs{
+			api.MetricSucceeded: {Role: api.RoleRequired},
+			api.MetricSkipped:   {Role: api.RoleRequired},
+			api.MetricElapsed:   {Role: api.RoleRequired},
+			api.MetricWork:      {Role: api.RoleRequired},
+		},
+	}
+)
 
 // NewRegistry creates a registry with Argyll Expressions and Lua environments
 func NewRegistry() *Registry {
@@ -129,6 +129,7 @@ func Outputs(value any) api.Args {
 	return outputs
 }
 
+// Register makes an Environment available for scripts in the named language
 func (r *Registry) Register(language string, env Environment) {
 	r.envs[language] = env
 }
@@ -147,19 +148,18 @@ func (r *Registry) Get(language string) (Environment, error) {
 func (r *Registry) ValidateStep(st *api.Step) error {
 	if st.Predicate != nil {
 		if err := r.ValidatePredicate(st, st.Predicate); err != nil {
-			return fmt.Errorf("predicate: %w", err)
+			return fmt.Errorf("%w: predicate", err)
 		}
 	}
 	for name, attr := range st.Attributes {
 		if _, err := r.Compile(MetricStep, attr.MetricSelector()); err != nil {
-			return fmt.Errorf("attribute %q selector: %w", name, err)
+			return fmt.Errorf("%w: attribute %q selector", err, name)
 		}
-		cfg := attr.Match()
-		if cfg == nil {
+		if attr.Match == nil {
 			continue
 		}
-		if err := r.ValidatePredicate(MatchStep, cfg); err != nil {
-			return fmt.Errorf("attribute %q match: %w", name, err)
+		if err := r.ValidatePredicate(MatchStep, attr.Match); err != nil {
+			return fmt.Errorf("%w: attribute %q match", err, name)
 		}
 	}
 	return nil
@@ -217,11 +217,13 @@ func (r *Registry) ValidatePredicate(st *api.Step, cfg *api.ScriptConfig) error 
 	return nil
 }
 
+// Validate reports whether the source compiles
 func (c *compiler[T]) Validate(st *api.Step, src string) error {
 	_, err := c.Compile(st, &api.ScriptConfig{Source: src})
 	return err
 }
 
+// Compile compiles a script, reusing the cached result for the same Step and source
 func (c *compiler[T]) Compile(st *api.Step, cfg *api.ScriptConfig) (Compiled, error) {
 	if cfg == nil {
 		return nil, nil

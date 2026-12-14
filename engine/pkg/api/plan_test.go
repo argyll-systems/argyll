@@ -84,108 +84,176 @@ func TestGoalsCopy(t *testing.T) {
 	})
 }
 
-func TestValidateSuccess(t *testing.T) {
-	pl := &api.ExecutionPlan{
-		Required: []api.Name{"input1", "input2", "input3"},
+func TestPlanValidate(t *testing.T) {
+	reader := &api.Step{
+		ID: "reader",
+		Attributes: api.AttributeSpecs{
+			"input": {Role: api.RoleRequired},
+			"total": {
+				Role: api.RoleFeed,
+				Feed: &api.FeedConfig{ID: "total"},
+			},
+		},
+	}
+	valid := func() *api.ExecutionPlan {
+		return &api.ExecutionPlan{
+			Init:     api.InitArgs{"input": {"value"}},
+			Goals:    api.Goals{Steps: []api.StepID{reader.ID}},
+			Steps:    api.Steps{reader.ID: reader},
+			Required: []api.Name{"input"},
+			Attributes: api.AttributeGraph{
+				"input": {Consumers: api.Slice[api.StepID]{reader.ID}},
+			},
+			FeedValues: api.FeedValues{"total": float64(1)},
+		}
 	}
 
-	args := api.InitArgs{
-		"input1": {"value1"},
-		"input2": {"value2"},
-		"input3": {"value3"},
-	}
+	t.Run("valid", func(t *testing.T) {
+		assert.NoError(t, valid().Validate())
+	})
 
-	err := pl.ValidateInputs(args)
-	assert.NoError(t, err)
+	t.Run("goal excluded from the plan", func(t *testing.T) {
+		pl := valid()
+		pl.Goals.Steps = append(pl.Goals.Steps, "done")
+		pl.Excluded.Satisfied = map[api.StepID][]api.Name{"done": {"out"}}
+		pl.Init["out"] = []any{"ready"}
+		assert.NoError(t, pl.Validate())
+	})
+
+	t.Run("empty required values", func(t *testing.T) {
+		pl := valid()
+		pl.Init = api.InitArgs{"input": {}}
+		assert.NoError(t, pl.Validate())
+	})
+
+	for name, tc := range map[string]struct {
+		change func(*api.ExecutionPlan) *api.ExecutionPlan
+		want   error
+	}{
+		"missing plan": {
+			change: func(*api.ExecutionPlan) *api.ExecutionPlan { return nil },
+			want:   api.ErrInvalidPlan,
+		},
+		"no goals": {
+			change: func(pl *api.ExecutionPlan) *api.ExecutionPlan {
+				pl.Goals = api.Goals{}
+				return pl
+			},
+			want: api.ErrGoalsRequired,
+		},
+		"goal not planned": {
+			change: func(pl *api.ExecutionPlan) *api.ExecutionPlan {
+				pl.Goals.Steps = []api.StepID{"absent"}
+				return pl
+			},
+			want: api.ErrGoalNotFound,
+		},
+		"edge to an unplanned step": {
+			change: func(pl *api.ExecutionPlan) *api.ExecutionPlan {
+				pl.Attributes["x"] = &api.AttributeEdges{
+					Providers: api.Slice[api.StepID]{"absent"},
+				}
+				return pl
+			},
+			want: api.ErrInvalidPlan,
+		},
+		"consumer listed as a provider": {
+			change: func(pl *api.ExecutionPlan) *api.ExecutionPlan {
+				pl.Attributes["input"].Providers = []api.StepID{reader.ID}
+				return pl
+			},
+			want: api.ErrInvalidPlan,
+		},
+		"Feed listed as a Flow input": {
+			change: func(pl *api.ExecutionPlan) *api.ExecutionPlan {
+				pl.Attributes["total"] = &api.AttributeEdges{Consumers: []api.StepID{reader.ID}}
+				return pl
+			},
+			want: api.ErrInvalidPlan,
+		},
+		"consumer missing the attribute": {
+			change: func(pl *api.ExecutionPlan) *api.ExecutionPlan {
+				pl.Attributes["absent"] = pl.Attributes["input"]
+				return pl
+			},
+			want: api.ErrInvalidPlan,
+		},
+		"child of an unplanned step": {
+			change: func(pl *api.ExecutionPlan) *api.ExecutionPlan {
+				pl.Children = map[api.StepID]*api.ExecutionPlan{"absent": {}}
+				return pl
+			},
+			want: api.ErrInvalidPlan,
+		},
+		"missing Feed value": {
+			change: func(pl *api.ExecutionPlan) *api.ExecutionPlan {
+				pl.FeedValues = nil
+				return pl
+			},
+			want: api.ErrInvalidPlan,
+		},
+		"missing required init": {
+			change: func(pl *api.ExecutionPlan) *api.ExecutionPlan {
+				pl.Init = nil
+				return pl
+			},
+			want: api.ErrRequiredInputs,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.ErrorIs(t, tc.change(valid()).Validate(), tc.want)
+		})
+	}
 }
 
-func TestValidateExtraArgs(t *testing.T) {
+func TestPlanFeedSources(t *testing.T) {
+	f := &api.Feed{
+		ID:         "total",
+		SpaceID:    "billing",
+		Attributes: []api.Name{"amount"},
+	}
+	st := &api.Step{
+		ID:         "charge",
+		Attributes: api.AttributeSpecs{"amount": {Role: api.RoleOutput}},
+	}
 	pl := &api.ExecutionPlan{
-		Required: []api.Name{"input1"},
+		Goals: api.Goals{Steps: []api.StepID{st.ID}},
+		Steps: api.Steps{st.ID: st},
+		Feeds: api.PlanFeeds{
+			f.ID: {
+				Feed:    f,
+				Sources: []api.StepID{st.ID},
+			},
+		},
 	}
-
-	args := api.InitArgs{
-		"input1": {"value1"},
-		"extra1": {"extra_value"},
-		"extra2": {"another_value"},
-	}
-
-	err := pl.ValidateInputs(args)
-	assert.NoError(t, err)
+	assert.NoError(t, pl.ValidateStructure())
+	st.Attributes["amount"].Role = api.RoleRequired
+	assert.ErrorIs(t, pl.ValidateStructure(), api.ErrInvalidPlan)
 }
 
-func TestValidateMissing(t *testing.T) {
+func TestPlanSetInit(t *testing.T) {
 	pl := &api.ExecutionPlan{
-		Required: []api.Name{"required_input"},
+		Init:     api.InitArgs{"a": {"template"}},
+		Required: []api.Name{"a"},
 	}
+	init := api.InitArgs{"a": {"item"}}
 
-	args := api.InitArgs{
-		"other_input": {"value"},
-	}
-
-	err := pl.ValidateInputs(args)
-	assert.Error(t, err)
-
-	expected := "required inputs not provided: [required_input]"
-	assert.Equal(t, expected, err.Error())
+	res := pl.SetInit(init)
+	assert.Equal(t, init, res.Init)
+	assert.Equal(t, pl.Required, res.Required)
+	assert.Equal(t, api.InitArgs{"a": {"template"}}, pl.Init)
 }
 
-func TestValidateMissingMulti(t *testing.T) {
+func TestPlanEqual(t *testing.T) {
 	pl := &api.ExecutionPlan{
-		Required: []api.Name{"input1", "input2", "input3"},
+		Init:  api.InitArgs{"a": {"x"}},
+		Goals: api.Goals{Steps: []api.StepID{"s"}},
 	}
 
-	args := api.InitArgs{
-		"input1": {"value1"},
-	}
-
-	err := pl.ValidateInputs(args)
-	assert.Error(t, err)
-
-	errorMsg := err.Error()
-	assert.True(t,
-		errorMsg == "required inputs not provided: [input2 input3]" ||
-			errorMsg == "required inputs not provided: [input3 input2]")
-}
-
-func TestValidateNoRequired(t *testing.T) {
-	pl := &api.ExecutionPlan{
-		Required: []api.Name{},
-	}
-
-	args := api.InitArgs{}
-
-	err := pl.ValidateInputs(args)
-	assert.NoError(t, err)
-}
-
-func TestValidateNilArgs(t *testing.T) {
-	pl := &api.ExecutionPlan{
-		Required: []api.Name{"input1"},
-	}
-
-	err := pl.ValidateInputs(nil)
-	assert.Error(t, err)
-}
-
-func TestValidateEmptyValues(t *testing.T) {
-	pl := &api.ExecutionPlan{
-		Required: []api.Name{"input1"},
-	}
-
-	err := pl.ValidateInputs(api.InitArgs{"input1": {}})
-	assert.NoError(t, err)
-}
-
-func TestValidateEmptyArgs(t *testing.T) {
-	pl := &api.ExecutionPlan{
-		Required: []api.Name{"input1", "input2"},
-	}
-
-	args := api.InitArgs{}
-
-	err := pl.ValidateInputs(args)
-	assert.Error(t, err)
+	assert.True(t, pl.Equal(pl))
+	assert.True(t, pl.Equal(pl.SetInit(api.InitArgs{"a": {"x"}})))
+	assert.False(t, pl.Equal(pl.SetInit(api.InitArgs{"a": {"y"}})))
+	assert.False(t, pl.Equal(nil))
 }
 
 func TestBuildDependencies(t *testing.T) {

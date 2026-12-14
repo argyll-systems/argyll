@@ -101,6 +101,37 @@ func TestFeedFoldsFailedMetric(t *testing.T) {
 	})
 }
 
+func TestMatchErrorFailsWithoutMetric(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		broken := newMeasuredStep("broken", api.AttributeSpecs{
+			"ok": metricSpec(argExCfg("succeeded")),
+			"value": {
+				Role:  api.RoleRequired,
+				Match: luaCfg("return value.nonexistent.field == 1"),
+			},
+		})
+		assert.NoError(t, env.Engine.RegisterStep(broken))
+		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("ok", "0", luaCfg(`
+			if ok.value then return feed end
+			return feed + 1
+		`))))
+
+		fl := env.WaitForFlowStatus("flow-broken", func() {
+			err := env.Engine.StartFlow(api.CreateFlowRequest{
+				ID:    "flow-broken",
+				Goals: api.Goals{Steps: []api.StepID{broken.ID}},
+				Init:  api.InitArgs{"value": {map[string]any{}}},
+			})
+			assert.NoError(t, err)
+		})
+		assert.Equal(t, api.FlowFailed, fl.Status)
+		ex := fl.Executions[broken.ID]
+		assert.Equal(t, api.StepFailed, ex.Status)
+		assert.Contains(t, ex.Error, "input value")
+		assert.EqualValues(t, 0, feedTotal(t, env))
+	})
+}
+
 func TestFeedFoldsCompensatedMetric(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
@@ -127,7 +158,7 @@ func TestFeedFoldsCompensatedMetric(t *testing.T) {
 		})
 		fl, err := env.Engine.GetFlowState("flow-rollback")
 		assert.NoError(t, err)
-		work := fl.Executions[charge.ID].WorkItems[firstToken(fl, charge.ID)]
+		work := fl.Executions[charge.ID].WorkItems[firstToken(&fl, charge.ID)]
 		assert.Equal(t, api.WorkCompensated, work.Status)
 		assert.EqualValues(t, 1, feedTotal(t, env))
 	})
@@ -357,7 +388,7 @@ func newMetricFeed(name api.Name, seed string, fold *api.ScriptConfig) *api.Feed
 	return &api.Feed{
 		ID:         "order-total",
 		Name:       "Order Total",
-		Value:      seed,
+		Seed:       seed,
 		Fold:       fold,
 		Attributes: api.Slice[api.Name]{name},
 	}

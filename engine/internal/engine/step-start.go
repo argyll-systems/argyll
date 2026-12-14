@@ -17,7 +17,7 @@ import (
 type (
 	stepEval struct {
 		when   time.Time
-		e      *Engine
+		engine *Engine
 		step   *api.Step
 		flow   *api.FlowState
 		stepID api.StepID
@@ -25,6 +25,7 @@ type (
 
 	optionalDecision struct {
 		nextAt   time.Time
+		err      error
 		values   []*api.AttributeValue
 		ready    bool
 		fallback bool
@@ -75,36 +76,31 @@ func (tx *flowTx) prepareStep(sid api.StepID) error {
 	if err != nil {
 		return tx.handlePredicateFailure(sid, ex.Inputs, err)
 	}
-	if len(unsatisfied) > 0 {
-		inputs, err := tx.collectStepInputs(st, &fl)
-		if err != nil {
-			return tx.handlePredicateFailure(sid, ex.Inputs, err)
-		}
-		return tx.performSkip(sid, policy.RequiredMatchSkipReason, inputs, unsatisfied)
-	}
-
 	inputs, err := tx.collectStepInputs(st, &fl)
 	if err != nil {
 		return tx.handlePredicateFailure(sid, ex.Inputs, err)
 	}
+	if len(unsatisfied) > 0 {
+		return tx.performSkip(sid, policy.RequiredMatchSkipReason, inputs, unsatisfied)
+	}
 
-	workItemsList, err := computeWorkItems(st, inputs)
+	items, err := computeWorkItems(st, inputs)
 	if err != nil {
 		return err
 	}
-	workItemsMap := map[api.Token]api.Args{}
-	for _, workInputs := range workItemsList {
-		shouldExecute, err := tx.evaluateStepPredicate(st, inputs.Apply(workInputs))
+	work := map[api.Token]api.Args{}
+	for _, args := range items {
+		run, err := tx.evaluateStepPredicate(st, inputs.Apply(args))
 		if err != nil {
 			return tx.handlePredicateFailure(sid, inputs, err)
 		}
-		if !shouldExecute {
+		if !run {
 			continue
 		}
 		tkn := api.Token(uuid.New().String())
-		workItemsMap[tkn] = workInputs
+		work[tkn] = args
 	}
-	if len(workItemsList) > 0 && len(workItemsMap) == 0 {
+	if len(items) > 0 && len(work) == 0 {
 		return tx.performSkip(sid, ErrPredicateFalse.Error(), inputs, nil)
 	}
 
@@ -113,7 +109,7 @@ func (tx *flowTx) prepareStep(sid api.StepID) error {
 			FlowID:    tx.flowID,
 			StepID:    sid,
 			Inputs:    inputs,
-			WorkItems: workItemsMap,
+			WorkItems: work,
 		},
 	); err != nil {
 		return err
@@ -150,7 +146,7 @@ func (tx *flowTx) canStartStepAt(
 
 func (e *Engine) newStepEval(sid api.StepID, fl *api.FlowState, when time.Time) *stepEval {
 	return &stepEval{
-		e:      e,
+		engine: e,
 		flow:   fl,
 		stepID: sid,
 		step:   fl.Plan.Steps[sid],
@@ -178,11 +174,11 @@ func (e *Engine) evaluateStepPredicate(st *api.Step, inputs api.Args) (bool, err
 		return false, errors.Join(ErrPredicateEvalFailed, err)
 	}
 
-	shouldExecute, err := script.Bool(res)
+	run, err := script.Bool(res)
 	if err != nil {
 		return false, errors.Join(ErrPredicateEvalFailed, err)
 	}
-	return shouldExecute, nil
+	return run, nil
 }
 
 func (tx *flowTx) collectStepInputs(st *api.Step, fl *api.FlowState) (api.Args, error) {
@@ -199,7 +195,7 @@ func (tx *flowTx) collectStepInputs(st *api.Step, fl *api.FlowState) (api.Args, 
 			continue
 		}
 		if attr.IsFeed() {
-			inputs[name] = fl.Feeds[attr.FeedID()]
+			inputs[name] = fl.Plan.FeedValues[attr.FeedID()]
 			continue
 		}
 		if !attr.IsConsumer() {
@@ -209,53 +205,52 @@ func (tx *flowTx) collectStepInputs(st *api.Step, fl *api.FlowState) (api.Args, 
 		var values []*api.AttributeValue
 		if attr.IsOptional() {
 			dec := ev.optionalDecisionAt(name, attr, anchor)
-			if !dec.ready {
+			switch {
+			case dec.err != nil:
+				return nil, dec.err
+			case !dec.ready:
 				continue
-			}
-			if dec.fallback && attr.OptionalDefault() != "" {
+			case dec.fallback && attr.OptionalDefault() != "":
 				tx.setStepInput(setStepInputArgs{
-					inputs: inputs,
-					step:   st,
-					name:   name,
-					attr:   attr,
-					value:  parseDefaultValue(attr.OptionalDefault()),
+					inputs:    inputs,
+					step:      st,
+					name:      name,
+					attribute: attr,
+					value:     parseDefaultValue(attr.OptionalDefault()),
 				})
-			}
-			if dec.fallback {
+				continue
+			case dec.fallback:
 				continue
 			}
 			values = dec.values
-		} else {
-			values, err = ev.inputValues(name, attr)
-			if err != nil {
-				return nil, err
-			}
+		} else if values, err = ev.inputValues(name, attr); err != nil {
+			return nil, err
 		}
 		val, ok := policy.ResolveInputValue(attr.Collect(), values)
 		if !ok {
 			continue
 		}
 		tx.setStepInput(setStepInputArgs{
-			inputs: inputs,
-			step:   st,
-			name:   name,
-			attr:   attr,
-			value:  val,
+			inputs:    inputs,
+			step:      st,
+			name:      name,
+			attribute: attr,
+			value:     val,
 		})
 	}
 	return inputs, nil
 }
 
 type setStepInputArgs struct {
-	inputs api.Args
-	step   *api.Step
-	name   api.Name
-	attr   *api.AttributeSpec
-	value  any
+	inputs    api.Args
+	step      *api.Step
+	name      api.Name
+	attribute *api.AttributeSpec
+	value     any
 }
 
 func (tx *flowTx) setStepInput(args setStepInputArgs) {
-	val := tx.mapper.MapInput(args.step, args.name, args.attr, args.value)
+	val := tx.mapper.MapInput(args.step, args.name, args.attribute, args.value)
 	mapped, _ := args.step.MappedName(args.name)
 	args.inputs[mapped] = val
 }
@@ -265,13 +260,12 @@ func (s *stepEval) canStart() (bool, time.Time) {
 	if !policy.StepPending(ex.Status) {
 		return false, time.Time{}
 	}
-	if !s.e.areOutputsNeeded(s.stepID, s.flow, startGoals(s.flow), s.when) {
+	if !s.engine.areOutputsNeeded(s.stepID, s.flow, startGoals(s.flow), s.when) {
 		return false, time.Time{}
 	}
 
 	// Let preparation record a closed or broken match gate's outcome
-	if willSkip, err := s.e.matchGateWillSkip(s.step, s.flow); willSkip ||
-		err != nil {
+	if willSkip, err := s.engine.matchGateWillSkip(s.step, s.flow); willSkip || err != nil {
 		return true, time.Time{}
 	}
 
@@ -327,35 +321,27 @@ func (s *stepEval) optionalDecisionAt(
 	}
 	values, err := s.inputValues(name, attr)
 	if err != nil {
-		return optionalDecision{}
+		return optionalDecision{
+			ready: true,
+			err:   fmt.Errorf("%w: input %s", err, name),
+		}
 	}
 	if attr.OptionalDeadline() == 0 {
 		return s.resolveImmediateOptional(name, attr, values, anchor)
 	}
 	values, at := policy.CollectWindow(anchor.At, attr.OptionalDeadline(), values)
 	providers, last := providerSummaryFor(s.flow, name)
-	if policy.InputFulfilled(attr.Collect(), len(values), providers, s.flow.HasInit(name)) {
-		readyAt := policy.FulfilledAt(attr.Collect(), values, last.At)
-		if readyAt.Before(at) {
-			return optionalDecision{
-				ready:  true,
-				values: values,
-			}
-		}
-	}
-	if providers.Terminal || !at.After(s.when) {
+	fulfilled := policy.InputFulfilled(attr.Collect(), len(values), providers, s.flow.HasInit(name))
+	if fulfilled && policy.FulfilledAt(attr.Collect(), values, last.At).Before(at) {
 		return optionalDecision{
-			ready:    true,
-			fallback: true,
+			ready:  true,
+			values: values,
 		}
 	}
-	if attr.Collect() == api.InputCollectNone && len(values) > 0 {
-		return optionalDecision{
-			ready:    true,
-			fallback: true,
-		}
-	}
-	if attr.Collect() == api.InputCollectAll && !canCollectAll(name, s.flow) {
+	fallback := providers.Terminal || !at.After(s.when) ||
+		attr.Collect() == api.InputCollectNone && len(values) > 0 ||
+		attr.Collect() == api.InputCollectAll && !canCollectAll(name, s.flow)
+	if fallback {
 		return optionalDecision{
 			ready:    true,
 			fallback: true,
@@ -415,7 +401,7 @@ func (s *stepEval) inputValues(
 	name api.Name, attr *api.AttributeSpec,
 ) ([]*api.AttributeValue, error) {
 	values := s.flow.AttributeValues(name)
-	matched, _, err := policy.MatchCandidateValues(attr, values, s.e.Matcher)
+	matched, _, err := policy.MatchCandidateValues(attr, values, s.engine.Matcher)
 	return matched, err
 }
 

@@ -32,12 +32,14 @@ func TestStartFlowGeneratesID(t *testing.T) {
 	callToolText(t, c, "start_flow", map[string]any{"goals": goals})
 	callToolText(t, c, "start_flow", map[string]any{"goals": goals, "id": ""})
 	callToolText(t, c, "start_flow", map[string]any{"goals": goals, "id": "mine"})
+	callToolText(t, c, "start_plan", map[string]any{"plan": map[string]any{"goals": goals}})
 
-	if assert.Len(t, ids, 3) {
+	if assert.Len(t, ids, 4) {
 		pattern := regexp.MustCompile(`^notification-sender-audit-[0-9a-f]{8}$`)
 		assert.Regexp(t, pattern, ids[0])
 		assert.Regexp(t, pattern, ids[1])
 		assert.NotEqual(t, ids[0], ids[1])
 		assert.Equal(t, "mine", ids[2])
+		assert.Regexp(t, pattern, ids[3])
 	}
 }

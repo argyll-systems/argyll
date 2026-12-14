@@ -88,14 +88,20 @@ type (
 
 	// Flows plans work and starts and reports on the flows that run it
 	Flows interface {
-		// StartFlow validates a request, plans it, and starts the flow
+		// StartFlow validates a request, plans it, and starts the flow. If the flow already exists,
+		// it succeeds when the goals and init match, and returns ErrFlowExists when they don't
 		StartFlow(api.CreateFlowRequest) error
 
-		// CreatePlan builds the execution plan StartPlan runs, over the current catalog, narrowed
-		// to a space when one is named
+		// CreatePlan builds the execution plan StartPlan runs, init included, over the current
+		// catalog, narrowed to a space when one is named
 		CreatePlan(api.ExecutionPlanRequest) (*api.ExecutionPlan, error)
 
-		// StartPlan begins a flow execution from a plan the caller built
+		// ValidatePlan checks a supplied plan tree, including its Steps, schemas, and Feed folds,
+		// before runtime inputs are bound
+		ValidatePlan(*api.ExecutionPlan) error
+
+		// StartPlan runs a trusted plan and checks required inputs at startup. Call ValidatePlan
+		// first for plans supplied by other callers
 		StartPlan(api.FlowID, *api.ExecutionPlan, ...flow.Applier) error
 
 		// ListFlows returns one page of all root flow summaries, resuming at a cursor from a prior

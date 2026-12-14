@@ -14,17 +14,20 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
-type healthResolver struct {
-	eng      *Engine
-	cat      *api.CatalogState
-	steps    api.Steps
-	base     map[api.StepID]api.HealthState
-	cache    map[api.StepID]api.HealthState
-	visiting util.Set[api.StepID]
-	plans    map[api.StepID]*api.ExecutionPlan
-	planErrs map[api.StepID]error
-	match    api.Matcher
-}
+type (
+	healthResolver struct {
+		engine       *Engine
+		base         map[api.StepID]api.HealthState
+		cache        map[healthKey]api.HealthState
+		visiting     util.Set[api.StepID]
+		planChildren func(*api.Step, *api.Goals, api.SpaceID) (api.Steps, error)
+	}
+
+	healthKey struct {
+		step  api.StepID
+		space api.SpaceID
+	}
+)
 
 // RefreshStepHealth records externally probed step health, derives script and flow step health from
 // it, and persists whatever the engine can determine
@@ -98,26 +101,26 @@ func (e *Engine) UpdateStepHealth(sid api.StepID, health api.HealthStatus, errMs
 	})
 }
 
-// ResolveHealth returns resolved health for all steps, deriving flow step health from all steps
-// included in the flow's execution preview
+// ResolveHealth derives Flow health from the Steps whose gates allow them to run
 func (e *Engine) ResolveHealth(
 	match api.Matcher, cat *api.CatalogState, base map[api.StepID]api.HealthState,
 ) map[api.StepID]api.HealthState {
 	resolver := &healthResolver{
-		eng:      e,
-		cat:      cat,
-		steps:    cat.Steps,
+		engine:   e,
 		base:     base,
-		cache:    map[api.StepID]api.HealthState{},
+		cache:    map[healthKey]api.HealthState{},
 		visiting: util.Set[api.StepID]{},
-		plans:    map[api.StepID]*api.ExecutionPlan{},
-		planErrs: map[api.StepID]error{},
-		match:    match,
+		planChildren: plan.NewHealthPlanner(&plan.Request{
+			Catalog:   *cat,
+			Steps:     cat.Steps,
+			Match:     match,
+			FeedValue: e.feedValue,
+		}),
 	}
 
 	resolved := make(map[api.StepID]api.HealthState, len(cat.Steps))
-	for sid := range cat.Steps {
-		resolved[sid] = resolver.resolve(sid)
+	for sid, step := range cat.Steps {
+		resolved[sid] = resolver.resolve(step, api.NoSpace)
 	}
 	return resolved
 }
@@ -154,13 +157,14 @@ func MergeNodeHealth(cluster *api.ClusterState) map[api.StepID]api.HealthState {
 	return res
 }
 
-func (e *Engine) canDispatchLocally(sid api.StepID) bool {
-	h, ok := e.getLocalHealth(sid)
-	if !ok {
+func (e *Engine) canDispatchLocally(st *api.Step) bool {
+	if st.Type == api.StepTypeFlow {
 		return true
 	}
-
-	return h.Status != api.HealthUnhealthy
+	if h, ok := e.getLocalHealth(st.ID); ok {
+		return h.Status != api.HealthUnhealthy
+	}
+	return true
 }
 
 func (e *Engine) loadLocalHealth() error {
@@ -195,72 +199,63 @@ func (e *Engine) setLocalHealth(sid api.StepID, h api.HealthState) {
 	e.health[sid] = h
 }
 
-func (r *healthResolver) resolve(sid api.StepID) api.HealthState {
-	if h, ok := r.cache[sid]; ok {
+func (r *healthResolver) resolve(step *api.Step, space api.SpaceID) api.HealthState {
+	if step.Flow != nil && step.Flow.SpaceID != api.NoSpace {
+		space = step.Flow.SpaceID
+	}
+	key := healthKey{
+		step:  step.ID,
+		space: space,
+	}
+	if h, ok := r.cache[key]; ok {
 		return h
 	}
+	h := r.computeHealth(step, space)
+	r.cache[key] = h
+	return h
+}
 
-	if base, ok := r.base[sid]; ok {
-		if base.Status != api.HealthUnknown {
-			r.cache[sid] = base
-			return base
-		}
-	}
-
-	step, ok := r.steps[sid]
-	if !ok {
-		h := api.HealthState{
-			Status: api.HealthUnknown,
-			Error:  fmt.Sprintf("step not found: %s", sid),
-		}
-		r.cache[sid] = h
-		return h
+func (r *healthResolver) computeHealth(step *api.Step, space api.SpaceID) api.HealthState {
+	sid := step.ID
+	inherited := step.Flow != nil && step.Flow.SpaceID == api.NoSpace && space != api.NoSpace
+	if base, ok := r.base[sid]; ok && !inherited && base.Status != api.HealthUnknown {
+		return base
 	}
 
 	if r.visiting.Contains(sid) {
-		h := api.HealthState{
+		return api.HealthState{
 			Status: api.HealthUnknown,
 			Error:  fmt.Sprintf("flow health cycle at step %s", sid),
 		}
-		r.cache[sid] = h
-		return h
 	}
 
-	children, err := r.eng.steps.Children(step)
+	children, err := r.engine.steps.Children(step)
 	if err != nil {
-		h := api.HealthState{
+		return api.HealthState{
 			Status: api.HealthUnknown,
 			Error:  err.Error(),
 		}
-		r.cache[sid] = h
-		return h
 	}
 	if children == nil {
-		h := r.resolveStepHealth(step, sid)
-		r.cache[sid] = h
-		return h
+		return r.resolveStepHealth(step, sid)
 	}
 
 	r.visiting.Add(sid)
 	defer r.visiting.Remove(sid)
 
-	pl, err := r.previewFlowPlan(sid, children)
+	steps, err := r.planChildren(step, children, space)
 	if err != nil {
-		h := api.HealthState{
+		return api.HealthState{
 			Status: api.HealthUnknown,
 			Error:  fmt.Sprintf("flow preview failed for %s: %v", sid, err),
 		}
-		r.cache[sid] = h
-		return h
 	}
 
 	var unknown api.HealthState
-	for id := range pl.Steps {
-		h := r.resolve(id)
+	for id, sub := range steps {
+		h := r.resolve(sub, space)
 		if h.Status == api.HealthUnhealthy {
-			h := flowStepHealth(id, &h)
-			r.cache[sid] = h
-			return h
+			return flowStepHealth(id, &h)
 		}
 		if h.Status == api.HealthUnknown && h.Error != "" &&
 			unknown == (api.HealthState{}) {
@@ -269,13 +264,10 @@ func (r *healthResolver) resolve(sid api.StepID) api.HealthState {
 	}
 
 	if unknown != (api.HealthState{}) {
-		r.cache[sid] = unknown
 		return unknown
 	}
 
-	healthy := api.HealthState{Status: api.HealthHealthy}
-	r.cache[sid] = healthy
-	return healthy
+	return api.HealthState{Status: api.HealthHealthy}
 }
 
 func (r *healthResolver) resolveStepHealth(st *api.Step, sid api.StepID) api.HealthState {
@@ -284,7 +276,7 @@ func (r *healthResolver) resolveStepHealth(st *api.Step, sid api.StepID) api.Hea
 			return h
 		}
 	}
-	h, err := r.eng.steps.Health(st)
+	h, err := r.engine.steps.Health(st)
 	if err != nil {
 		return api.HealthState{
 			Status: api.HealthUnknown,
@@ -292,40 +284,6 @@ func (r *healthResolver) resolveStepHealth(st *api.Step, sid api.StepID) api.Hea
 		}
 	}
 	return h
-}
-
-func (r *healthResolver) previewFlowPlan(
-	sid api.StepID, children *api.Goals,
-) (*api.ExecutionPlan, error) {
-	if pl, ok := r.plans[sid]; ok {
-		return pl, nil
-	}
-	if err, ok := r.planErrs[sid]; ok {
-		return nil, err
-	}
-
-	steps := r.cat.Steps
-	st := r.steps[sid]
-	if st.Flow != nil && st.Flow.SpaceID != api.NoSpace {
-		if _, ok := r.cat.Spaces.Defined[st.Flow.SpaceID]; !ok {
-			return nil, fmt.Errorf("%w: %s", api.ErrSpaceNotFound, st.Flow.SpaceID)
-		}
-		steps = r.cat.SpaceSteps(st.Flow.SpaceID)
-	}
-	pl, err := plan.Create(&plan.Request{
-		Match:   r.match,
-		Catalog: *r.cat,
-		Steps:   steps,
-		Goals:   *children,
-		Init:    api.InitArgs{},
-	})
-	if err != nil {
-		r.planErrs[sid] = err
-		return nil, err
-	}
-
-	r.plans[sid] = pl
-	return pl, nil
 }
 
 // updateStepHealth records the step's health on the cluster aggregate in tx, so a catalog change

@@ -225,11 +225,9 @@ describe("StepEditor", () => {
 
   test("edits required match", async () => {
     const step = createHttpStep();
-    step.attributes.input1.required = {
-      match: {
-        language: "argyll",
-        source: "value.kind",
-      },
+    step.attributes.input1.match = {
+      language: "argyll",
+      source: "value.kind",
     };
     mockUpdateStep.mockResolvedValue(undefined);
 
@@ -255,14 +253,45 @@ describe("StepEditor", () => {
         expect.objectContaining({
           attributes: expect.objectContaining({
             input1: expect.objectContaining({
-              required: expect.objectContaining({
-                match: {
-                  language: "lua",
-                  source: 'return value.product_type == "email"',
-                },
-              }),
+              match: {
+                language: "lua",
+                source: 'return value.product_type == "email"',
+              },
             }),
           }),
+        })
+      );
+    });
+  });
+
+  test("saves a first Feed match in the shown language", async () => {
+    const step = createHttpStep();
+    step.attributes = {
+      mode: { role: "feed", feed: { id: "mode" } },
+    };
+    mockUpdateStep.mockResolvedValue(undefined);
+
+    render(
+      <StepEditor step={step} onClose={mockOnClose} onUpdate={mockOnUpdate} />
+    );
+
+    const matchInput = await screen.findByPlaceholderText(
+      t("stepEditor.matchScriptPlaceholderArgyll")
+    );
+    fireEvent.change(matchInput, { target: { value: 'value == "on"' } });
+    fireEvent.click(screen.getByText(t("stepEditor.save")));
+
+    await waitFor(() => {
+      expect(mockUpdateStep).toHaveBeenCalledWith(
+        "step-1",
+        expect.objectContaining({
+          attributes: {
+            mode: {
+              role: "feed",
+              feed: { id: "mode" },
+              match: { language: "argyll", source: 'value == "on"' },
+            },
+          },
         })
       );
     });

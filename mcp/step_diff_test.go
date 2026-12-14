@@ -11,6 +11,10 @@ import (
 	"github.com/argyll-systems/argyll/mcp"
 )
 
+const storedDottedStep = `{"steps":[{"id":"route","name":"Route","type":"service","attributes":{
+		"order.mode":{"role":"feed","feed":{"id":"mode"},
+			"match":{"language":"argyll","source":"value == \"on\""}}}}],"count":1}`
+
 func TestDiffProposedStepsTool(t *testing.T) {
 	hc := &http.Client{
 		Transport: roundTripperFunc(
@@ -312,6 +316,14 @@ func TestApplyProposedStepsVerifiesSemanticReadback(t *testing.T) {
 							"mapping": map[string]any{"name": "message_text"},
 						},
 					},
+					"mode": map[string]any{
+						"role": "feed",
+						"feed": map[string]any{"id": "mode"},
+						"match": map[string]any{
+							"language": "argyll",
+							"source":   `value == "on"`,
+						},
+					},
 					"took": map[string]any{
 						"role": "metric",
 						"metric": map[string]any{
@@ -332,7 +344,7 @@ func TestApplyProposedStepsVerifiesSemanticReadback(t *testing.T) {
 
 	summary := payload["summary"].(map[string]any)
 	assert.Equal(t, "failed", summary["verification_status"])
-	assert.Equal(t, float64(2), summary["verification_issues"])
+	assert.Equal(t, float64(3), summary["verification_issues"])
 
 	verification := payload["verification"].(map[string]any)
 	var paths []any
@@ -343,8 +355,63 @@ func TestApplyProposedStepsVerifiesSemanticReadback(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []any{
 		"attributes.body.required.mapping",
+		"attributes.mode.match",
 		"attributes.took.metric.selector",
 	}, paths)
+}
+
+func TestDottedStepReadback(t *testing.T) {
+	for name, src := range map[string]string{
+		"unchanged": `value == "on"`,
+		"modified":  `value == "off"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			gets := 0
+			hc := &http.Client{Transport: roundTripperFunc(
+				func(r *http.Request) (*http.Response, error) {
+					if r.Method == http.MethodPost {
+						return jsonResponse(http.StatusCreated, []byte(`{}`)), nil
+					}
+					gets++
+					if gets == 1 {
+						return jsonResponse(http.StatusOK, []byte(`{"steps":[],"count":0}`)), nil
+					}
+					return jsonResponse(http.StatusOK, []byte(storedDottedStep)), nil
+				},
+			)}
+			c := newClient(t, mcp.NewServer("http://example", hc))
+			text := callToolText(t, c, "apply_proposed_steps", map[string]any{
+				"steps": []map[string]any{{
+					"id":   "route",
+					"name": "Route",
+					"type": "service",
+					"attributes": map[string]any{
+						"order.mode": map[string]any{
+							"role": "feed",
+							"feed": map[string]any{"id": "mode"},
+							"match": map[string]any{
+								"language": "argyll",
+								"source":   src,
+							},
+						},
+					},
+				}},
+			})
+
+			var payload map[string]any
+			assert.NoError(t, json.Unmarshal([]byte(text), &payload))
+			verification := payload["verification"].(map[string]any)
+			if name == "unchanged" {
+				assert.Equal(t, "passed", verification["status"])
+				return
+			}
+			issues := verification["issues"].([]any)
+			if assert.Len(t, issues, 1) {
+				issue := issues[0].(map[string]any)
+				assert.Equal(t, "attributes.order.mode.match", issue["path"])
+			}
+		})
+	}
 }
 
 func TestApplyProposedStepsEngineEdges(t *testing.T) {

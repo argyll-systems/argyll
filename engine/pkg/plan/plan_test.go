@@ -10,8 +10,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/plan"
 )
 
-var testEval = helpers.Matcher()
-
 func TestNoGoals(t *testing.T) {
 	cat := makeCatalogState(api.Steps{})
 
@@ -81,7 +79,8 @@ func TestProcessorWithInit(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Len(t, pl.Steps, 1)
-	assert.Empty(t, pl.Required)
+	assert.Equal(t, []api.Name{"input"}, pl.Required)
+	assert.Equal(t, init, pl.Init)
 }
 
 func TestInitSatisfiedExcluded(t *testing.T) {
@@ -252,7 +251,7 @@ func TestInitPrunesProviders(t *testing.T) {
 
 			assert.Contains(t, pl.Steps, consumer.ID)
 			assert.NotContains(t, pl.Steps, provider.ID)
-			assert.Empty(t, pl.Required)
+			assert.Equal(t, []api.Name{"data"}, pl.Required)
 		})
 	}
 }
@@ -332,7 +331,7 @@ func TestCollectSomeInitNoProviders(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Contains(t, pl.Steps, consumer.ID)
-	assert.Empty(t, pl.Required)
+	assert.Equal(t, []api.Name{"data"}, pl.Required)
 }
 
 func TestProcessorNoInit(t *testing.T) {
@@ -769,7 +768,7 @@ func TestProvidersWithInit(t *testing.T) {
 	assert.Contains(t, withInit.Steps, api.StepID("provider-with-input"))
 	assert.Contains(t, withInit.Steps, api.StepID("provider-without-input"))
 	assert.Contains(t, withInit.Steps, api.StepID("consumer"))
-	assert.Empty(t, withInit.Required)
+	assert.Equal(t, []api.Name{"product_id"}, withInit.Required)
 
 	withInitExcluded := withInit.Excluded
 	if assert.NotNil(t, withInitExcluded) {
@@ -917,11 +916,9 @@ func TestRequiredMatchUnknownOnlyRequiresGate(t *testing.T) {
 		Attributes: api.AttributeSpecs{
 			"notification_type": {
 				Role: api.RoleRequired,
-				Required: &api.RequiredConfig{
-					Match: &api.ScriptConfig{
-						Language: api.ScriptLangLua,
-						Source:   `return value == "postal"`,
-					},
+				Match: &api.ScriptConfig{
+					Language: api.ScriptLangLua,
+					Source:   `return value == "postal"`,
 				},
 			},
 			"customer": {Role: api.RoleRequired},
@@ -970,11 +967,9 @@ func TestRequiredMatchInitMismatchPrunesNormalInputs(t *testing.T) {
 		Attributes: api.AttributeSpecs{
 			"notification_type": {
 				Role: api.RoleRequired,
-				Required: &api.RequiredConfig{
-					Match: &api.ScriptConfig{
-						Language: api.ScriptLangLua,
-						Source:   `return value == "postal"`,
-					},
+				Match: &api.ScriptConfig{
+					Language: api.ScriptLangLua,
+					Source:   `return value == "postal"`,
 				},
 			},
 			"customer": {Role: api.RoleRequired},
@@ -999,7 +994,7 @@ func TestRequiredMatchInitMismatchPrunesNormalInputs(t *testing.T) {
 
 	assert.Contains(t, pl.Steps, sendPostal.ID)
 	assert.NotContains(t, pl.Steps, customerLookup.ID)
-	assert.Empty(t, pl.Required)
+	assert.Equal(t, []api.Name{"notification_type"}, pl.Required)
 }
 
 func TestRequiredMatchInitMismatchPrunesProviders(t *testing.T) {
@@ -1011,11 +1006,9 @@ func TestRequiredMatchInitMismatchPrunesProviders(t *testing.T) {
 		Attributes: api.AttributeSpecs{
 			"notification_type": {
 				Role: api.RoleRequired,
-				Required: &api.RequiredConfig{
-					Match: &api.ScriptConfig{
-						Language: api.ScriptLangLua,
-						Source:   `return value == "postal"`,
-					},
+				Match: &api.ScriptConfig{
+					Language: api.ScriptLangLua,
+					Source:   `return value == "postal"`,
 				},
 			},
 			"result": {Role: api.RoleOutput},
@@ -1039,79 +1032,54 @@ func TestRequiredMatchInitMismatchPrunesProviders(t *testing.T) {
 
 	assert.NotContains(t, pl.Steps, route.ID)
 	assert.Contains(t, pl.Steps, sendPostal.ID)
-	assert.Empty(t, pl.Required)
+	assert.Equal(t, []api.Name{"notification_type"}, pl.Required)
 }
 
-func createPlan(
-	cat api.CatalogState, goals []api.StepID, init api.InitArgs,
-) (*api.ExecutionPlan, error) {
-	return plan.Create(&plan.Request{
-		Match: testEval,
-		Steps: cat.Steps,
-		Goals: api.Goals{Steps: goals},
-		Init:  init,
-	})
-}
-
-func previewPlan(
-	cat api.CatalogState, goals []api.StepID, init api.InitArgs,
-) (*api.ExecutionPlan, error) {
-	return plan.Preview(&plan.Request{
-		Match: testEval,
-		Steps: cat.Steps,
-		Goals: api.Goals{Steps: goals},
-		Init:  init,
-	})
-}
-
-func makeCatalogState(steps api.Steps) api.CatalogState {
-	graph := api.AttributeGraph{}
-	for _, st := range steps {
-		graph = graph.AddStep(st)
-	}
-	return api.CatalogState{
-		Steps:      steps,
-		Attributes: graph,
-	}
-}
-
-func planProvider(id api.StepID, output api.Name) *api.Step {
-	return &api.Step{
-		ID:   id,
-		Name: api.Name(id),
-		Type: api.StepTypeService,
-		Attributes: api.AttributeSpecs{
-			output: {Role: api.RoleOutput},
-		},
-		HTTP: &api.HTTPConfig{
-			Invoke: api.HTTPAction{
-				Endpoint: "http://test",
-				Timeout:  30 * api.Second,
-			},
+func TestClosedGateProviderExcluded(t *testing.T) {
+	email := planProvider("email", "message")
+	email.Attributes["channel"] = &api.AttributeSpec{
+		Role: api.RoleRequired,
+		Match: &api.ScriptConfig{
+			Language: api.ScriptLangLua,
+			Source:   `return value == "email"`,
 		},
 	}
-}
+	postal := planProvider("postal", "message")
+	notify := planConsumer("notify", "message", api.InputCollectFirst)
+	init := api.InitArgs{"channel": {"postal"}}
+	blocked := map[api.StepID][]api.Name{email.ID: {"channel"}}
 
-func planConsumer(id api.StepID, input api.Name, collect api.InputCollect) *api.Step {
-	return &api.Step{
-		ID:   id,
-		Name: api.Name(id),
-		Type: api.StepTypeService,
-		Attributes: api.AttributeSpecs{
-			input: {
-				Role: api.RoleRequired,
-				Required: &api.RequiredConfig{
-					Collect: collect,
-				},
-			},
-			"result": {Role: api.RoleOutput},
-		},
-		HTTP: &api.HTTPConfig{
-			Invoke: api.HTTPAction{
-				Endpoint: "http://test",
-				Timeout:  30 * api.Second,
-			},
-		},
+	for name, build := range map[string]func(
+		*api.CatalogState, []api.StepID, api.InitArgs,
+	) (*api.ExecutionPlan, error){
+		"create":  createPlan,
+		"preview": previewPlan,
+	} {
+		t.Run(name+" selects the open provider", func(t *testing.T) {
+			cat := makeCatalogState(api.Steps{
+				email.ID:  email,
+				postal.ID: postal,
+				notify.ID: notify,
+			})
+			pl, err := build(cat, []api.StepID{notify.ID}, init)
+			assert.NoError(t, err)
+			assert.NotContains(t, pl.Steps, email.ID)
+			assert.Contains(t, pl.Steps, postal.ID)
+			assert.Equal(t, blocked, pl.Excluded.Blocked)
+			assert.Empty(t, pl.Required)
+		})
+
+		t.Run(name+" requires what only a closed provider makes", func(t *testing.T) {
+			cat := makeCatalogState(api.Steps{
+				email.ID:  email,
+				notify.ID: notify,
+			})
+			pl, err := build(cat, []api.StepID{notify.ID}, init)
+			assert.NoError(t, err)
+			assert.NotContains(t, pl.Steps, email.ID)
+			assert.Equal(t, blocked, pl.Excluded.Blocked)
+			assert.Equal(t, []api.Name{"message"}, pl.Required)
+		})
 	}
 }
 
@@ -1171,10 +1139,83 @@ func TestSubFlowSpace(t *testing.T) {
 	})
 }
 
-func createSubFlowPlan(cat api.CatalogState, sid api.StepID) (*api.ExecutionPlan, error) {
+func createPlan(
+	cat *api.CatalogState, goals []api.StepID, init api.InitArgs,
+) (*api.ExecutionPlan, error) {
 	return plan.Create(&plan.Request{
-		Match:    testEval,
-		Catalog:  cat,
+		Match: helpers.Matcher(),
+		Steps: cat.Steps,
+		Goals: api.Goals{Steps: goals},
+		Init:  init,
+	})
+}
+
+func previewPlan(
+	cat *api.CatalogState, goals []api.StepID, init api.InitArgs,
+) (*api.ExecutionPlan, error) {
+	return plan.Preview(&plan.Request{
+		Match: helpers.Matcher(),
+		Steps: cat.Steps,
+		Goals: api.Goals{Steps: goals},
+		Init:  init,
+	})
+}
+
+func makeCatalogState(steps api.Steps) *api.CatalogState {
+	graph := api.AttributeGraph{}
+	for _, st := range steps {
+		graph = graph.AddStep(st)
+	}
+	return &api.CatalogState{
+		Steps:      steps,
+		Attributes: graph,
+	}
+}
+
+func planProvider(id api.StepID, output api.Name) *api.Step {
+	return &api.Step{
+		ID:   id,
+		Name: api.Name(id),
+		Type: api.StepTypeService,
+		Attributes: api.AttributeSpecs{
+			output: {Role: api.RoleOutput},
+		},
+		HTTP: &api.HTTPConfig{
+			Invoke: api.HTTPAction{
+				Endpoint: "http://test",
+				Timeout:  30 * api.Second,
+			},
+		},
+	}
+}
+
+func planConsumer(id api.StepID, input api.Name, collect api.InputCollect) *api.Step {
+	return &api.Step{
+		ID:   id,
+		Name: api.Name(id),
+		Type: api.StepTypeService,
+		Attributes: api.AttributeSpecs{
+			input: {
+				Role: api.RoleRequired,
+				Required: &api.RequiredConfig{
+					Collect: collect,
+				},
+			},
+			"result": {Role: api.RoleOutput},
+		},
+		HTTP: &api.HTTPConfig{
+			Invoke: api.HTTPAction{
+				Endpoint: "http://test",
+				Timeout:  30 * api.Second,
+			},
+		},
+	}
+}
+
+func createSubFlowPlan(cat *api.CatalogState, sid api.StepID) (*api.ExecutionPlan, error) {
+	return plan.Create(&plan.Request{
+		Match:    helpers.Matcher(),
+		Catalog:  *cat,
 		Steps:    cat.Steps,
 		Goals:    api.Goals{Steps: []api.StepID{sid}},
 		Init:     api.InitArgs{},

@@ -46,6 +46,22 @@ func TestRoutedTools(t *testing.T) {
 				`"tags":["env:test"],"space_id":"payments"}`,
 		},
 		{
+			tool: "start_plan",
+			args: map[string]any{
+				"id":   "f3",
+				"tags": []string{"env:test"},
+				"plan": map[string]any{
+					"goals": map[string]any{"steps": []string{"a"}},
+					"init":  map[string]any{"user_id": []string{"u1"}},
+				},
+			},
+			method: http.MethodPost,
+			path:   "/engine/flows/plan",
+			body: `{"id":"f3","tags":["env:test"],"plan":{"goals":{"steps":["a"]},` +
+				`"init":{"user_id":["u1"]},"excluded":{},"steps":null,` +
+				`"attributes":null,"required":null}}`,
+		},
+		{
 			tool: "preview_plan",
 			args: map[string]any{
 				"goals":    map[string]any{"steps": []string{"a"}},
@@ -223,6 +239,9 @@ func TestToolsRejectMissingArgs(t *testing.T) {
 		{tool: "start_flow", args: map[string]any{"goals": empty}},
 		{tool: "start_flow", args: map[string]any{"goals": noSteps}},
 		{tool: "preview_plan", args: map[string]any{"goals": noSteps}},
+		{tool: "start_plan", args: map[string]any{"plan": empty}},
+		{tool: "start_plan", args: map[string]any{"plan": map[string]any{"goals": noSteps}}},
+		{tool: "start_plan", args: map[string]any{"plan": map[string]any{"goals": "a"}}},
 		{tool: "register_step", args: map[string]any{"step": empty}},
 		{tool: "update_step", args: map[string]any{"step": map[string]any{"id": "x"}}},
 		{tool: "analyze_openapi_contract", args: map[string]any{
@@ -288,6 +307,7 @@ func TestToolsReportEngineFailures(t *testing.T) {
 		"query_flows":               {},
 		"start_flow":                {"goals": goals},
 		"preview_plan":              {"goals": goals},
+		"start_plan":                {"plan": map[string]any{"goals": goals}},
 		"list_step_health":          {},
 		"get_step_health":           {"id": "s"},
 		"list_spaces":               {},

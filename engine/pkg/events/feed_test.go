@@ -14,9 +14,9 @@ import (
 
 func testFeedDef() *api.Feed {
 	return &api.Feed{
-		ID:    "order-total",
-		Name:  "Order Total",
-		Value: "0",
+		ID:   "order-total",
+		Name: "Order Total",
+		Seed: "0",
 		Fold: &api.ScriptConfig{
 			Language: "lua",
 			Source:   "return feed",

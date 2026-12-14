@@ -7,7 +7,6 @@ import (
 
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
-	"github.com/argyll-systems/argyll/engine/pkg/flow"
 )
 
 // TestConstAttribute verifies const attributes always use their default value
@@ -38,9 +37,9 @@ func TestConstAttribute(t *testing.T) {
 
 		id := api.FlowID("test-const-attribute")
 		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl,
-				flow.WithInit(api.InitArgs{"const_value": {"override"}}),
-			)
+			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+				"const_value": {"override"},
+			}))
 			assert.NoError(t, err)
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)

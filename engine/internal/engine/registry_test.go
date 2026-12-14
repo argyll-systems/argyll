@@ -44,8 +44,8 @@ func TestRegisterEmptyScripts(t *testing.T) {
 					st.Predicate = cfg
 				} else {
 					st.Attributes["input"] = &api.AttributeSpec{
-						Role:     api.RoleRequired,
-						Required: &api.RequiredConfig{Match: cfg},
+						Role:  api.RoleRequired,
+						Match: cfg,
 					}
 				}
 				err := env.Engine.RegisterStep(st)
@@ -74,11 +74,11 @@ func TestRegisterNonBooleanPredicates(t *testing.T) {
 	}{
 		{
 			kind:    "predicate",
-			message: "invalid step: predicate: must return boolean, not number",
+			message: "invalid step: must return boolean, not number: predicate",
 		},
 		{
 			kind:    "match",
-			message: "invalid step: attribute \"input\" match: must return boolean, not number",
+			message: "invalid step: must return boolean, not number: attribute \"input\" match",
 		},
 	}
 	for _, tt := range tests {
@@ -93,8 +93,8 @@ func TestRegisterNonBooleanPredicates(t *testing.T) {
 					st.Predicate = cfg
 				} else {
 					st.Attributes["input"] = &api.AttributeSpec{
-						Role:     api.RoleRequired,
-						Required: &api.RequiredConfig{Match: cfg},
+						Role:  api.RoleRequired,
+						Match: cfg,
 					}
 				}
 				err := env.Engine.RegisterStep(st)

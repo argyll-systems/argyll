@@ -568,7 +568,6 @@ func TestRecoverFlowsFromIndex(t *testing.T) {
 				Data: api.FlowStartedEvent{
 					FlowID: id,
 					Plan:   pl,
-					Init:   api.InitArgs{},
 				},
 			},
 			helpers.FlowEvent{
@@ -634,7 +633,6 @@ func TestRecoverEarlyRetry(t *testing.T) {
 				Data: api.FlowStartedEvent{
 					FlowID: id,
 					Plan:   pl,
-					Init:   api.InitArgs{},
 				},
 			},
 			helpers.FlowEvent{
@@ -708,7 +706,6 @@ func TestRecoverFlowMixedStatuses(t *testing.T) {
 				Data: api.FlowStartedEvent{
 					FlowID: id,
 					Plan:   pl,
-					Init:   api.InitArgs{},
 				},
 			},
 			helpers.FlowEvent{
@@ -857,7 +854,6 @@ func TestRecoverFlowsSkipsDeactivated(t *testing.T) {
 					Data: api.FlowStartedEvent{
 						FlowID: fid,
 						Plan:   pl,
-						Init:   api.InitArgs{},
 					},
 				},
 				helpers.FlowEvent{

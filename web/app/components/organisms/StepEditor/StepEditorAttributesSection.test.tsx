@@ -83,9 +83,35 @@ describe("StepEditorAttributesSection", () => {
     ).toBeInTheDocument();
   });
 
+  test("edits a feed attribute's match", () => {
+    render(
+      <StepEditorAttributesSection
+        {...baseProps}
+        attributes={[
+          {
+            id: "total",
+            role: "feed" as const,
+            name: "total",
+            feedId: "order-total",
+            matchScript: "value < 5",
+          },
+        ]}
+      />
+    );
+
+    fireEvent.change(screen.getByDisplayValue("value < 5"), {
+      target: { value: "value < 10" },
+    });
+    expect(baseProps.updateAttribute).toHaveBeenCalledWith(
+      "total",
+      "matchScript",
+      "value < 10"
+    );
+  });
+
   test("picks the Feed a feed attribute reads", () => {
     const feed = {
-      value: "0",
+      seed: "0",
       fold: { language: "argyll", source: "feed" },
       attributes: ["amount"],
     };
