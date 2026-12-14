@@ -46,4 +46,4 @@ Inspect the Flow through the UI at `$ARGYLL_URL` or the API:
 curl "$ARGYLL_URL/engine/flows/complete-order-flow"
 ```
 
-Each service can also run directly from its directory with `go run .`. See the [documentation](https://www.argyll.app/docs/) for focused examples of Flow design, async callbacks, Work Items, and compensation.
+Each service can also run directly from its directory with `go run .`. The [checkout example](https://www.argyll.app/docs/getting-started/checkout/) uses these services to plan a checkout with a review fallback and add a fraud rule. See the [documentation](https://www.argyll.app/docs/) for async callbacks, Work Items, and compensation.
