@@ -16,6 +16,8 @@ github.com/anthropics/anthropic-sdk-go v1.84.0 h1:mnAhggc5H5A98JYmhQELT+j4J89PYB
 github.com/anthropics/anthropic-sdk-go v1.84.0/go.mod h1:GThfYqPJoaQ/6pmibCI98Cr4y5su2FXMUHn3NrSSnIc=
 github.com/argyll-systems/argex v0.2.0 h1:+BPEolNZ6KTpig3jUIe4g4n9eUqyyr3JyS6db7jcKxM=
 github.com/argyll-systems/argex v0.2.0/go.mod h1:5LYVT8hoYnuxFvaRWPo4hfV8955E99/uwFshSFV/sww=
+github.com/argyll-systems/argex v0.2.1-0.20261214133930-7d0715a3c6cb h1:L3awnqodB7zDp74bzO2Z3f5E3UtqwtfXZEIYwnUzBv0=
+github.com/argyll-systems/argex v0.2.1-0.20261214133930-7d0715a3c6cb/go.mod h1:5LYVT8hoYnuxFvaRWPo4hfV8955E99/uwFshSFV/sww=
 github.com/argyll-systems/caravan v0.1.0 h1:12PGWlK9nDusVMqT2sG27vrZm8U9mnsFfEcnKBpG600=
 github.com/argyll-systems/caravan v0.1.0/go.mod h1:UZGu+UA/tlEdUrboguaV9koeWLptag+ebNQ9edgJats=
 github.com/argyll-systems/lru v0.1.0 h1:fvosA6BKZheqwA3aSRzlPVh57i2EN4HqysK0ns7PfdA=

@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/anthropics/anthropic-sdk-go v1.84.0
-	github.com/argyll-systems/argex v0.2.0
+	github.com/argyll-systems/argex v0.2.1-0.20261214133930-7d0715a3c6cb
 	github.com/argyll-systems/argyll/chat v0.0.0-20261210102359-11714df8e4e2
 	github.com/argyll-systems/argyll/engine v0.0.0-20261214084029-22126abc77d5
 	github.com/argyll-systems/lru v0.1.0

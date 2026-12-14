@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/Shopify/go-lua v0.0.0-20261007132305-3f823f845ff9
-	github.com/argyll-systems/argex v0.2.0
+	github.com/argyll-systems/argex v0.2.1-0.20261214133930-7d0715a3c6cb
 	github.com/argyll-systems/caravan v0.1.0
 	github.com/argyll-systems/lru v0.1.0
 	github.com/argyll-systems/timebox v0.6.0

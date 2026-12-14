@@ -87,8 +87,11 @@ var (
 
 // Equal returns true if two agent configs are equal
 func (c *AgentConfig) Equal(other *AgentConfig) bool {
+	if c == other {
+		return true
+	}
 	if c == nil || other == nil {
-		return c == other
+		return false
 	}
 	sameModel := c.Provider == other.Provider && c.Model == other.Model &&
 		c.Effort == other.Effort && c.Prologue == other.Prologue

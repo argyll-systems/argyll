@@ -341,6 +341,12 @@ func (s *Step) MappedName(name Name) (Name, bool) {
 
 // Equal returns true if two steps are equal
 func (s *Step) Equal(other *Step) bool {
+	if s == other {
+		return true
+	}
+	if s == nil || other == nil {
+		return false
+	}
 	sameIdentity := s.ID == other.ID && s.Name == other.Name &&
 		s.Type == other.Type && s.Description == other.Description
 	sameAction := s.HTTP.Equal(other.HTTP) && s.Flow.Equal(other.Flow) &&
@@ -364,8 +370,11 @@ func (s *Step) HashKey() (string, error) {
 
 // Equal returns true if two HTTP configs are equal
 func (h *HTTPConfig) Equal(other *HTTPConfig) bool {
+	if h == other {
+		return true
+	}
 	if h == nil || other == nil {
-		return h == other
+		return false
 	}
 	return h.Invoke.Equal(&other.Invoke) &&
 		h.Compensate.Equal(other.Compensate) &&
@@ -383,8 +392,11 @@ func (h *HTTPConfig) CompensateTimeout() int64 {
 
 // Equal returns true if two HTTP actions are equal
 func (a *HTTPAction) Equal(other *HTTPAction) bool {
+	if a == other {
+		return true
+	}
 	if a == nil || other == nil {
-		return a == other
+		return false
 	}
 	return a.Endpoint == other.Endpoint &&
 		a.DefaultedMethod() == other.DefaultedMethod() &&
@@ -415,8 +427,11 @@ func (a *HTTPAction) Async() bool {
 
 // Equal returns true if two script configs are equal
 func (c *ScriptConfig) Equal(other *ScriptConfig) bool {
+	if c == other {
+		return true
+	}
 	if c == nil || other == nil {
-		return c == other
+		return false
 	}
 	return c.Language == other.Language && c.Source == other.Source
 }
@@ -446,8 +461,11 @@ func (c *FlowConfig) Sanitized() *FlowConfig {
 
 // Equal returns true if two flow configs are equal
 func (c *FlowConfig) Equal(other *FlowConfig) bool {
+	if c == other {
+		return true
+	}
 	if c == nil || other == nil {
-		return c == other
+		return false
 	}
 	return c.SpaceID == other.SpaceID &&
 		c.Goals.Equal(&other.Goals)
@@ -455,8 +473,11 @@ func (c *FlowConfig) Equal(other *FlowConfig) bool {
 
 // Equal returns true if two work configs are equal
 func (c *WorkConfig) Equal(other *WorkConfig) bool {
+	if c == other {
+		return true
+	}
 	if c == nil || other == nil {
-		return c == other
+		return false
 	}
 	sameLimits := c.Parallelism == other.Parallelism &&
 		c.MaxRetries == other.MaxRetries

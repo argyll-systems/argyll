@@ -268,6 +268,12 @@ func (g *Goals) Valid() bool {
 
 // Equal reports whether two chains name the same goal sets in the same order
 func (g *Goals) Equal(other *Goals) bool {
+	if g == other {
+		return true
+	}
+	if g == nil || other == nil {
+		return false
+	}
 	return slices.EqualFunc(g.Sets(), other.Sets(), slices.Equal)
 }
 

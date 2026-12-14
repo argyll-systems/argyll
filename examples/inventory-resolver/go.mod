@@ -9,7 +9,7 @@ require (
 
 require (
 	github.com/BurntSushi/toml v1.6.0 // indirect
-	github.com/argyll-systems/argex v0.2.0 // indirect
+	github.com/argyll-systems/argex v0.2.1-0.20261214133930-7d0715a3c6cb // indirect
 	golang.org/x/exp/typeparams v0.0.0-20260824195058-e88cd73687aa // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect

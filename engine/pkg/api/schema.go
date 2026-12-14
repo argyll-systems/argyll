@@ -52,6 +52,12 @@ func (s *Schema) Sanitized() *Schema {
 // Equal returns true if two definitions are equal, comparing schemas as JSON values with their
 // numbers spelled exactly
 func (s *Schema) Equal(other *Schema) bool {
+	if s == other {
+		return true
+	}
+	if s == nil || other == nil {
+		return false
+	}
 	if s.Name != other.Name {
 		return false
 	}

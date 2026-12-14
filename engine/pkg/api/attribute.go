@@ -330,6 +330,12 @@ func (s *AttributeSpec) Collect() InputCollect {
 
 // Equal returns true if two attribute specs are equal
 func (s *AttributeSpec) Equal(other *AttributeSpec) bool {
+	if s == other {
+		return true
+	}
+	if s == nil || other == nil {
+		return false
+	}
 	return s.Role == other.Role &&
 		s.Compensated == other.Compensated &&
 		s.Required.equal(other.Required) &&
@@ -339,7 +345,7 @@ func (s *AttributeSpec) Equal(other *AttributeSpec) bool {
 		s.Feed.equal(other.Feed) &&
 		s.Output.equal(other.Output) &&
 		s.Metric.equal(other.Metric) &&
-		s.Match.equal(other.Match)
+		s.Match.Equal(other.Match)
 }
 
 // Sanitized returns the spec, or a copy with its Feed ID sanitized when it reads a Feed
@@ -489,7 +495,7 @@ func (s *AttributeSpec) validateMetric(name Name) error {
 }
 
 func (c *RequiredConfig) equal(other *RequiredConfig) bool {
-	if c == nil && other == nil {
+	if c == other {
 		return true
 	}
 	if c == nil || other == nil {
@@ -501,7 +507,7 @@ func (c *RequiredConfig) equal(other *RequiredConfig) bool {
 }
 
 func (c *OptionalConfig) equal(other *OptionalConfig) bool {
-	if c == nil && other == nil {
+	if c == other {
 		return true
 	}
 	if c == nil || other == nil {
@@ -515,7 +521,7 @@ func (c *OptionalConfig) equal(other *OptionalConfig) bool {
 }
 
 func (c *ConstConfig) equal(other *ConstConfig) bool {
-	if c == nil && other == nil {
+	if c == other {
 		return true
 	}
 	if c == nil || other == nil {
@@ -525,7 +531,7 @@ func (c *ConstConfig) equal(other *ConstConfig) bool {
 }
 
 func (c *MetaConfig) equal(other *MetaConfig) bool {
-	if c == nil && other == nil {
+	if c == other {
 		return true
 	}
 	if c == nil || other == nil {
@@ -535,7 +541,7 @@ func (c *MetaConfig) equal(other *MetaConfig) bool {
 }
 
 func (c *FeedConfig) equal(other *FeedConfig) bool {
-	if c == nil && other == nil {
+	if c == other {
 		return true
 	}
 	if c == nil || other == nil {
@@ -545,7 +551,7 @@ func (c *FeedConfig) equal(other *FeedConfig) bool {
 }
 
 func (c *OutputConfig) equal(other *OutputConfig) bool {
-	if c == nil && other == nil {
+	if c == other {
 		return true
 	}
 	if c == nil || other == nil {
@@ -555,33 +561,23 @@ func (c *OutputConfig) equal(other *OutputConfig) bool {
 }
 
 func (c *MetricConfig) equal(other *MetricConfig) bool {
-	if c == nil && other == nil {
+	if c == other {
 		return true
 	}
 	if c == nil || other == nil {
 		return false
 	}
-	return c.Selector.equal(other.Selector)
+	return c.Selector.Equal(other.Selector)
 }
 
 func (c *MappingConfig) equal(other *MappingConfig) bool {
-	if c == nil && other == nil {
+	if c == other {
 		return true
 	}
 	if c == nil || other == nil {
 		return false
 	}
-	return c.Name == other.Name && c.Selector.equal(other.Selector)
-}
-
-func (c *ScriptConfig) equal(other *ScriptConfig) bool {
-	if c == nil && other == nil {
-		return true
-	}
-	if c == nil || other == nil {
-		return false
-	}
-	return c.Language == other.Language && c.Source == other.Source
+	return c.Name == other.Name && c.Selector.Equal(other.Selector)
 }
 
 func validateForEachCollect(forEach bool, collect InputCollect, name Name) error {

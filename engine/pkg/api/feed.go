@@ -78,6 +78,12 @@ func (f *Feed) Validate() error {
 
 // Equal returns true if two definitions are equal
 func (f *Feed) Equal(other *Feed) bool {
+	if f == other {
+		return true
+	}
+	if f == nil || other == nil {
+		return false
+	}
 	return f.ID == other.ID && f.Name == other.Name &&
 		f.Description == other.Description && f.Seed == other.Seed &&
 		slices.Equal(f.Attributes, other.Attributes) &&
