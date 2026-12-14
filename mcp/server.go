@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
@@ -74,7 +75,14 @@ func (s *Server) MCPServer() (*mcp.Server, error) {
 		Name:    serverName,
 		Version: serverVersion,
 	}, &mcp.ServerOptions{Instructions: inst})
-	reg := &toolRegistry{server: srv}
+	types, err := contractSchemas()
+	if err != nil {
+		return nil, err
+	}
+	reg := &toolRegistry{
+		server:  srv,
+		schemas: &jsonschema.ForOptions{TypeSchemas: types},
+	}
 	s.registerTools(reg)
 	s.registerGuidance(reg)
 	if reg.err != nil {

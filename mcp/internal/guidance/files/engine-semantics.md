@@ -2,6 +2,22 @@
 
 Read `/engine/api` for the full registration contract. Use `agent_capabilities` before choosing an agent provider, model, effort, or MCP tool configuration. Availability comes from the engine's workers; do not invent supported models or tools.
 
+## Wiring Steps
+
+The planner works backwards from Goal Steps. An input connects to upstream outputs by exact Attribute name. A required input with no provider needs an external value in `init`. Before adding one, inspect existing outputs and their Schemas (`list_schemas` or `get_schema`). When an existing output contains the information in a nested field, consume that Attribute and read the field in the Step. A mapping can rename or transform an input for invocation while keeping its upstream Attribute name.
+
+Schemas apply across all Spaces. Before `register_step`, `update_step` or `apply_proposed_steps`, check `list_schemas` and use `list_steps` across the whole catalog to find every producer and consumer of proposed Attribute names, including untyped ones. Reuse compatible Schemas. If a name means something different elsewhere, choose a distinct name and use it consistently in the new wiring. If compatibility is unclear, resolve the business meaning before changing a shared contract. Leave existing Schemas and unrelated untyped Attributes alone unless the user asks to change them.
+
+For a new Attribute choose a name unused anywhere in `list_steps`. Call `register_schema` without `existing_steps` and wait for success before registering its Steps. If the name is taken, choose a fresh domain-specific name and use it throughout the new wiring. Supply `existing_steps` only when the user specifically asks to type an existing Attribute, after reviewing all the Steps that declare it.
+
+Decide where each rule applies. A Schema describes what makes a single Attribute value valid wherever it is used. Encode the agreed structure and constraints that JSON Schema can express. Preserve meaning such as units and conventions in descriptions. Leave unspecified details open. Examples illustrate possible values without defining the full set.
+
+Keep rules about how to derive a value in the Step that produces it. Conditions on when a consumer should act belong to that consumer. A value can be valid even when it causes a Step to skip.
+
+A Space selects Steps by metadata. Check its selector against both providers and consumers. For tag-based membership, give new Steps the matching tags. With `qbe`, satisfy every tag in one alternative. A Schema describes a value and supplies no data.
+
+To gate a Step on one Attribute, put `match` beside the input's `role`. Use a required or feed input for a gate. A match evaluates each candidate as `value` before collection. On an optional input it only filters candidates. Use a Step-level `predicate` for conditions combining inputs or filtering individual Work Items after expansion.
+
 ## Initial values and collection
 
 `init` maps Attribute names to arrays of values. A present key declares the resolved values for that name, freezes them for this Flow, and prunes its providers even if a provider is included for other outputs. An absent key permits providers and optional fallback. `[]` explicitly declares zero values; it is not equivalent to omission or a request for a default.

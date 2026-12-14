@@ -2,7 +2,9 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"net/url"
+	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -30,6 +32,11 @@ type (
 
 	schemaNameInput struct {
 		Name api.Name `json:"name" jsonschema:"Attribute name as Steps declare it"`
+	}
+
+	registerSchemaInput struct {
+		schemaInput
+		ExistingSteps []api.StepID `json:"existing_steps,omitempty" jsonschema:"Affected Step IDs"`
 	}
 
 	schemaInput struct {
@@ -171,15 +178,12 @@ func (s *Server) registerSchemaTools(reg *toolRegistry) {
 		},
 	)
 	addTool(reg, &mcp.Tool{
-		Name:        "register_schema",
-		Description: "Register a Schema for an untyped Attribute name. " + schemaShape,
+		Name: "register_schema",
+		Description: "Register a Schema for a new Attribute before registering its Steps. " +
+			"For an intentional change to an existing untyped Attribute, list all Step IDs " +
+			"that declare it across Spaces in existing_steps. " + schemaShape,
 	},
-		func(ctx context.Context, args schemaInput) (any, error) {
-			if args.Name == "" || args.Schema == nil {
-				return nil, errInvalidParams("name and schema are required")
-			}
-			return s.httpPost(ctx, "/engine/schemas", args)
-		},
+		s.registerSchema,
 	)
 	addTool(reg, &mcp.Tool{
 		Name: "update_schema",
@@ -204,6 +208,33 @@ func (s *Server) registerSchemaTools(reg *toolRegistry) {
 			return s.httpDelete(ctx, schemaPath(args.Name))
 		},
 	)
+}
+
+func (s *Server) registerSchema(ctx context.Context, args registerSchemaInput) (any, error) {
+	if args.Name == "" || args.Schema == nil {
+		return nil, errInvalidParams("name and schema are required")
+	}
+	steps, err := s.currentSteps(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ids []api.StepID
+	for sid, st := range steps {
+		attrs, _ := asMap(st["attributes"])
+		if _, ok := attrs[string(args.Name)]; ok {
+			ids = append(ids, sid)
+		}
+	}
+	slices.Sort(ids)
+	slices.Sort(args.ExistingSteps)
+	if !slices.Equal(ids, args.ExistingSteps) {
+		return nil, fmt.Errorf("%w: %q is declared by Steps %q. "+
+			"For a new output, retry register_schema with a fresh name prefixed by its "+
+			"business purpose and use it in the requested Steps. Leave these Steps alone. "+
+			"Use existing_steps only when explicitly typing an existing Attribute",
+			ErrInvalidParams, args.Name, ids)
+	}
+	return s.httpPost(ctx, "/engine/schemas", args.schemaInput)
 }
 
 // schemaPath escapes the Attribute name, which may hold a slash

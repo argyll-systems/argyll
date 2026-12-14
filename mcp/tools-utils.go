@@ -5,12 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"reflect"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
 type (
@@ -21,8 +18,9 @@ type (
 	engineCall func(ctx context.Context, path string) (any, error)
 
 	toolRegistry struct {
-		server *mcp.Server
-		err    error
+		server  *mcp.Server
+		schemas *jsonschema.ForOptions
+		err     error
 	}
 
 	noInput struct{}
@@ -32,33 +30,12 @@ type (
 	}
 )
 
-// schemaOptions supplies an immutable override for the recursive Goals schema
-var schemaOptions = &jsonschema.ForOptions{
-	TypeSchemas: map[reflect.Type]*jsonschema.Schema{
-		reflect.TypeFor[api.Goals](): {
-			Type:     "object",
-			Required: []string{"steps"},
-			Properties: map[string]*jsonschema.Schema{
-				"steps": {
-					Type:        "array",
-					Items:       &jsonschema.Schema{Type: "string"},
-					Description: "Goal Step IDs",
-				},
-				"else": {
-					Type:        "object",
-					Description: "Fallback goal set of the same shape",
-				},
-			},
-		},
-	},
-}
-
 // addTool registers a tool whose engine requests act as the MCP caller
 func addTool[In any](reg *toolRegistry, tool *mcp.Tool, h toolHandler[In]) {
 	if reg.err != nil {
 		return
 	}
-	schema, err := jsonschema.For[In](schemaOptions)
+	schema, err := jsonschema.For[In](reg.schemas)
 	if err != nil {
 		reg.err = fmt.Errorf("%w: %s: %w", ErrToolSchema, tool.Name, err)
 		return

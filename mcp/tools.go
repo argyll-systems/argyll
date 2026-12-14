@@ -27,12 +27,12 @@ type (
 	}
 
 	registerStepInput struct {
-		Step map[string]any `json:"step" jsonschema:"Step registration"`
+		Step stepBody `json:"step" jsonschema:"Step registration"`
 	}
 
 	updateStepArgs struct {
-		Step map[string]any `json:"step" jsonschema:"Whole Step registration"`
-		ID   api.StepID     `json:"id" jsonschema:"Step ID"`
+		Step stepBody   `json:"step" jsonschema:"Whole Step registration"`
+		ID   api.StepID `json:"id" jsonschema:"Step ID"`
 	}
 
 	diffProposedStepsArgs struct {
@@ -73,10 +73,11 @@ const (
 		`{"user_id": ["user-123"]}. A present key freezes those values and prunes providers. ` +
 		"An empty array declares zero resolved values; it does not request a default. Omit a " +
 		"key to allow providers or optional fallback. See /engine/semantics for collect policies"
-	stepShape = "A Step has id, name, description, type (service, script, flow, or agent), " +
-		"attributes, and the config object named by its type. attributes maps each Attribute " +
-		`name to {"role": ...}, where role is required, optional, const, meta, feed, output, or ` +
-		"metric. Copy the shape from get_step"
+	stepShape = "Use id, name, type and the corresponding config (http for service, script, " +
+		"flow or agent). Each attributes key is an Attribute name with a role. Reuse upstream " +
+		"output names. Gate on one value with match beside role on a required or feed input. " +
+		"Provide language and source for match and test the candidate as value. " +
+		"Use predicate for cross-input conditions or per-item filtering after expansion"
 	registeredShape = "Registered Steps join existing_steps unless include_registered is false"
 )
 
@@ -165,8 +166,9 @@ func (s *Server) registerStepTools(reg *toolRegistry) {
 		idTool(s.httpDelete, "/engine/steps/%s"),
 	)
 	addTool(reg, &mcp.Tool{
-		Name:        "register_step",
-		Description: "Register a new Step in the catalog. " + stepShape,
+		Name: "register_step",
+		Description: "Register a new Step in the catalog. " + stepShape +
+			". Copy the shape from get_step",
 	},
 		func(ctx context.Context, args registerStepInput) (any, error) {
 			if len(args.Step) == 0 {
@@ -178,7 +180,7 @@ func (s *Server) registerStepTools(reg *toolRegistry) {
 	addTool(reg, &mcp.Tool{
 		Name: "update_step",
 		Description: "Replace an existing Step registration. Fetch it with get_step, change it, " +
-			"and send the whole Step",
+			"and send the whole Step. " + stepShape,
 	},
 		func(ctx context.Context, args updateStepArgs) (any, error) {
 			if args.ID == "" || len(args.Step) == 0 {

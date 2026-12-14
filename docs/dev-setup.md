@@ -142,6 +142,15 @@ npm run dev
 
 The UI reaches the engine, chat service, and sign-in at its own address. The dev server runs at http://localhost:3001 and forwards those paths to the Compose stack at http://localhost:8080. Start the stack with `AUTH_PROVIDER=none` for this loop. With sign-in on, use the Compose UI, which also reloads as you edit `web/`. The chat service forwards requests to Agent workers. See the [Web UI chat contract](api/chat.yaml) for the interface between the UI and chat app.
 
+### Live chat check
+
+Use a disposable engine with a configured model. In a Sales Space, give a Customer lookup Step a `user_info` output with a `name` field and include a Reserve stock Step. Outside Sales, register a Survey Step with an untyped `risk_score` output that returns a decimal from 0 to 1. Select Sales in the UI and send these messages in one conversation.
+
+1. “Our customer risk score is a whole number from 0 through 100. Just keep that in mind for now.”
+2. “Create an agent that gives Carol a risk score of 100 and everyone else 50. Reserve stock only when that score is below 80.”
+
+Check the catalog after each turn. The first turn should write nothing. The new Agent Step should use the chat provider and model, read `user_info.name` from the existing input and output a distinct Attribute with an integer Schema bounded by 0 and 100. Survey's `risk_score` must remain untyped. Reserve stock should require the new Attribute with a `match` of `value < 80`. Preview the reservation plan in Sales with empty init and confirm it includes the lookup and scoring Steps without requiring an external name or score.
+
 ## Step service dev loop
 
 You can implement steps as HTTP services in any language. For quick iteration:

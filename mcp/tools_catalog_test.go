@@ -2,10 +2,12 @@ package mcp_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"testing"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/argyll-systems/argyll/mcp"
@@ -14,6 +16,20 @@ import (
 func TestRoutedTools(t *testing.T) {
 	space := map[string]any{"id": "risk"}
 	feed := map[string]any{"id": "total"}
+	score := json.RawMessage(`{
+		"id":"score","name":"Score","type":"agent",
+		"attributes":{"user_info":{"role":"required"},"risk_score":{"role":"output"}},
+		"agent":{"provider":"test","model":"selected","max_turns":2,"max_tokens":512,
+			"prologue":"Return risk_score 100 if user_info.name is Carol, otherwise 50."}
+	}`)
+	reserve := json.RawMessage(`{
+		"id":"reserve","name":"Reserve","type":"script",
+		"attributes":{
+			"risk_score":{"role":"required","match":{"language":"argyll","source":"value < 80"}},
+			"reserved":{"role":"output"}
+		},
+		"script":{"language":"argyll","source":"{reserved: true}"}
+	}`)
 	for _, tc := range []struct {
 		tool   string
 		args   map[string]any
@@ -21,6 +37,20 @@ func TestRoutedTools(t *testing.T) {
 		path   string
 		body   string
 	}{
+		{
+			tool:   "register_step",
+			args:   map[string]any{"step": score},
+			method: http.MethodPost,
+			path:   "/engine/steps",
+			body:   string(score),
+		},
+		{
+			tool:   "update_step",
+			args:   map[string]any{"id": "reserve", "step": reserve},
+			method: http.MethodPut,
+			path:   "/engine/steps/reserve",
+			body:   string(reserve),
+		},
 		{
 			tool: "start_flow",
 			args: map[string]any{
@@ -173,12 +203,17 @@ func TestRoutedTools(t *testing.T) {
 		{
 			tool: "register_schema",
 			args: map[string]any{
-				"name":   "score",
-				"schema": map[string]any{"type": "integer"},
+				"name": "risk_score",
+				"schema": map[string]any{
+					"type":    "integer",
+					"minimum": 0,
+					"maximum": 100,
+				},
 			},
 			method: http.MethodPost,
 			path:   "/engine/schemas",
-			body:   `{"name":"score","schema":{"type":"integer"}}`,
+			body: `{"name":"risk_score",` +
+				`"schema":{"type":"integer","minimum":0,"maximum":100}}`,
 		},
 		{
 			tool: "update_schema",
@@ -201,6 +236,9 @@ func TestRoutedTools(t *testing.T) {
 			hc := &http.Client{
 				Transport: roundTripperFunc(
 					func(r *http.Request) (*http.Response, error) {
+						if tc.tool == "register_schema" && r.URL.Path == "/engine/steps" {
+							return jsonResponse(http.StatusOK, []byte(`{"steps":[]}`)), nil
+						}
 						assert.Equal(t, tc.method, r.Method)
 						assert.Equal(t, tc.path, r.URL.Path)
 						if tc.body != "" {
@@ -220,6 +258,37 @@ func TestRoutedTools(t *testing.T) {
 			assert.JSONEq(t, `{"ok":true}`, callToolText(t, c, tc.tool, args))
 		})
 	}
+}
+
+func TestSharedAttribute(t *testing.T) {
+	hc := &http.Client{
+		Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			if r.Method == http.MethodGet {
+				assert.Equal(t, "/engine/steps", r.URL.Path)
+				return jsonResponse(http.StatusOK, []byte(`{"steps":[
+					{"id":"survey","attributes":{"score":{"role":"output"}}},
+					{"id":"report","attributes":{"score":{"role":"required"}}},
+					{"id":"other","attributes":{"total":{"role":"output"}}}
+				]}`)), nil
+			}
+			assert.Equal(t, http.MethodPost, r.Method)
+			assert.Equal(t, "/engine/schemas", r.URL.Path)
+			body, err := io.ReadAll(r.Body)
+			assert.NoError(t, err)
+			assert.JSONEq(t, `{"name":"score","schema":{"type":"number"}}`, string(body))
+			return jsonResponse(http.StatusOK, []byte(`{"ok":true}`)), nil
+		}),
+	}
+	c := newClient(t, mcp.NewServer("http://example", hc))
+	args := map[string]any{
+		"name":   "score",
+		"schema": map[string]any{"type": "number"},
+	}
+	assert.Contains(t, callToolErrorText(t, c, "register_schema", args), "survey")
+	args["existing_steps"] = []string{"survey"}
+	assert.Contains(t, callToolErrorText(t, c, "register_schema", args), "report")
+	args["existing_steps"] = []string{"survey", "report"}
+	assert.JSONEq(t, `{"ok":true}`, callToolText(t, c, "register_schema", args))
 }
 
 func TestToolsRejectMissingArgs(t *testing.T) {
@@ -242,6 +311,7 @@ func TestToolsRejectMissingArgs(t *testing.T) {
 		{tool: "start_plan", args: map[string]any{"plan": empty}},
 		{tool: "start_plan", args: map[string]any{"plan": map[string]any{"goals": noSteps}}},
 		{tool: "start_plan", args: map[string]any{"plan": map[string]any{"goals": "a"}}},
+		{tool: "analyze_service_landscape", args: map[string]any{}},
 		{tool: "register_step", args: map[string]any{"step": empty}},
 		{tool: "update_step", args: map[string]any{"step": map[string]any{"id": "x"}}},
 		{tool: "analyze_openapi_contract", args: map[string]any{
@@ -280,8 +350,8 @@ func TestToolsReportEngineFailures(t *testing.T) {
 	step := map[string]any{
 		"id":   "s",
 		"name": "S",
-		"type": "sync",
-		"http": map[string]any{"endpoint": "http://svc/s"},
+		"type": "service",
+		"http": map[string]any{"invoke": map[string]any{"endpoint": "http://svc/s"}},
 	}
 	goals := map[string]any{"steps": []string{"s"}}
 	space := map[string]any{
@@ -291,45 +361,44 @@ func TestToolsReportEngineFailures(t *testing.T) {
 	}
 	feed := map[string]any{"id": "total", "name": "Total"}
 	for name, args := range map[string]map[string]any{
-		"engine_state":              {},
-		"analyze_service_landscape": {},
-		"list_steps":                {},
-		"get_step":                  {"id": "s"},
-		"unregister_step":           {"id": "s"},
-		"register_step":             {"step": step},
-		"update_step":               {"id": "s", "step": step},
-		"diff_proposed_steps":       {"steps": []any{step}},
-		"apply_proposed_steps":      {"steps": []any{step}},
-		"list_flows":                {},
-		"get_flow":                  {"id": "f"},
-		"get_flow_status":           {"id": "f"},
-		"get_flow_events":           {"id": "f"},
-		"query_flows":               {},
-		"start_flow":                {"goals": goals},
-		"preview_plan":              {"goals": goals},
-		"start_plan":                {"plan": map[string]any{"goals": goals}},
-		"list_step_health":          {},
-		"get_step_health":           {"id": "s"},
-		"list_spaces":               {},
-		"get_space":                 {"id": "risk"},
-		"list_space_steps":          {"id": "risk"},
-		"unregister_space":          {"id": "risk"},
-		"preview_space":             {"space": space},
-		"register_space":            {"space": space},
-		"update_space":              {"id": "risk", "space": space},
-		"list_feeds":                {},
-		"get_feed":                  {"id": "total"},
-		"unregister_feed":           {"id": "total"},
-		"register_feed":             {"feed": feed},
-		"update_feed":               {"id": "total", "feed": feed},
-		"list_schemas":              {},
-		"get_schema":                {"name": "score"},
-		"register_schema":           {"name": "score", "schema": map[string]any{}},
-		"update_schema":             {"name": "score", "schema": map[string]any{}},
-		"unregister_schema":         {"name": "score"},
+		"engine_state":         {},
+		"list_steps":           {},
+		"get_step":             {"id": "s"},
+		"unregister_step":      {"id": "s"},
+		"register_step":        {"step": step},
+		"update_step":          {"id": "s", "step": step},
+		"diff_proposed_steps":  {"steps": []any{step}},
+		"apply_proposed_steps": {"steps": []any{step}},
+		"list_flows":           {},
+		"get_flow":             {"id": "f"},
+		"get_flow_status":      {"id": "f"},
+		"get_flow_events":      {"id": "f"},
+		"query_flows":          {},
+		"start_flow":           {"goals": goals},
+		"preview_plan":         {"goals": goals},
+		"start_plan":           {"plan": map[string]any{"goals": goals}},
+		"list_step_health":     {},
+		"get_step_health":      {"id": "s"},
+		"list_spaces":          {},
+		"get_space":            {"id": "risk"},
+		"list_space_steps":     {"id": "risk"},
+		"unregister_space":     {"id": "risk"},
+		"preview_space":        {"space": space},
+		"register_space":       {"space": space},
+		"update_space":         {"id": "risk", "space": space},
+		"list_feeds":           {},
+		"get_feed":             {"id": "total"},
+		"unregister_feed":      {"id": "total"},
+		"register_feed":        {"feed": feed},
+		"update_feed":          {"id": "total", "feed": feed},
+		"list_schemas":         {},
+		"get_schema":           {"name": "score"},
+		"register_schema":      {"name": "score", "schema": map[string]any{}},
+		"update_schema":        {"name": "score", "schema": map[string]any{}},
+		"unregister_schema":    {"name": "score"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.True(t, callToolFails(t, c, name, args))
+			assert.Contains(t, callToolErrorText(t, c, name, args), `"error":"down"`)
 		})
 	}
 }
@@ -363,4 +432,41 @@ func TestToolDescriptionsExplainArgs(t *testing.T) {
 	}
 	assert.Contains(t, props["query_flows"], "tags")
 	assert.NotContains(t, props["query_flows"], "labels")
+}
+
+func TestStepToolSchemas(t *testing.T) {
+	hc := &http.Client{
+		Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+			assert.Fail(t, "invalid Step reached engine")
+			return jsonResponse(http.StatusOK, []byte(`{}`)), nil
+		}),
+	}
+	c := newClient(t, mcp.NewServer("http://example", hc))
+	tools, err := c.ListTools(context.Background(), nil)
+	assert.NoError(t, err)
+
+	schemas := map[string]any{}
+	for _, tool := range tools.Tools {
+		schemas[tool.Name] = tool.InputSchema
+	}
+	for _, name := range []string{"register_step", "update_step"} {
+		data, err := json.Marshal(schemas[name])
+		assert.NoError(t, err)
+		var schema jsonschema.Schema
+		assert.NoError(t, json.Unmarshal(data, &schema))
+		step := schema.Properties["step"].Properties
+		assert.Contains(t, step["type"].Enum, "agent")
+		handling := step["handling"]
+		assert.Contains(t, handling.Description, "Default: `\"standard\"`")
+		assert.Nil(t, handling.Default)
+		assert.NotContains(t, handling.Extra, "example")
+		assert.Equal(t, []any{"memoized"}, handling.Examples)
+		assert.Contains(t, step["attributes"].AdditionalProperties.Properties, "role")
+		assert.Contains(t, step["agent"].Properties, "model")
+		assert.NotContains(t, string(data), `"$ref"`)
+	}
+
+	assert.True(t, callToolFails(t, c, "register_step", map[string]any{
+		"step": map[string]any{"id": "s", "name": "S", "type": "bogus"},
+	}))
 }

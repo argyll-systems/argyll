@@ -2,6 +2,7 @@ package workertest
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"golang.org/x/oauth2"
 
@@ -61,11 +63,16 @@ func (s *suite) testChat(t *testing.T) {
 		assert.NotContains(t, tools, `"handoff"`)
 		assert.Contains(t, mustJSON(t, first), "how many seats")
 		assert.Contains(t, mustJSON(t, first), `\"space_id\":\"sales\"`)
+		assert.Contains(t, mustJSON(t, first), `\"provider\":\"`+s.h.Provider+`\"`)
+		assert.Contains(t, mustJSON(t, first), `\"model\":\"`+testModel+`\"`)
 		assert.Contains(t, mustJSON(t, s.h.System(first)), "Be brief")
+		assert.Contains(t, mustJSON(t, s.h.System(first)), crmInstructions)
 		assert.Contains(t, mustJSON(t, model.request(1)), "acme has 40 seats")
 		assert.Contains(t, mustJSON(t, model.request(2)), "Call the `reply` tool")
 		assert.Contains(t, mustJSON(t, model.request(3)), "reply takes a non-empty text")
 	})
+
+	t.Run("registers a scoring Step and checks its plan", s.testChatRegistration)
 
 	t.Run("reply takes the UI to a view", func(t *testing.T) {
 		model := &fakeModel{responses: []string{
@@ -327,6 +334,99 @@ func (s *suite) testChat(t *testing.T) {
 		assert.Equal(t, api.ProblemJSONContentType, resp.Header.Get("Content-Type"))
 		assert.Contains(t, string(body), `"status":502`)
 	})
+}
+
+func (s *suite) testChatRegistration(t *testing.T) {
+	calls := []struct {
+		name   string
+		args   string
+		result string
+	}{
+		{
+			name: "list_steps",
+			args: `{}`,
+			result: `{"steps":[{"id":"lookup","attributes":{"user_id":{"role":"required"},` +
+				`"user_info":{"role":"output"}}}],"count":1}`,
+		},
+		{
+			name:   "list_schemas",
+			args:   `{}`,
+			result: `{"schemas":[{"name":"user_info","schema":{"type":"object"}}],"count":1}`,
+		},
+		{
+			name:   "register_schema",
+			args:   `{"name":"risk_score","schema":{"type":"integer","minimum":0,"maximum":100}}`,
+			result: `{"message":"Schema registered"}`,
+		},
+		{
+			name: "register_step",
+			args: `{"step":{"id":"score","name":"Score","type":"agent","attributes":{` +
+				`"user_info":{"role":"required"},"risk_score":{"role":"output"}},` +
+				`"agent":{"provider":"` + string(s.h.Provider) + `","model":"` + string(testModel) +
+				`","prologue":"Score Carol 100 and everyone else 50.","max_turns":2,` +
+				`"max_tokens":512}}}`,
+			result: `{"message":"Step registered"}`,
+		},
+		{
+			name:   "preview_plan",
+			args:   `{"goals":{"steps":["score"]}}`,
+			result: `{"steps":{"lookup":{},"score":{}},"required":["user_id"]}`,
+		},
+	}
+	server := mcp.NewServer(&mcp.Implementation{Name: worker.ChatServer}, nil)
+	model := &fakeModel{}
+	received := make(chan *mcp.CallToolRequest, len(calls))
+	for i, call := range calls {
+		server.AddTool(&mcp.Tool{
+			Name:        call.name,
+			InputSchema: map[string]any{"type": "object"},
+		}, func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			received <- req
+			return &mcp.CallToolResult{
+				Content: []mcp.Content{&mcp.TextContent{Text: call.result}},
+			}, nil
+		})
+		model.responses = append(model.responses, s.reply(ToolCall{
+			ID:        "t" + strconv.Itoa(i),
+			Name:      worker.ChatServer + "__" + call.name,
+			Arguments: call.args,
+		}))
+	}
+	model.responses = append(model.responses, s.reply(ToolCall{
+		ID:        "done",
+		Name:      "reply",
+		Arguments: `{"text":"Scoring is ready.","action":{"type":"open_step","step_id":"score"}}`,
+	}))
+	catalog := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
+		return server
+	}, nil))
+	defer catalog.Close()
+	provider := httptest.NewServer(model)
+	defer provider.Close()
+	cfg := s.config(provider.URL)
+	cfg.Servers = s.chatServers(catalog.URL)
+	req := s.chatRequest()
+	req.View = nil
+	req.Summary = "Use whole numbers from 0 to 100 for risk."
+	req.Messages = []contract.ChatMessage{
+		{Role: contract.ChatRoleUser, Content: "Use customer names to determine risk."},
+		{Role: contract.ChatRoleAssistant, Content: "How should I score customers?"},
+		{Role: contract.ChatRoleUser, Content: "Create an agent scoring Carol 100, others 50."},
+	}
+	resp, body := s.postChat(t, cfg, req)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, string(body), "Scoring is ready.")
+	if !assert.Len(t, received, len(calls)) {
+		return
+	}
+	for i, call := range calls {
+		got := (<-received).Params
+		assert.Equal(t, call.name, got.Name)
+		assert.JSONEq(t, call.args, string(got.Arguments))
+		next := mustJSON(t, model.request(i+1))
+		assert.Contains(t, next, "whole numbers from 0 to 100")
+		assert.Contains(t, next, strings.Trim(strconv.Quote(call.result), `"`))
+	}
 }
 
 func (s *suite) chatServers(url string) map[string]worker.MCPServer {

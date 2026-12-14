@@ -31,6 +31,12 @@ func TestServerInstructions(t *testing.T) {
 
 	inst := c.InitializeResult().Instructions
 	assert.Contains(t, inst, getResourceText(t, c, "/engine/semantics"))
+	for _, name := range []string{
+		"list_steps", "list_schemas", "register_schema",
+		"register_step", "update_step", "apply_proposed_steps",
+	} {
+		assert.Contains(t, inst, "`"+name+"`")
+	}
 }
 
 func TestStepPrompt(t *testing.T) {
@@ -53,6 +59,8 @@ func TestOpenAPIIngestionPrompt(t *testing.T) {
 		"payload": "{}",
 	})
 	assert.Contains(t, text, "schema facts")
+	assert.Contains(t, text, "`register_schema`")
+	assert.NotContains(t, text, "`update_schema`")
 	assert.Contains(t, text, "{}")
 }
 

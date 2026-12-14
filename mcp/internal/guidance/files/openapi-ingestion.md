@@ -97,7 +97,7 @@ If the planner Attribute and service field name are the same, omit mapping and u
 
 Use `required.mapping` or `optional.mapping` for service input renames. Use `output.mapping` only when an output field must be renamed or extracted from a JSON path.
 
-Each input and output may carry a `json_schema`: a self-contained JSON Schema 2020-12 document for its value, with the components it references under `$defs`. After the Steps are applied, register it for the planner Attribute name with `register_schema`, or `update_schema` when the name already has one, when the Attribute carries that value unchanged. Leave it out when a mapping selector reshapes the value, and when Steps that share the Attribute disagree on its shape. Use `list_schemas` to see the names that already have a Schema.
+Each input and output may carry a `json_schema`: a self-contained JSON Schema 2020-12 document for its value, with the components it references under `$defs`. Follow the catalog-wide checks in `/engine/semantics` before applying Steps. Reuse compatible Schemas. For a new Attribute carrying the value unchanged, call `register_schema` before `apply_proposed_steps`. If a selector reshapes the value, derive the Schema from the mapped value. When Steps disagree on the shape, resolve the difference through mappings or distinct names before registering a Schema.
 
 The MCP may report enum values as schema facts. Do not treat every narrowed enum as a required match. Use the operation names, descriptions, shapes, enum values, and surrounding business flow to decide whether an attribute is a true discriminator.
 

@@ -22,9 +22,10 @@ import (
 type (
 	// toolbox holds the allowed tools of an attempt's MCP servers, named for the model
 	toolbox struct {
-		sessions []*mcp.ClientSession
-		routes   map[string]route
-		specs    []ToolSpec
+		sessions     []*mcp.ClientSession
+		routes       map[string]route
+		specs        []ToolSpec
+		instructions []string
 	}
 
 	route struct {
@@ -73,6 +74,9 @@ func (b *toolbox) addServer(
 		return err
 	}
 	b.sessions = append(b.sessions, cs)
+	if inst := strings.TrimSpace(cs.InitializeResult().Instructions); inst != "" {
+		b.instructions = append(b.instructions, inst)
+	}
 	tools, err := listTools(ctx, cs)
 	if err != nil {
 		return err

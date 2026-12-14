@@ -114,10 +114,14 @@ func (w *Worker) converseChat(
 	defer box.close()
 
 	user, err := json.Marshal(struct {
+		Provider api.ProviderID         `json:"provider"`
+		Model    api.ModelID            `json:"model"`
 		View     *contract.ChatView     `json:"view,omitempty"`
 		Summary  string                 `json:"summary,omitempty"`
 		Messages []contract.ChatMessage `json:"messages"`
 	}{
+		Provider: req.Provider,
+		Model:    req.Model,
 		View:     req.View,
 		Summary:  req.Summary,
 		Messages: req.Messages,
@@ -131,9 +135,12 @@ func (w *Worker) converseChat(
 	if summarized > 0 {
 		prompt += "\n\n" + fmt.Sprintf(strings.TrimSpace(handoffPrompt), compaction.keep())
 	}
+	system := append([]string{
+		strings.TrimSpace(chatPrompt) + " " + strings.TrimSpace(chatStyle),
+	}, box.instructions...)
 	conv, err := w.open(&Chat{
 		Config: cfg,
-		System: strings.TrimSpace(chatPrompt) + " " + strings.TrimSpace(chatStyle),
+		System: strings.Join(system, "\n\n"),
 		User:   prompt,
 		Tools:  append(box.specs, replySpec(summarized > 0)),
 	})

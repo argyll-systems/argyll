@@ -96,6 +96,7 @@ type (
 const (
 	testModel             api.ModelID = "test-model"
 	crmToken                          = "secret"
+	crmInstructions                   = "Seats are counted per account"
 	replyInput                        = 10
 	replyOutput                       = 5
 	waitTimeout                       = 5 * time.Second
@@ -1047,7 +1048,7 @@ func crmServer(t *testing.T, extraTools ...string) *httptest.Server {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "crm",
 		Version: "1",
-	}, nil)
+	}, &mcp.ServerOptions{Instructions: crmInstructions})
 	mcp.AddTool(
 		server, &mcp.Tool{
 			Name:        "lookup",
