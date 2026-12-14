@@ -24,3 +24,7 @@ tool (
 	golang.org/x/tools/cmd/goimports
 	honnef.co/go/tools/cmd/staticcheck
 )
+
+replace github.com/argyll-systems/argyll/engine => ../../engine
+
+replace github.com/argyll-systems/argyll/sdk/go => ../../sdk/go
