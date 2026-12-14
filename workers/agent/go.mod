@@ -6,7 +6,7 @@ require (
 	github.com/anthropics/anthropic-sdk-go v1.84.0
 	github.com/argyll-systems/argex v0.2.0
 	github.com/argyll-systems/argyll/chat v0.0.0-20261210102359-11714df8e4e2
-	github.com/argyll-systems/argyll/engine v0.0.0-20261210102359-11714df8e4e2
+	github.com/argyll-systems/argyll/engine v0.0.0-20261214084029-22126abc77d5
 	github.com/argyll-systems/lru v0.1.0
 	github.com/aws/aws-sdk-go-v2 v1.48.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.21
