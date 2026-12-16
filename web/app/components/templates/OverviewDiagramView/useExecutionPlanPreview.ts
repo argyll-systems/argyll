@@ -25,7 +25,6 @@ export function useExecutionPlanPreview(
 ): UseExecutionPlanPreviewReturn {
   const { previewPlan, updatePreviewPlan, clearPreviewPlan } = useUI();
 
-  // Preview focus never changes the full plan used to create the Flow
   const applyActiveSet = useCallback(
     async (set: string[]) => {
       const nextGoals = withActiveGoalSet(goalSteps, set);
@@ -45,7 +44,6 @@ export function useExecutionPlanPreview(
       const active = activeGoalSet(goalSteps);
 
       if (isAdditive) {
-        // Only the active AND-set's own upstream Steps are already included
         const isIncludedByActiveSet =
           upstreamSteps(steps, active).has(stepId) && !active.includes(stepId);
         if (isIncludedByActiveSet) {
@@ -56,11 +54,11 @@ export function useExecutionPlanPreview(
         return;
       }
 
-      const isCurrentlySingleSelection =
-        active.length === 1 && active[0] === stepId;
+      const isSoleGoal = active.length === 1 && active[0] === stepId;
+      const isCurrentlySingleSelection = isSoleGoal && previewPlan !== null;
       await applyActiveSet(isCurrentlySingleSelection ? [] : [stepId]);
     },
-    [goalSteps, applyActiveSet, steps]
+    [goalSteps, applyActiveSet, steps, previewPlan]
   );
 
   const clearActiveSet = useCallback(async () => {

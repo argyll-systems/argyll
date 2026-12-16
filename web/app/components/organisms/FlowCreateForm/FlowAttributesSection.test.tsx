@@ -26,7 +26,6 @@ describe("FlowAttributesSection", () => {
     initialState: "{}",
     jsonError: null,
     onEditorModeChange: jest.fn(),
-    onFocusedPreviewAttributeChange: jest.fn(),
     setInitialState: jest.fn(),
   };
 

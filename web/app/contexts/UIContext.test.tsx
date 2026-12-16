@@ -221,7 +221,6 @@ describe("UIContext", () => {
 
     const { result } = renderHook(() => useUI(), { wrapper });
 
-    // Start first request
     act(() => {
       result.current.updatePreviewPlan([["step-1"]], {});
     });
@@ -233,13 +232,11 @@ describe("UIContext", () => {
       required: [],
     } as ExecutionPlan;
 
-    // Start second request (should abort first)
     mockApi.getExecutionPlan.mockResolvedValue(mockPlan2);
     await act(async () => {
       await result.current.updatePreviewPlan([["step-2"]], {});
     });
 
-    // Complete first request
     resolveFirst({
       steps: {},
       attributes: {},
@@ -252,7 +249,7 @@ describe("UIContext", () => {
     });
   });
 
-  test("clearPreviewPlan clears state and aborts request", async () => {
+  test("clearPreviewPlan clears the plan but keeps hover focus", async () => {
     const mockPlan = {
       steps: {},
       attributes: {},
@@ -281,7 +278,7 @@ describe("UIContext", () => {
     });
 
     expect(result.current.previewPlan).toBeNull();
-    expect(result.current.focusedPreviewAttribute).toBeNull();
+    expect(result.current.focusedPreviewAttribute).toBe("quantity");
   });
 
   test("aborts pending request on unmount", async () => {

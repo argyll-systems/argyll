@@ -268,6 +268,50 @@ describe("OverviewDiagramView", () => {
     ).toBeInTheDocument();
   });
 
+  it("hides the preview hud while the plan is for another goal", () => {
+    previewHookState.previewPlan = {
+      goals: { steps: ["other"] },
+      steps: {},
+      excluded: [],
+    };
+
+    render(
+      <DiagramSelectionProvider
+        value={{ goalSteps: [["s1"]], setGoalSteps: jest.fn() }}
+      >
+        <OverviewDiagramView
+          steps={[
+            { id: "s1", name: "Step 1", type: "service", attributes: {} },
+          ]}
+        />
+      </DiagramSelectionProvider>
+    );
+
+    expect(
+      screen.queryByText(t("overview.previewGoals", { count: 1 }))
+    ).not.toBeInTheDocument();
+  });
+
+  it("re-enters the element under the pointer after a drag", () => {
+    const target = document.createElement("div");
+    const onMouseOver = jest.fn();
+    target.addEventListener("mouseover", onMouseOver);
+    document.elementFromPoint = jest.fn(() => target);
+
+    render(
+      <DiagramSelectionProvider
+        value={{ goalSteps: [], setGoalSteps: jest.fn() }}
+      >
+        <OverviewDiagramView steps={[]} />
+      </DiagramSelectionProvider>
+    );
+    const props = reactFlowMock.mock.calls[0][0];
+    props.onNodeDragStop(new MouseEvent("mouseup", { clientX: 5, clientY: 6 }));
+
+    expect(document.elementFromPoint).toHaveBeenCalledWith(5, 6);
+    expect(onMouseOver).toHaveBeenCalledTimes(1);
+  });
+
   it("passes calculated edges directly to ReactFlow", () => {
     const initialEdges = [{ id: "e1-2", style: { stroke: "#111111" } }];
     useEdgeCalculationMock.mockReturnValue(initialEdges);
@@ -313,6 +357,7 @@ describe("OverviewDiagramView", () => {
       { id: "fallback", name: "Fallback", type: "service", attributes: {} },
     ];
     previewHookState.previewPlan = {
+      goals: { steps: ["primary"], else: { steps: ["fallback"] } },
       steps: Object.fromEntries(steps.map((step) => [step.id, step])),
     };
     const selection = {

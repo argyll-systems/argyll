@@ -40,7 +40,8 @@ export const useWidget = ({
     nodes: healthNodes,
   } = useStepHealth(step);
   const stepType = getStepType(step);
-  const { focusedPreviewAttribute } = useUI();
+  const { focusedPreviewAttribute, setFocusedPreviewAttribute, previewPlan } =
+    useUI();
   const handleStepUpdate = useUpsertStep();
   const { openEditor } = useStepEditorContext();
 
@@ -64,6 +65,18 @@ export const useWidget = ({
   const isGrayedOut = isPreviewMode && !isInPreviewPlan;
   const isEditable = isStepEditable(step);
   const focusedAttributeName = isInPreviewPlan ? focusedPreviewAttribute : null;
+  const init = isInPreviewPlan ? previewPlan?.init : undefined;
+  const missingInit = React.useMemo(
+    () =>
+      new Set(
+        isInPreviewPlan
+          ? (previewPlan?.required ?? []).filter(
+              (name) => !(name in (previewPlan?.init ?? {}))
+            )
+          : []
+      ),
+    [isInPreviewPlan, previewPlan]
+  );
 
   const handleDoubleClick = (e: React.MouseEvent) => {
     if (!isEditable) return;
@@ -83,6 +96,9 @@ export const useWidget = ({
     isGrayedOut,
     isEditable,
     focusedAttributeName,
+    init,
+    missingInit,
+    handleHoverAttribute: setFocusedPreviewAttribute,
     handleDoubleClick,
   };
 };

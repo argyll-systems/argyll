@@ -13,6 +13,7 @@ interface NodeData {
   isInPreviewPlan?: boolean;
   isPreviewMode?: boolean;
   isStartingPoint?: boolean;
+  linkedAttributes?: Set<string>;
   onStepClick?: (stepId: string, options?: { additive?: boolean }) => void;
   diagramContainerRef?: React.RefObject<HTMLDivElement | null>;
 }
@@ -67,6 +68,7 @@ const Node: React.FC<NodeProps> = ({ id, data }) => {
             .join(" ")}
           isInPreviewPlan={nodeData.isInPreviewPlan}
           isPreviewMode={nodeData.isPreviewMode}
+          linkedAttributes={nodeData.linkedAttributes}
           diagramContainerRef={nodeData.diagramContainerRef}
         />
       </div>

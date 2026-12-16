@@ -48,6 +48,35 @@ export const buildOutputProducerMap = (
   return producerMap;
 };
 
+export const buildLinkedAttributes = (
+  steps: Step[],
+  producerMap: Map<string, string[]>
+): Map<string, Set<string>> => {
+  const linked = new Map<string, Set<string>>();
+  const link = (stepID: string, name: string) => {
+    const names = linked.get(stepID);
+    if (names) {
+      names.add(name);
+      return;
+    }
+    linked.set(stepID, new Set([name]));
+  };
+
+  steps.forEach((toStep) => {
+    listStepInputs(toStep).forEach((input) => {
+      (producerMap.get(input.name) || []).forEach((fromStepID) => {
+        if (fromStepID === toStep.id) {
+          return;
+        }
+        link(toStep.id, input.name);
+        link(fromStepID, input.name);
+      });
+    });
+  });
+
+  return linked;
+};
+
 export const buildStepGraph = (
   steps: Step[],
   producerMap: Map<string, string[]>,

@@ -21,7 +21,6 @@ interface FlowAttributesSectionProps {
   initialState: string;
   jsonError: string | null;
   onEditorModeChange: (mode: "basic" | "json") => void;
-  onFocusedPreviewAttributeChange: (name: string | null) => void;
   setInitialState: (value: string) => void;
 }
 
@@ -37,7 +36,6 @@ const FlowAttributesSection: React.FC<FlowAttributesSectionProps> = ({
   initialState,
   jsonError,
   onEditorModeChange,
-  onFocusedPreviewAttributeChange,
   setInitialState,
 }) => {
   const t = useT();
@@ -112,9 +110,6 @@ const FlowAttributesSection: React.FC<FlowAttributesSectionProps> = ({
                               )
                             }
                             onBlur={handleBasicInputBlur}
-                            onFocus={() =>
-                              onFocusedPreviewAttributeChange(option.name)
-                            }
                             className={styles.attributeValueInput}
                             placeholder={getFlowInputPlaceholder(option)}
                           />

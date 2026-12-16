@@ -16,6 +16,7 @@ interface WidgetProps {
   className?: string;
   isInPreviewPlan?: boolean;
   isPreviewMode?: boolean;
+  linkedAttributes?: Set<string>;
   diagramContainerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -28,6 +29,7 @@ const Widget: React.FC<WidgetProps> = ({
   className = "",
   isInPreviewPlan = true,
   isPreviewMode = false,
+  linkedAttributes,
   diagramContainerRef,
 }) => {
   const t = useT();
@@ -39,6 +41,9 @@ const Widget: React.FC<WidgetProps> = ({
     isGrayedOut,
     isEditable,
     focusedAttributeName,
+    init,
+    missingInit,
+    handleHoverAttribute,
     handleDoubleClick,
   } = useWidget({ step, isInPreviewPlan, isPreviewMode, diagramContainerRef });
 
@@ -64,7 +69,14 @@ const Widget: React.FC<WidgetProps> = ({
         title={isEditable ? t("overviewStep.doubleClickEdit") : undefined}
       >
         <StepHeader step={step} />
-        <Attributes step={step} focusedAttributeName={focusedAttributeName} />
+        <Attributes
+          step={step}
+          focusedAttributeName={focusedAttributeName}
+          init={init}
+          missingInit={missingInit}
+          linkedAttributes={linkedAttributes}
+          onHoverAttribute={handleHoverAttribute}
+        />
         <StepPredicate step={step} />
         <Footer
           step={step}

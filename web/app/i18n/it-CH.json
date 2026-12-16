@@ -172,6 +172,7 @@
   "overviewStep.nodeHealth": "Node Health",
   "overviewStep.healthStatus": "Health Status",
   "overviewStep.scriptPreview": "Anteprima Script ({language})",
+  "overviewStep.initMissing": "non fornito",
   "stepEditor.addAttribute": "Aggiungi Attribute",
   "stepEditor.addMCPServer": "Aggiungi server MCP",
   "stepEditor.agentConfigLabel": "Configurazione Agent",

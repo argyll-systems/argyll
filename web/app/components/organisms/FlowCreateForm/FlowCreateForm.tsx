@@ -28,7 +28,6 @@ const FlowCreateForm: React.FC<FlowCreateFormProps> = ({ onCreateStep }) => {
     handleCreateFlow,
     goalSteps,
     setHoveredGoalSet,
-    setFocusedPreviewAttribute,
     spaceId,
     jsonError,
     spaceOptions,
@@ -90,7 +89,6 @@ const FlowCreateForm: React.FC<FlowCreateFormProps> = ({ onCreateStep }) => {
               initialState={initialState}
               jsonError={jsonError}
               onEditorModeChange={inputDrafts.handleEditorModeChange}
-              onFocusedPreviewAttributeChange={setFocusedPreviewAttribute}
               setInitialState={setInitialState}
             />
           </div>

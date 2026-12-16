@@ -6,9 +6,10 @@ import { useTooltip } from "./useTooltip";
 interface TooltipProps {
   trigger: React.ReactNode;
   children: React.ReactNode;
+  className?: string;
 }
 
-const Tooltip: React.FC<TooltipProps> = ({ trigger, children }) => {
+const Tooltip: React.FC<TooltipProps> = ({ trigger, children, className }) => {
   const {
     isVisible,
     tooltipPosition,
@@ -45,7 +46,7 @@ const Tooltip: React.FC<TooltipProps> = ({ trigger, children }) => {
     <>
       <div
         ref={containerRef}
-        className={styles.container}
+        className={[styles.container, className].filter(Boolean).join(" ")}
         title=""
         data-tooltip
         onMouseOver={handleMouseOver}

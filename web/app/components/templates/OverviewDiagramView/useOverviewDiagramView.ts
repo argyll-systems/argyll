@@ -1,5 +1,5 @@
 import React from "react";
-import { Step } from "@/app/api";
+import { Step, toGoalSets } from "@/app/api";
 import { useEdgeCalculation } from "@/app/hooks/useEdgeCalculation";
 import { NodePositionScope } from "@/utils/nodePositioning";
 import { useSpaceSelection } from "@/app/store/flowStore";
@@ -53,8 +53,25 @@ const useDiagramScope = () => {
 export const useOverviewDiagramView = (steps: Step[]) => {
   const { goalSteps, setGoalSteps } = useDiagramSelection();
   const goalStepIds = React.useMemo(() => goalSteps.flat(), [goalSteps]);
-  const { diagramContainerRef, focusedPreviewAttribute, hoveredGoalSet } =
-    useUI();
+  const {
+    diagramContainerRef,
+    focusedPreviewAttribute,
+    setFocusedPreviewAttribute,
+    hoveredGoalSet,
+  } = useUI();
+  const handleNodeDragStart = React.useCallback(() => {
+    hideTooltips();
+    setFocusedPreviewAttribute(null);
+  }, [setFocusedPreviewAttribute]);
+  const handleNodeDragStop = React.useCallback(
+    (event: MouseEvent | TouchEvent) => {
+      const point = "changedTouches" in event ? event.changedTouches[0] : event;
+      document
+        .elementFromPoint(point.clientX, point.clientY)
+        ?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    },
+    []
+  );
   const previewGoalIndex = hoveredGoalSet ?? Math.max(0, goalSteps.length - 1);
   const previewGoals = React.useMemo(
     () => goalSteps[previewGoalIndex] ?? [],
@@ -62,10 +79,21 @@ export const useOverviewDiagramView = (steps: Step[]) => {
   );
   const activeGoalStepId = activeGoalSet(goalSteps).at(-1) ?? null;
   const { selected, viewportKey, positionScope } = useDiagramScope();
-  const { previewPlan, handleStepClick, clearActiveSet } =
-    useExecutionPlanPreview(steps, goalSteps, setGoalSteps);
+  const {
+    previewPlan: fetchedPlan,
+    handleStepClick,
+    clearActiveSet,
+  } = useExecutionPlanPreview(steps, goalSteps, setGoalSteps);
 
-  usePreviewRefresh(steps, goalSteps, previewPlan);
+  usePreviewRefresh(steps, goalSteps, fetchedPlan);
+
+  const previewPlan = React.useMemo(() => {
+    if (!fetchedPlan) return null;
+    const planned = toGoalSets(fetchedPlan.goals).flat();
+    return previewGoals.every((id) => planned.includes(id))
+      ? fetchedPlan
+      : null;
+  }, [fetchedPlan, previewGoals]);
 
   const { visibleSteps, previewStepIds } = useStepVisibility(
     steps,
@@ -126,7 +154,8 @@ export const useOverviewDiagramView = (steps: Step[]) => {
     visibleEdges,
     isEmpty: !visibleSteps || visibleSteps.length === 0,
     handleNodesChange,
-    handleNodeDragStart: hideTooltips,
+    handleNodeDragStart,
+    handleNodeDragStop,
     handlePaneClick: clearActiveSet,
     handleViewportChange,
     showPreviewHud,

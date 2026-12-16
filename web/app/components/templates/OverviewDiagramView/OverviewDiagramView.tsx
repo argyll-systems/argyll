@@ -35,6 +35,7 @@ const OverviewDiagramViewInner: React.FC<OverviewDiagramViewProps> = ({
     isEmpty,
     handleNodesChange,
     handleNodeDragStart,
+    handleNodeDragStop,
     handlePaneClick,
     handleViewportChange,
     showPreviewHud,
@@ -61,6 +62,7 @@ const OverviewDiagramViewInner: React.FC<OverviewDiagramViewProps> = ({
       nodeTypes={NODE_TYPES}
       onNodesChange={handleNodesChange}
       onNodeDragStart={handleNodeDragStart}
+      onNodeDragStop={handleNodeDragStop}
       onPaneClick={handlePaneClick}
       nodesConnectable={false}
       nodesDraggable={true}
@@ -68,6 +70,7 @@ const OverviewDiagramViewInner: React.FC<OverviewDiagramViewProps> = ({
       nodesFocusable={false}
       panOnScroll={true}
       zoomOnScroll={false}
+      nodeDragThreshold={4}
       zoomOnPinch={true}
       minZoom={MIN_DIAGRAM_ZOOM}
       onViewportChange={handleViewportChange}

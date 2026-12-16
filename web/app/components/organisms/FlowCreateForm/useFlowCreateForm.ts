@@ -41,15 +41,8 @@ export const useFlowCreateForm = (onCreateStep?: (draft?: Step) => void) => {
     handleCreateFlow,
     steps,
   } = useFlowCreation();
-  const {
-    previewPlan,
-    goalSteps,
-    setHoveredGoalSet,
-    focusedPreviewAttribute,
-    setFocusedPreviewAttribute,
-    spaceId,
-    setSpaceId,
-  } = useUI();
+  const { previewPlan, goalSteps, setHoveredGoalSet, spaceId, setSpaceId } =
+    useUI();
   const t = useT();
 
   const [jsonError, setJsonError] = React.useState<string | null>(null);
@@ -91,8 +84,6 @@ export const useFlowCreateForm = (onCreateStep?: (draft?: Step) => void) => {
     flowInputOptions,
     initialState,
     setInitialState,
-    focusedPreviewAttribute,
-    setFocusedPreviewAttribute,
   });
 
   // Excludes the flow ID: disabling its input on an empty ID would make the
@@ -141,7 +132,6 @@ export const useFlowCreateForm = (onCreateStep?: (draft?: Step) => void) => {
     handleCreateFlow,
     goalSteps,
     setHoveredGoalSet,
-    setFocusedPreviewAttribute,
     spaceId,
     jsonError,
     spaceOptions,

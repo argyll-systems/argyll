@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { useFlowStore } from "@/app/store/flowStore";
 import { t } from "@/app/testUtils/i18n";
 import Attributes from "./Attributes";
@@ -50,7 +50,11 @@ describe("Attributes", () => {
     };
 
     const { container } = render(
-      <Attributes step={step} focusedAttributeName="quantity" />
+      <Attributes
+        step={step}
+        focusedAttributeName="quantity"
+        linkedAttributes={new Set(["quantity"])}
+      />
     );
 
     const focusedRow = container.querySelector('[data-arg-name="quantity"]');
@@ -74,7 +78,11 @@ describe("Attributes", () => {
     };
 
     const { container } = render(
-      <Attributes step={step} focusedAttributeName="total" />
+      <Attributes
+        step={step}
+        focusedAttributeName="total"
+        linkedAttributes={new Set(["total"])}
+      />
     );
 
     const focusedRow = container.querySelector('[data-arg-name="total"]');
@@ -110,6 +118,158 @@ describe("Attributes", () => {
     expect(preview("region")).toBe('"eu"');
     expect(preview("flow")).toBe("flow_id");
     expect(preview("total")).toBe("order-total");
+  });
+
+  test("preview shows init value over default, plus deadline and mapping", () => {
+    const step: Step = {
+      id: "step-1",
+      name: "Test Step",
+      type: "service",
+      attributes: {
+        req: { role: AttributeRole.Required },
+        opt: {
+          role: AttributeRole.Optional,
+          optional: {
+            default: '"fallback"',
+            deadline: 500,
+            mapping: { name: "renamed" },
+          },
+        },
+        out: { role: AttributeRole.Output },
+      },
+      http: { endpoint: "http://test", timeout: 5000 },
+    };
+
+    const { container } = render(
+      <Attributes step={step} init={{ req: ["a"], opt: ["b"], out: ["x"] }} />
+    );
+    const preview = (name: string) =>
+      container.querySelector(`[data-arg-name="${name}"] .argPreview`)
+        ?.textContent;
+
+    expect(preview("req")).toBe('["a"]');
+    expect(preview("opt")).toBe('["b"] · 500 ms · renamed');
+    expect(preview("out")).toBeUndefined();
+  });
+
+  test("preview flags a required input missing from init", () => {
+    const step: Step = {
+      id: "step-1",
+      name: "Test Step",
+      type: "service",
+      attributes: { req: { role: AttributeRole.Required } },
+      http: { endpoint: "http://test", timeout: 5000 },
+    };
+
+    const { container } = render(
+      <Attributes step={step} init={{}} missingInit={new Set(["req"])} />
+    );
+
+    expect(container.querySelector(".argPreview")?.className).toContain(
+      "argPreviewAbsent"
+    );
+    expect(
+      screen.getAllByText(t("overviewStep.initMissing")).length
+    ).toBeGreaterThan(0);
+  });
+
+  test("hovering a preview always shows its full value", () => {
+    const step: Step = {
+      id: "step-1",
+      name: "Test Step",
+      type: "service",
+      attributes: {
+        opt: { role: AttributeRole.Optional, optional: { default: "42" } },
+      },
+      http: { endpoint: "http://test", timeout: 5000 },
+    };
+
+    const { container } = render(<Attributes step={step} />);
+    expect(document.querySelector(".visible")).not.toBeInTheDocument();
+
+    fireEvent.mouseOver(container.querySelector(".argPreview")!);
+
+    const tooltip = document.querySelector(".visible");
+    expect(tooltip).toBeInTheDocument();
+    expect(tooltip).toHaveTextContent("42");
+  });
+
+  test("hovering a row reports the attribute name", () => {
+    const onHoverAttribute = jest.fn();
+    const step: Step = {
+      id: "step-1",
+      name: "Test Step",
+      type: "service",
+      attributes: { req: { role: AttributeRole.Required } },
+      http: { endpoint: "http://test", timeout: 5000 },
+    };
+
+    const { container } = render(
+      <Attributes
+        step={step}
+        linkedAttributes={new Set(["req"])}
+        onHoverAttribute={onHoverAttribute}
+      />
+    );
+    const row = container.querySelector('[data-arg-name="req"]')!;
+
+    fireEvent.mouseEnter(row);
+    fireEvent.mouseLeave(row);
+
+    expect(onHoverAttribute).toHaveBeenNthCalledWith(1, "req");
+    expect(onHoverAttribute).toHaveBeenNthCalledWith(2, null);
+  });
+
+  test("hover is ignored for unlinked attributes and while dragging", () => {
+    const onHoverAttribute = jest.fn();
+    const step: Step = {
+      id: "step-1",
+      name: "Test Step",
+      type: "service",
+      attributes: {
+        req: { role: AttributeRole.Required },
+        lone: { role: AttributeRole.Required },
+      },
+      http: { endpoint: "http://test", timeout: 5000 },
+    };
+
+    const { container } = render(
+      <Attributes
+        step={step}
+        linkedAttributes={new Set(["req"])}
+        onHoverAttribute={onHoverAttribute}
+      />
+    );
+
+    fireEvent.mouseEnter(container.querySelector('[data-arg-name="lone"]')!);
+    fireEvent.mouseEnter(container.querySelector('[data-arg-name="req"]')!, {
+      buttons: 1,
+    });
+
+    expect(onHoverAttribute).not.toHaveBeenCalled();
+  });
+
+  test("the hovered row does not pulse", () => {
+    const step: Step = {
+      id: "step-1",
+      name: "Test Step",
+      type: "service",
+      attributes: { req: { role: AttributeRole.Required } },
+      http: { endpoint: "http://test", timeout: 5000 },
+    };
+
+    const { container } = render(
+      <Attributes
+        step={step}
+        focusedAttributeName="req"
+        linkedAttributes={new Set(["req"])}
+      />
+    );
+    const row = container.querySelector('[data-arg-name="req"]')!;
+    expect(row.className).toContain("argItemFocused");
+
+    fireEvent.mouseEnter(row);
+    expect(row.className).not.toContain("argItemFocused");
   });
 
   test("shows a schema info icon after a typed attribute name", () => {

@@ -81,7 +81,23 @@ describe("useExecutionPlanPreview", () => {
     expect(mockUpdatePreviewPlan).toHaveBeenCalledWith([["step-1"]], {});
   });
 
+  test("handleStepClick retries the plan when the selected step has none", async () => {
+    const setGoalSteps = jest.fn();
+    const { result } = renderHook(() =>
+      useExecutionPlanPreview(catalog, [["step-1"]], setGoalSteps)
+    );
+
+    await act(async () => {
+      await result.current.handleStepClick("step-1");
+    });
+
+    expect(setGoalSteps).toHaveBeenCalledWith([["step-1"]]);
+    expect(mockUpdatePreviewPlan).toHaveBeenCalledWith([["step-1"]], {});
+    expect(mockClearPreviewPlan).not.toHaveBeenCalled();
+  });
+
   test("handleStepClick clears preview when clicking same step", async () => {
+    mockUI({ goals: { steps: ["step-1"] } } as unknown as ExecutionPlan);
     const setGoalSteps = jest.fn();
     const { result } = renderHook(() =>
       useExecutionPlanPreview(catalog, [["step-1"]], setGoalSteps)
@@ -195,6 +211,7 @@ describe("useExecutionPlanPreview", () => {
   });
 
   test("clicking the only active goal keeps committed sets", async () => {
+    mockUI({ goals: { steps: ["step-1"] } } as unknown as ExecutionPlan);
     const setGoalSteps = jest.fn();
     const { result } = renderHook(() =>
       useExecutionPlanPreview(catalog, [["goal"], ["step-1"]], setGoalSteps)

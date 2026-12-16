@@ -4,6 +4,7 @@ import { toGoalSets, Step, ExecutionPlan } from "@/app/api";
 import { STEP_LAYOUT } from "@/constants/layout";
 import { loadNodePositions, NodePositionScope } from "@/utils/nodePositioning";
 import {
+  buildLinkedAttributes,
   buildOutputProducerMap,
   buildStepGraph,
   calculateStepLevels,
@@ -38,6 +39,7 @@ export const useNodeCalculation = ({
       producerMap,
       activeStepIDs
     );
+    const linkedAttributes = buildLinkedAttributes(visibleSteps, producerMap);
     const levels = calculateStepLevels(visibleSteps, dependencies);
     const startingPoints = new Set<string>();
 
@@ -93,6 +95,7 @@ export const useNodeCalculation = ({
           isInPreviewPlan,
           isPreviewMode,
           isStartingPoint: startingPoints.has(step.id),
+          linkedAttributes: linkedAttributes.get(step.id),
           diagramContainerRef,
         },
         type: "stepNode",

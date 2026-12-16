@@ -51,7 +51,6 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
   const [goalSteps, setGoalStepsState] = useState<GoalSets>([]);
   const [hoveredGoalSet, setHoveredGoalSet] = useState<number | null>(null);
   const [flowInit, setFlowInit] = useState<Record<string, any>>({});
-  // The store keeps the selection across remounts and reloads
   const spaceId = useSelectedSpaceId();
   const selectSpace = useSetSelectedSpaceId();
   const spaces = useSpaces();
@@ -62,7 +61,6 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
   // Read by updatePreviewPlan so its identity stays stable across space changes
   const spaceIdRef = useRef<string | null>(spaceId);
 
-  // The store also clears a remembered Space the catalog no longer has
   useEffect(() => {
     spaceIdRef.current = spaceId;
   }, [spaceId]);
@@ -82,7 +80,6 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const updatePreviewPlan = useCallback(
     async (goals: GoalSets, initialState: Record<string, any>) => {
-      // Cancel any pending request
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
@@ -90,11 +87,9 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
       const goalSteps = nonEmptyGoalSets(goals);
       if (goalSteps.length === 0) {
         setPreviewPlanState(null);
-        setFocusedPreviewAttributeState(null);
         return;
       }
 
-      // Create new abort controller for this request
       const abortController = new AbortController();
       abortControllerRef.current = abortController;
 
@@ -106,23 +101,19 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
           signal: abortController.signal,
         });
 
-        // Only update state if this request wasn't aborted
         if (!abortController.signal.aborted) {
           setPreviewPlanState(plan);
         }
       } catch (error: any) {
-        // Ignore abort errors
         if (error?.name !== "AbortError" && error?.code !== "ERR_CANCELED") {
           console.error("Failed to update preview plan:", error);
           setPreviewPlanState(null);
-          setFocusedPreviewAttributeState(null);
         }
       }
     },
     []
   );
 
-  // A scope change invalidates any preview built against the previous scope
   const setSpaceId = useCallback(
     (nextSpaceId: string | null) => {
       if (abortControllerRef.current) {
@@ -151,16 +142,13 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [spaces, spaceId, setSpaceId]);
 
   const clearPreviewPlan = useCallback(() => {
-    // Cancel any pending request when clearing
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
     setPreviewPlanState(null);
-    setFocusedPreviewAttributeState(null);
   }, []);
 
-  // Cleanup on unmount
   React.useEffect(() => {
     return () => {
       if (abortControllerRef.current) {
