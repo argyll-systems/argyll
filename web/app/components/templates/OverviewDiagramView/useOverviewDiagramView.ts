@@ -55,14 +55,14 @@ export const useOverviewDiagramView = (steps: Step[]) => {
   const goalStepIds = React.useMemo(() => goalSteps.flat(), [goalSteps]);
   const {
     diagramContainerRef,
-    focusedPreviewAttribute,
-    setFocusedPreviewAttribute,
+    activePreviewAttribute,
+    setHoveredPreviewAttribute,
     hoveredGoalSet,
   } = useUI();
   const handleNodeDragStart = React.useCallback(() => {
     hideTooltips();
-    setFocusedPreviewAttribute(null);
-  }, [setFocusedPreviewAttribute]);
+    setHoveredPreviewAttribute(null);
+  }, [setHoveredPreviewAttribute]);
   const handleNodeDragStop = React.useCallback(
     (event: MouseEvent | TouchEvent) => {
       const point = "changedTouches" in event ? event.changedTouches[0] : event;
@@ -123,7 +123,7 @@ export const useOverviewDiagramView = (steps: Step[]) => {
   const initialEdges = useEdgeCalculation(
     visibleSteps,
     focusedStepIds,
-    focusedPreviewAttribute
+    activePreviewAttribute
   );
   const { diagramDetail, visibleEdges } = useDiagramDetail(initialEdges);
 

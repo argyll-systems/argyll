@@ -40,7 +40,7 @@ export const useWidget = ({
     nodes: healthNodes,
   } = useStepHealth(step);
   const stepType = getStepType(step);
-  const { focusedPreviewAttribute, setFocusedPreviewAttribute, previewPlan } =
+  const { activePreviewAttribute, setHoveredPreviewAttribute, previewPlan } =
     useUI();
   const handleStepUpdate = useUpsertStep();
   const { openEditor } = useStepEditorContext();
@@ -64,7 +64,7 @@ export const useWidget = ({
 
   const isGrayedOut = isPreviewMode && !isInPreviewPlan;
   const isEditable = isStepEditable(step);
-  const focusedAttributeName = isInPreviewPlan ? focusedPreviewAttribute : null;
+  const focusedAttributeName = isInPreviewPlan ? activePreviewAttribute : null;
   const init = isInPreviewPlan ? previewPlan?.init : undefined;
   const missingInit = React.useMemo(
     () =>
@@ -98,7 +98,7 @@ export const useWidget = ({
     focusedAttributeName,
     init,
     missingInit,
-    handleHoverAttribute: setFocusedPreviewAttribute,
+    handleHoverAttribute: setHoveredPreviewAttribute,
     handleDoubleClick,
   };
 };

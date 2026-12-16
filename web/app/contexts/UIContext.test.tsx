@@ -281,6 +281,19 @@ describe("UIContext", () => {
     expect(result.current.focusedPreviewAttribute).toBe("quantity");
   });
 
+  test("hovered attribute wins over focused attribute", () => {
+    const { result } = renderHook(() => useUI(), { wrapper });
+
+    act(() => result.current.setFocusedPreviewAttribute("quantity"));
+    expect(result.current.activePreviewAttribute).toBe("quantity");
+
+    act(() => result.current.setHoveredPreviewAttribute("price"));
+    expect(result.current.activePreviewAttribute).toBe("price");
+
+    act(() => result.current.setHoveredPreviewAttribute(null));
+    expect(result.current.activePreviewAttribute).toBe("quantity");
+  });
+
   test("aborts pending request on unmount", async () => {
     let abortSignal: AbortSignal | undefined;
     mockApi.getExecutionPlan.mockImplementation(

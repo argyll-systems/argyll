@@ -23,9 +23,11 @@ describe("FlowAttributesSection", () => {
     flowInputValuesRaw: {},
     getFlowInputPlaceholder: () => "",
     handleBasicInputChange: jest.fn(),
+    handleBasicInputBlur: jest.fn(),
     initialState: "{}",
     jsonError: null,
     onEditorModeChange: jest.fn(),
+    onFocusedPreviewAttributeChange: jest.fn(),
     setInitialState: jest.fn(),
   };
 
@@ -138,5 +140,28 @@ describe("FlowAttributesSection", () => {
 
     fireEvent.keyDown(quantityInput, { key: "ArrowUp" });
     expect(orderInput).toHaveFocus();
+  });
+
+  test("focus sets and blur clears the focused attribute", () => {
+    render(
+      <FlowAttributesSection
+        {...baseProps}
+        flowInputOptions={[{ name: "quantity", required: false }]}
+        flowInputValues={{ quantity: "" }}
+        getFlowInputPlaceholder={(option) => option.name}
+      />
+    );
+
+    const input = screen.getByPlaceholderText("quantity");
+    fireEvent.focus(input);
+    expect(baseProps.onFocusedPreviewAttributeChange).toHaveBeenLastCalledWith(
+      "quantity"
+    );
+
+    fireEvent.blur(input);
+    expect(baseProps.handleBasicInputBlur).toHaveBeenCalled();
+    expect(baseProps.onFocusedPreviewAttributeChange).toHaveBeenLastCalledWith(
+      null
+    );
   });
 });

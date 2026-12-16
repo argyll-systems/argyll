@@ -713,6 +713,92 @@ describe("FlowCreateForm", () => {
     expect(editor.value).toBe('{\n  "quantity": [\n    1\n  ]\n}');
   });
 
+  test("tracks focused input attribute for preview highlighting", () => {
+    const previewPlan = {
+      goals: { steps: ["goal-step"] },
+      required: ["quantity"],
+      attributes: {},
+      steps: {
+        "goal-step": {
+          id: "goal-step",
+          name: "Goal Step",
+          type: "service" as const,
+          attributes: {
+            quantity: {
+              role: AttributeRole.Required,
+            },
+          },
+          http: { endpoint: "http://localhost:8080/goal", timeout: 5000 },
+        },
+      },
+    };
+    const setFocusedPreviewAttribute = jest.fn();
+
+    mockUseUI.mockReturnValue({
+      ...defaultUIContext,
+      previewPlan,
+      goalSteps: [["goal-step"]],
+      setFocusedPreviewAttribute,
+    });
+
+    renderWithProvider();
+
+    const quantityRow = screen
+      .getByText("quantity")
+      .closest(`.${attributeStyles.attributeListItem}`);
+    const quantityInput = within(quantityRow as HTMLElement).getByRole(
+      "textbox"
+    );
+    fireEvent.focus(quantityInput);
+
+    expect(setFocusedPreviewAttribute).toHaveBeenCalledWith("quantity");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: t("flowCreate.modeJson") })
+    );
+
+    expect(setFocusedPreviewAttribute).toHaveBeenCalledWith(null);
+  });
+
+  test("clears focused preview attribute when it is no longer available", () => {
+    const setFocusedPreviewAttribute = jest.fn();
+    const uiContext = {
+      ...defaultUIContext,
+      focusedPreviewAttribute: "quantity",
+      setFocusedPreviewAttribute,
+      goalSteps: [["goal-step"]],
+      previewPlan: {
+        goals: { steps: ["goal-step"] },
+        required: ["quantity"],
+        attributes: {},
+        steps: {
+          "goal-step": {
+            id: "goal-step",
+            name: "Goal Step",
+            type: "service" as const,
+            attributes: {
+              quantity: {
+                role: AttributeRole.Required,
+              },
+            },
+            http: { endpoint: "http://localhost:8080/goal", timeout: 5000 },
+          },
+        },
+      },
+    };
+
+    mockUseUI.mockImplementation(() => uiContext);
+
+    const { rerender } = renderWithProvider();
+
+    uiContext.goalSteps = [];
+    uiContext.previewPlan = null;
+
+    rerender(<FlowCreateForm />);
+
+    expect(setFocusedPreviewAttribute).toHaveBeenCalledWith(null);
+  });
+
   test("selects step when clicked", async () => {
     renderWithProvider();
 

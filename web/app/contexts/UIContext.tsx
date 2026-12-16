@@ -20,6 +20,8 @@ interface UIContextType {
   panelRef: React.RefObject<HTMLDivElement | null>;
   focusedPreviewAttribute: string | null;
   setFocusedPreviewAttribute: (attribute: string | null) => void;
+  setHoveredPreviewAttribute: (attribute: string | null) => void;
+  activePreviewAttribute: string | null;
   previewPlan: ExecutionPlan | null;
   setPreviewPlan: (plan: ExecutionPlan | null) => void;
   goalSteps: GoalSets;
@@ -45,7 +47,10 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
   const [previewPlan, setPreviewPlanState] = useState<ExecutionPlan | null>(
     null
   );
-  const [focusedPreviewAttribute, setFocusedPreviewAttributeState] = useState<
+  const [focusedPreviewAttribute, setFocusedPreviewAttribute] = useState<
+    string | null
+  >(null);
+  const [hoveredPreviewAttribute, setHoveredPreviewAttribute] = useState<
     string | null
   >(null);
   const [goalSteps, setGoalStepsState] = useState<GoalSets>([]);
@@ -67,10 +72,6 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const setPreviewPlan = useCallback((plan: ExecutionPlan | null) => {
     setPreviewPlanState(plan);
-  }, []);
-
-  const setFocusedPreviewAttribute = useCallback((attribute: string | null) => {
-    setFocusedPreviewAttributeState(attribute);
   }, []);
 
   const setGoalSteps = useCallback((goals: GoalSets) => {
@@ -125,7 +126,8 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
       setGoalStepsState([]);
       setHoveredGoalSet(null);
       setPreviewPlanState(null);
-      setFocusedPreviewAttributeState(null);
+      setFocusedPreviewAttribute(null);
+      setHoveredPreviewAttribute(null);
     },
     [selectSpace]
   );
@@ -163,6 +165,9 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
       panelRef,
       focusedPreviewAttribute,
       setFocusedPreviewAttribute,
+      setHoveredPreviewAttribute,
+      activePreviewAttribute:
+        hoveredPreviewAttribute ?? focusedPreviewAttribute,
       previewPlan,
       setPreviewPlan,
       goalSteps,
@@ -179,6 +184,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
     [
       focusedPreviewAttribute,
       setFocusedPreviewAttribute,
+      hoveredPreviewAttribute,
       previewPlan,
       setPreviewPlan,
       goalSteps,

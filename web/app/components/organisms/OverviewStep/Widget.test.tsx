@@ -13,7 +13,7 @@ import { useFlowStore } from "@/app/store/flowStore";
 
 jest.mock("@/app/hooks/useStepHealth");
 const mockUseUI = jest.fn(() => ({
-  focusedPreviewAttribute: null,
+  activePreviewAttribute: null,
 }));
 jest.mock("@/app/contexts/UIContext", () => ({
   useUI: () => mockUseUI(),
@@ -97,7 +97,7 @@ describe("Widget", () => {
       error: undefined,
     });
     mockUseUI.mockReturnValue({
-      focusedPreviewAttribute: null,
+      activePreviewAttribute: null,
     });
     const {
       __openEditor,
@@ -232,7 +232,7 @@ describe("Widget", () => {
 
   test("does not pass focused attribute for steps outside preview plan", () => {
     mockUseUI.mockReturnValue({
-      focusedPreviewAttribute: "quantity",
+      activePreviewAttribute: "quantity",
     });
     const step = createStep("service");
 
@@ -246,7 +246,7 @@ describe("Widget", () => {
 
   test("passes focused attribute for steps inside preview plan", () => {
     mockUseUI.mockReturnValue({
-      focusedPreviewAttribute: "quantity",
+      activePreviewAttribute: "quantity",
     });
     const step = createStep("service");
 

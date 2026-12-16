@@ -13,12 +13,16 @@ export interface FlowInputDraftsOptions {
   flowInputOptions: FlowInputOption[];
   initialState: string;
   setInitialState: (value: string) => void;
+  focusedPreviewAttribute: string | null;
+  setFocusedPreviewAttribute: (name: string | null) => void;
 }
 
 export const useFlowInputDrafts = ({
   flowInputOptions,
   initialState,
   setInitialState,
+  focusedPreviewAttribute,
+  setFocusedPreviewAttribute,
 }: FlowInputDraftsOptions) => {
   const [editorMode, setEditorMode] = React.useState<EditorMode>("basic");
   const [flowInputDraftValues, setFlowInputDraftValues] = React.useState<
@@ -27,9 +31,10 @@ export const useFlowInputDrafts = ({
 
   React.useEffect(() => {
     if (editorMode !== "basic") {
+      setFocusedPreviewAttribute(null);
       setFlowInputDraftValues({});
     }
-  }, [editorMode]);
+  }, [editorMode, setFocusedPreviewAttribute]);
 
   const flowInputNames = React.useMemo(
     () => flowInputOptions.map((option) => option.name),
@@ -50,7 +55,19 @@ export const useFlowInputDrafts = ({
       });
       return nextValues;
     });
-  }, [editorMode, flowInputNames]);
+
+    if (
+      focusedPreviewAttribute &&
+      !flowInputNames.includes(focusedPreviewAttribute)
+    ) {
+      setFocusedPreviewAttribute(null);
+    }
+  }, [
+    editorMode,
+    flowInputNames,
+    focusedPreviewAttribute,
+    setFocusedPreviewAttribute,
+  ]);
   const flowInputValuesRaw = React.useMemo(
     () => buildInitialStateInputValues(initialState, flowInputNames),
     [flowInputNames, initialState]
