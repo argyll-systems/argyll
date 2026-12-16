@@ -13,6 +13,18 @@
   font-weight: var(--font-medium);
 }
 
+.labelWithIcon {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.labelWithIcon svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  flex-shrink: 0;
+}
+
 .value {
   font-size: var(--text-xs);
   color: var(--color-tooltip-text);

@@ -194,6 +194,25 @@ describe("Attributes", () => {
     expect(tooltip).toHaveTextContent("42");
   });
 
+  test("tooltip pretty-prints the init value", () => {
+    const step: Step = {
+      id: "step-1",
+      name: "Test Step",
+      type: "service",
+      attributes: { req: { role: AttributeRole.Required } },
+      http: { endpoint: "http://test", timeout: 5000 },
+    };
+
+    const { container } = render(
+      <Attributes step={step} init={{ req: [{ a: 1 }] }} />
+    );
+    fireEvent.mouseOver(container.querySelector(".argPreview")!);
+
+    expect(document.querySelector(".visible .valueCode")?.textContent).toBe(
+      '[\n  {\n    "a": 1\n  }\n]'
+    );
+  });
+
   test("hovering a row reports the attribute name", () => {
     const onHoverAttribute = jest.fn();
     const step: Step = {

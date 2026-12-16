@@ -4,7 +4,6 @@ import { type AttributeModifier, getModifierTitleKey } from "@/utils/stepUtils";
 import CodePreview from "@/app/components/atoms/CodePreview";
 import CollectIcon from "@/app/components/atoms/CollectIcon";
 import Tooltip from "@/app/components/atoms/Tooltip";
-import TooltipSection from "@/app/components/atoms/TooltipSection";
 import styles from "./StepAttributesSection.module.css";
 
 interface ArgModifiersProps {
@@ -35,13 +34,13 @@ const ArgModifiers: React.FC<ArgModifiersProps> = ({ modifiers, t }) => (
               </span>
             }
           >
-            <TooltipSection
+            <CodePreview
               title={t("attribute.modifierMatchTitle", {
                 language: mod.script.language,
               })}
-            >
-              <CodePreview code={mod.script.source} />
-            </TooltipSection>
+              icon={<mod.Icon />}
+              code={mod.script.source}
+            />
           </Tooltip>
         );
       }

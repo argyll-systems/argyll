@@ -25,6 +25,17 @@ describe("TooltipSection", () => {
     expect(screen.getByTestId("icon")).toBeInTheDocument();
   });
 
+  test("renders label icon inside the label", () => {
+    render(
+      <TooltipSection title="Title" labelIcon={<IconInfo data-testid="icon" />}>
+        Content
+      </TooltipSection>
+    );
+    expect(screen.getByText("Title:")).toContainElement(
+      screen.getByTestId("icon")
+    );
+  });
+
   test("applies monospace styling", () => {
     const { container } = render(
       <TooltipSection title="Title" monospace>

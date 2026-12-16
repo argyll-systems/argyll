@@ -14,6 +14,7 @@ import {
   IconCompensate,
   IconEndpoint,
   IconHealthCheck,
+  IconStepTypeScript,
 } from "@/utils/iconRegistry";
 import {
   flowGoalsText,
@@ -59,14 +60,14 @@ export const useFooter = (
 
     if (step.type === "script" && step.script) {
       sections.push(
-        <TooltipSection
+        <CodePreview
           key="script"
           title={t("overviewStep.scriptPreview", {
             language: step.script.language,
           })}
-        >
-          <CodePreview code={step.script.source} />
-        </TooltipSection>
+          icon={<IconStepTypeScript />}
+          code={step.script.source}
+        />
       );
     } else if (goals) {
       sections.push(

@@ -1,7 +1,7 @@
 import React from "react";
 import { Step, ExecutionResult } from "@/app/api";
+import CodePreview from "@/app/components/atoms/CodePreview";
 import Tooltip from "@/app/components/atoms/Tooltip";
-import TooltipSection from "@/app/components/atoms/TooltipSection";
 import { useT } from "@/app/i18n";
 import { getArgIcon } from "@/utils/iconRegistry";
 import { valuesEqual } from "@/utils/inputFormatUtils";
@@ -20,10 +20,7 @@ import {
   UnifiedArg,
 } from "./attributeUtils";
 import { useAttributeStatusBadge } from "./useAttributeDisplay";
-import SchemaInfo from "@/app/components/molecules/StepShared/SchemaInfo";
-import ArgModifiers, {
-  ARG_TYPE_TITLE_KEY,
-} from "@/app/components/molecules/StepShared/ArgModifiers";
+import ArgName from "@/app/components/molecules/StepShared/ArgName";
 import styles from "@/app/components/molecules/StepShared/StepAttributesSection.module.css";
 
 interface AttributesProps {
@@ -117,16 +114,11 @@ const AttributeItem: React.FC<AttributeItemProps> = ({
       data-arg-type={arg.argType}
       data-arg-name={arg.name}
     >
-      <span className={styles.argName}>
-        <span title={t(ARG_TYPE_TITLE_KEY[arg.argType])}>
-          <Icon className={className} />
-        </span>
-        <span className={styles.argNameText} title={arg.name}>
-          {arg.name}
-        </span>
-        <ArgModifiers modifiers={arg.modifiers} t={t} />
-        <SchemaInfo name={arg.name} />
-      </span>
+      <ArgName
+        name={arg.name}
+        argType={arg.argType}
+        modifiers={arg.modifiers}
+      />
       <div className={styles.argTypeContainer}>
         {preview && <span className={styles.argPreview}>{preview}</span>}
         {statusBadge}
@@ -135,24 +127,13 @@ const AttributeItem: React.FC<AttributeItemProps> = ({
   );
 
   const key = `${arg.argType}-${arg.name}`;
-  const tooltipContent = hasValue
-    ? {
-        title: t(getAttributeTooltipTitle(arg.argType, wasDefaulted)),
-        icon: <Icon className={`${className} ${styles.tooltipIcon}`} />,
-        content: formatJSON(value),
-        monospace: true,
-      }
-    : null;
-
-  return tooltipContent ? (
+  return hasValue ? (
     <Tooltip key={key} trigger={argItem}>
-      <TooltipSection
-        title={tooltipContent.title}
-        icon={tooltipContent.icon}
-        monospace={tooltipContent.monospace}
-      >
-        {tooltipContent.content}
-      </TooltipSection>
+      <CodePreview
+        title={t(getAttributeTooltipTitle(arg.argType, wasDefaulted))}
+        icon={<Icon className={className} />}
+        code={formatJSON(value)}
+      />
     </Tooltip>
   ) : (
     <div key={key}>{argItem}</div>

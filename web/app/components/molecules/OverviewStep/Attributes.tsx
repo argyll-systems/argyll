@@ -1,7 +1,7 @@
 import React from "react";
 import { AttributeSpec, Step } from "@/app/api";
 import { useT } from "@/app/i18n";
-import { formatCompactJSON } from "@/utils/jsonUtils";
+import { formatCompactJSON, formatJSON } from "@/utils/jsonUtils";
 import { getArgIcon } from "@/utils/iconRegistry";
 import {
   getAttributeModifiers,
@@ -9,12 +9,10 @@ import {
   getSpecPreview,
   ROLE_ARG_TYPE,
 } from "@/utils/stepUtils";
-import ArgModifiers, {
-  ARG_TYPE_TITLE_KEY,
-} from "@/app/components/molecules/StepShared/ArgModifiers";
-import SchemaInfo from "@/app/components/molecules/StepShared/SchemaInfo";
+import { ARG_TYPE_TITLE_KEY } from "@/app/components/molecules/StepShared/ArgModifiers";
+import ArgName from "@/app/components/molecules/StepShared/ArgName";
 import styles from "@/app/components/molecules/StepShared/StepAttributesSection.module.css";
-import PreviewValue from "./PreviewValue";
+import AttributeValuePreview from "./AttributeValuePreview";
 
 interface AttributesProps {
   step: Step;
@@ -67,16 +65,23 @@ const Attributes: React.FC<AttributesProps> = ({
             ? t("overviewStep.initMissing")
             : getSpecPreview(spec);
       const deadline = spec.optional?.deadline;
+      const extras = [deadline && `${deadline} ms`, getMappingName(spec)];
       const preview =
-        [valuePart, deadline && `${deadline} ms`, getMappingName(spec)]
-          .filter(Boolean)
-          .join(PREVIEW_SEPARATOR) || undefined;
+        [valuePart, ...extras].filter(Boolean).join(PREVIEW_SEPARATOR) ||
+        undefined;
+      const code = [
+        initValue !== undefined ? formatJSON(initValue) : valuePart,
+        ...extras,
+      ]
+        .filter(Boolean)
+        .join("\n");
 
       return {
         name,
         argType,
         modifiers: getAttributeModifiers(spec),
         preview,
+        code,
         isAbsent: isMissing,
       };
     }
@@ -115,21 +120,17 @@ const Attributes: React.FC<AttributesProps> = ({
             data-arg-type={arg.argType}
             data-arg-name={arg.name}
           >
-            <span className={styles.argName}>
-              <span title={t(ARG_TYPE_TITLE_KEY[arg.argType])}>
-                <Icon className={className} />
-              </span>
-              <span className={styles.argNameText} title={arg.name}>
-                {arg.name}
-              </span>
-              <ArgModifiers modifiers={arg.modifiers} t={t} />
-              <SchemaInfo name={arg.name} />
-            </span>
+            <ArgName
+              name={arg.name}
+              argType={arg.argType}
+              modifiers={arg.modifiers}
+            />
             {arg.preview && (
-              <PreviewValue
+              <AttributeValuePreview
                 value={arg.preview}
+                code={arg.code}
                 title={t(ARG_TYPE_TITLE_KEY[arg.argType])}
-                icon={<Icon className={`${className} ${styles.tooltipIcon}`} />}
+                icon={<Icon className={className} />}
                 isAbsent={arg.isAbsent}
               />
             )}

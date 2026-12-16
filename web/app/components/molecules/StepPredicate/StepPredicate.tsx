@@ -2,10 +2,10 @@ import React from "react";
 import { Step } from "@/app/api";
 import CodePreview from "@/app/components/atoms/CodePreview";
 import Tooltip from "@/app/components/atoms/Tooltip";
-import TooltipSection from "@/app/components/atoms/TooltipSection";
 import styles from "./StepPredicate.module.css";
 import { formatScriptPreview } from "@/utils/stepFooterUtils";
 import { useT } from "@/app/i18n";
+import { IconPredicate } from "@/utils/iconRegistry";
 
 interface StepPredicateProps {
   step: Step;
@@ -32,13 +32,13 @@ const StepPredicate: React.FC<StepPredicateProps> = ({ step }) => {
           </div>
         }
       >
-        <TooltipSection
+        <CodePreview
           title={t("stepPredicate.title", {
             language: step.predicate.language,
           })}
-        >
-          <CodePreview code={step.predicate.source} />
-        </TooltipSection>
+          icon={<IconPredicate />}
+          code={step.predicate.source}
+        />
       </Tooltip>
     </div>
   );

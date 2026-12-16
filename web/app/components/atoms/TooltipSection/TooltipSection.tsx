@@ -5,6 +5,7 @@ interface TooltipSectionProps {
   title: string;
   children: React.ReactNode;
   icon?: React.ReactNode;
+  labelIcon?: React.ReactNode;
   monospace?: boolean;
   bold?: boolean;
   // Ellipsizes the value; only applies alongside an icon
@@ -15,6 +16,7 @@ const TooltipSection: React.FC<TooltipSectionProps> = ({
   title,
   children,
   icon,
+  labelIcon,
   monospace = false,
   bold = false,
   truncate = false,
@@ -29,7 +31,14 @@ const TooltipSection: React.FC<TooltipSectionProps> = ({
 
   return (
     <div className={styles.section}>
-      <div className={styles.label}>{title}:</div>
+      <div
+        className={[styles.label, labelIcon && styles.labelWithIcon]
+          .filter(Boolean)
+          .join(" ")}
+      >
+        {labelIcon}
+        {title}:
+      </div>
       {icon ? (
         <div className={`${valueClass} ${styles.valueWithIcon}`}>
           <div className={styles.iconWrapper}>{icon}</div>

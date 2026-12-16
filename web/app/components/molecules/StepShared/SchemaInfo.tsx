@@ -1,14 +1,11 @@
 import React from "react";
 import CodePreview from "@/app/components/atoms/CodePreview";
 import Tooltip from "@/app/components/atoms/Tooltip";
-import TooltipSection from "@/app/components/atoms/TooltipSection";
 import { useT } from "@/app/i18n";
 import { useAttributeSchema } from "@/app/store/flowStore";
 import { IconSchema } from "@/utils/iconRegistry";
 import { formatJSON } from "@/utils/jsonUtils";
 import styles from "./StepAttributesSection.module.css";
-
-const SCHEMA_PREVIEW_LINES = 10;
 
 interface SchemaInfoProps {
   name: string;
@@ -38,12 +35,11 @@ const SchemaInfo: React.FC<SchemaInfoProps> = ({
         </span>
       }
     >
-      <TooltipSection title={t("schemaManager.schemaLabel")}>
-        <CodePreview
-          code={formatJSON(schema)}
-          maxLines={SCHEMA_PREVIEW_LINES}
-        />
-      </TooltipSection>
+      <CodePreview
+        title={t("schemaManager.schemaLabel")}
+        icon={<IconSchema className={iconClassName} />}
+        code={formatJSON(schema)}
+      />
     </Tooltip>
   );
 };

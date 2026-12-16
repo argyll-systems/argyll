@@ -1,17 +1,19 @@
 import React from "react";
+import CodePreview from "@/app/components/atoms/CodePreview";
 import Tooltip from "@/app/components/atoms/Tooltip";
-import TooltipSection from "@/app/components/atoms/TooltipSection";
 import styles from "@/app/components/molecules/StepShared/StepAttributesSection.module.css";
 
-interface PreviewValueProps {
+interface AttributeValuePreviewProps {
   value: string;
+  code: string;
   title: string;
   icon: React.ReactNode;
   isAbsent?: boolean;
 }
 
-const PreviewValue: React.FC<PreviewValueProps> = ({
+const AttributeValuePreview: React.FC<AttributeValuePreviewProps> = ({
   value,
+  code,
   title,
   icon,
   isAbsent = false,
@@ -29,11 +31,9 @@ const PreviewValue: React.FC<PreviewValueProps> = ({
         </span>
       }
     >
-      <TooltipSection title={title} icon={icon} monospace>
-        {value}
-      </TooltipSection>
+      <CodePreview title={title} icon={icon} code={code} />
     </Tooltip>
   </div>
 );
 
-export default PreviewValue;
+export default AttributeValuePreview;

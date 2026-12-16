@@ -4,31 +4,21 @@ import CodePreview, { previewLines } from "./CodePreview";
 
 describe("CodePreview", () => {
   test("shows short code in full", () => {
-    render(<CodePreview code={"a\nb"} />);
+    render(<CodePreview title="Code" code={"a\nb"} />);
 
+    expect(screen.getByText("Code:")).toBeInTheDocument();
     expect(screen.getByText(/a\s+b/)).toBeInTheDocument();
     expect(
       screen.queryByText(t("codePreview.moreLines", { count: 0 }))
     ).not.toBeInTheDocument();
   });
 
-  test("cuts long code and counts the hidden lines", () => {
-    const code = Array.from({ length: 8 }, (_, i) => `line${i}`).join("\n");
-    render(<CodePreview code={code} maxLines={3} />);
+  test("cuts long code after ten lines", () => {
+    const code = Array.from({ length: 12 }, (_, i) => `line${i}`).join("\n");
+    render(<CodePreview title="Code" code={code} />);
 
-    expect(screen.getByText(/line2/)).toBeInTheDocument();
-    expect(screen.queryByText(/line3/)).not.toBeInTheDocument();
-    expect(
-      screen.getByText(t("codePreview.moreLines", { count: 5 }))
-    ).toBeInTheDocument();
-  });
-
-  test("shows five lines by default", () => {
-    const code = Array.from({ length: 7 }, (_, i) => `line${i}`).join("\n");
-    render(<CodePreview code={code} />);
-
-    expect(screen.getByText(/line4/)).toBeInTheDocument();
-    expect(screen.queryByText(/line5/)).not.toBeInTheDocument();
+    expect(screen.getByText(/line9/)).toBeInTheDocument();
+    expect(screen.queryByText(/line10/)).not.toBeInTheDocument();
     expect(
       screen.getByText(t("codePreview.moreLines", { count: 2 }))
     ).toBeInTheDocument();

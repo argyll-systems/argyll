@@ -4,6 +4,7 @@ import Modal from "@/app/components/molecules/Modal";
 import ValuePreview from "@/app/components/molecules/ValuePreview";
 import { useT } from "@/app/i18n";
 import { useWatchedFeeds } from "@/app/store/flowStore";
+import { IconFeed } from "@/utils/iconRegistry";
 import FeedManagerForm from "./FeedManagerForm";
 import { FeedEditor, useFeedEditor } from "./useFeedEditor";
 import styles from "@/app/styles/components/manager.module.css";
@@ -120,6 +121,7 @@ const FeedManager: React.FC<FeedManagerProps> = ({
                   <ValuePreview
                     title={t("feedManager.currentValueLabel")}
                     value={watchedFeeds[feed.id].value}
+                    icon={<IconFeed />}
                   />
                 ) : (
                   <span />
