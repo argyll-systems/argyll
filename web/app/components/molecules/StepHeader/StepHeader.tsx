@@ -1,5 +1,6 @@
 import React from "react";
 import type { Step } from "@/app/api";
+import StepSection from "@/app/components/atoms/StepSection";
 import Tooltip from "@/app/components/atoms/Tooltip";
 import TooltipSection from "@/app/components/atoms/TooltipSection";
 import styles from "./StepHeader.module.css";
@@ -14,7 +15,7 @@ const StepHeader: React.FC<StepHeaderProps> = ({ step }) => {
   const t = useT();
 
   return (
-    <div className={`${styles.header} step-header`}>
+    <StepSection className={`${styles.header} step-header`}>
       <Tooltip
         trigger={
           <div className={styles.titleContainer}>
@@ -39,7 +40,7 @@ const StepHeader: React.FC<StepHeaderProps> = ({ step }) => {
           <IconMemoized aria-hidden="true" />
         </span>
       )}
-    </div>
+    </StepSection>
   );
 };
 

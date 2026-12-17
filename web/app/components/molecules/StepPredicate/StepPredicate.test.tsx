@@ -35,9 +35,10 @@ describe("StepPredicate", () => {
         content.startsWith(t("stepPredicate.title", { language: "lua" }))
       )
     ).toBeInTheDocument();
-    expect(container.querySelector(".predicate-code")?.textContent).toBe(
+    expect(container.querySelector(".step-endpoint")?.textContent).toBe(
       "temperature > 100"
     );
+    expect(container.querySelector(".step-type-icon")).toBeInTheDocument();
   });
 
   test("does not render when predicate is undefined", () => {
@@ -54,7 +55,7 @@ describe("StepPredicate", () => {
     );
     const { container } = render(<StepPredicate step={step} />);
 
-    expect(container.querySelector(".predicate-code")?.textContent).toBe(
+    expect(container.querySelector(".step-endpoint")?.textContent).toBe(
       "temperature > 50 and humidity < 80"
     );
   });
@@ -66,7 +67,7 @@ describe("StepPredicate", () => {
     );
     const { container } = render(<StepPredicate step={step} />);
 
-    expect(container.querySelector(".predicate-code")?.textContent).toBe(
+    expect(container.querySelector(".step-endpoint")?.textContent).toBe(
       "temperature > 50 and humidity < 80"
     );
   });
@@ -84,7 +85,7 @@ describe("StepPredicate", () => {
     const step = createStep('tags[0] == "domain:payments"', "argyll");
     const { container } = render(<StepPredicate step={step} />);
 
-    expect(container.querySelector(".predicate-code")?.textContent).toBe(
+    expect(container.querySelector(".step-endpoint")?.textContent).toBe(
       'tags[0] == "domain:payments"'
     );
   });

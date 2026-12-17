@@ -141,6 +141,7 @@
   --step-widget-width: 16rem; /* 256px */
   --step-border-width: 2px;
   --step-border-radius: var(--spacing-sm);
+  --step-row-height: 24px;
 
   /* Typography */
   --text-xs: 0.75rem;

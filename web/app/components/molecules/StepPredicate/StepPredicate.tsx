@@ -1,8 +1,9 @@
 import React from "react";
 import { Step } from "@/app/api";
 import CodePreview from "@/app/components/atoms/CodePreview";
+import StepSection from "@/app/components/atoms/StepSection";
 import Tooltip from "@/app/components/atoms/Tooltip";
-import styles from "./StepPredicate.module.css";
+import StepInfoDisplay from "@/app/components/molecules/StepShared/StepInfoDisplay";
 import { formatScriptPreview } from "@/utils/stepFooterUtils";
 import { useT } from "@/app/i18n";
 import { IconPredicate } from "@/utils/iconRegistry";
@@ -24,12 +25,16 @@ const StepPredicate: React.FC<StepPredicateProps> = ({ step }) => {
   );
 
   return (
-    <div className={`${styles.argsSection} step-args-section`}>
+    <StepSection className="step-args-section">
       <Tooltip
         trigger={
-          <div className={styles.content}>
-            <div className={`${styles.code} predicate-code`}>{inline}</div>
-          </div>
+          <StepInfoDisplay
+            displayInfo={{
+              icon: IconPredicate,
+              text: inline,
+              className: "endpoint-script",
+            }}
+          />
         }
       >
         <CodePreview
@@ -40,7 +45,7 @@ const StepPredicate: React.FC<StepPredicateProps> = ({ step }) => {
           code={step.predicate.source}
         />
       </Tooltip>
-    </div>
+    </StepSection>
   );
 };
 

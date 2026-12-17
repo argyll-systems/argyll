@@ -1,5 +1,6 @@
 import React from "react";
 import { Step, ExecutionResult } from "@/app/api";
+import StepSection from "@/app/components/atoms/StepSection";
 import Tooltip from "@/app/components/atoms/Tooltip";
 import styles from "@/app/components/molecules/StepShared/StepFooter.module.css";
 import StepInfoDisplay from "@/app/components/molecules/StepShared/StepInfoDisplay";
@@ -23,7 +24,7 @@ const Footer: React.FC<FooterProps> = ({ step, flowId, execution }) => {
   return (
     <Tooltip
       trigger={
-        <div className={`${styles.footer} step-footer`}>
+        <StepSection className={`${styles.footer} step-footer`}>
           <StepInfoDisplay displayInfo={displayInfo} />
           <div className={styles.actions}>
             <div className={styles.healthStatus}>
@@ -36,7 +37,7 @@ const Footer: React.FC<FooterProps> = ({ step, flowId, execution }) => {
               ) : null}
             </div>
           </div>
-        </div>
+        </StepSection>
       }
     >
       <>{tooltipSections}</>

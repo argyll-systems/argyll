@@ -1,6 +1,7 @@
 import React from "react";
 import { Step, ExecutionResult } from "@/app/api";
 import CodePreview from "@/app/components/atoms/CodePreview";
+import StepSection from "@/app/components/atoms/StepSection";
 import Tooltip from "@/app/components/atoms/Tooltip";
 import { useT } from "@/app/i18n";
 import { getArgIcon } from "@/utils/iconRegistry";
@@ -161,10 +162,7 @@ const Attributes: React.FC<AttributesProps> = ({
   }
 
   return (
-    <div
-      className={`${styles.argsSection} step-args-section`}
-      data-testid="step-args"
-    >
+    <StepSection className="step-args-section" data-testid="step-args">
       {unifiedArgs.map((arg) => (
         <AttributeItem
           key={`${arg.argType}-${arg.name}`}
@@ -176,7 +174,7 @@ const Attributes: React.FC<AttributesProps> = ({
           availableArgs={availableArgs}
         />
       ))}
-    </div>
+    </StepSection>
   );
 };
 

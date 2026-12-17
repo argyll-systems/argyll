@@ -1,5 +1,6 @@
 import React from "react";
 import { AttributeSpec, Step } from "@/app/api";
+import StepSection from "@/app/components/atoms/StepSection";
 import { useT } from "@/app/i18n";
 import { formatCompactJSON, formatJSON } from "@/utils/jsonUtils";
 import { getArgIcon } from "@/utils/iconRegistry";
@@ -92,10 +93,7 @@ const Attributes: React.FC<AttributesProps> = ({
   }
 
   return (
-    <div
-      className={`${styles.argsSection} step-args-section`}
-      data-testid="step-args"
-    >
+    <StepSection className="step-args-section" data-testid="step-args">
       {unifiedArgs.map((arg) => {
         const { Icon, className } = getArgIcon(arg.argType);
         const key = `${arg.argType}-${arg.name}`;
@@ -137,7 +135,7 @@ const Attributes: React.FC<AttributesProps> = ({
           </div>
         );
       })}
-    </div>
+    </StepSection>
   );
 };
 
