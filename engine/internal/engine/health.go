@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 
 	"github.com/argyll-systems/timebox"
@@ -146,9 +147,11 @@ func MergeNodeHealth(cluster *api.ClusterState) map[api.StepID]api.HealthState {
 
 		for _, rawStepID := range steps {
 			sid := api.StepID(rawStepID)
+			curr, seen := res[sid]
 			res[sid] = mergeHealthState(mergeHealthStateArgs{
 				nodeID: nid,
-				curr:   res[sid],
+				curr:   curr,
+				seen:   seen,
 				next:   node.Health[sid],
 			})
 		}
@@ -251,20 +254,21 @@ func (r *healthResolver) computeHealth(step *api.Step, space api.SpaceID) api.He
 		}
 	}
 
-	var unknown api.HealthState
-	for id, sub := range steps {
-		h := r.resolve(sub, space)
+	// keep scanning after an unknown: a later unhealthy child outranks it
+	var unknown *api.HealthState
+	for _, id := range slices.Sorted(maps.Keys(steps)) {
+		h := r.resolve(steps[id], space)
 		if h.Status == api.HealthUnhealthy {
 			return flowStepHealth(id, &h)
 		}
-		if h.Status == api.HealthUnknown && h.Error != "" &&
-			unknown == (api.HealthState{}) {
-			unknown = flowStepHealth(id, &h)
+		if h.Status == api.HealthUnknown && h.Error != "" && unknown == nil {
+			u := flowStepHealth(id, &h)
+			unknown = &u
 		}
 	}
 
-	if unknown != (api.HealthState{}) {
-		return unknown
+	if unknown != nil {
+		return *unknown
 	}
 
 	return api.HealthState{Status: api.HealthHealthy}
@@ -352,6 +356,7 @@ func flowStepHealth(sid api.StepID, h *api.HealthState) api.HealthState {
 type mergeHealthStateArgs struct {
 	nodeID api.NodeID
 	curr   api.HealthState
+	seen   bool
 	next   api.HealthState
 }
 
@@ -364,7 +369,7 @@ func mergeHealthState(args mergeHealthStateArgs) api.HealthState {
 			errMsg: args.next.Error,
 		}),
 	}
-	if curr == (api.HealthState{}) {
+	if !args.seen {
 		return norm
 	}
 
