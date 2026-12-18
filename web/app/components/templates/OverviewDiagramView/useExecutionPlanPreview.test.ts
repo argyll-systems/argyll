@@ -33,7 +33,7 @@ describe("useExecutionPlanPreview", () => {
   const mockUI = (previewPlan: ExecutionPlan | null = null) =>
     mockUseUI.mockReturnValue({
       previewPlan,
-      setPreviewPlan: jest.fn(),
+      flowInit: {},
       updatePreviewPlan: mockUpdatePreviewPlan,
       clearPreviewPlan: mockClearPreviewPlan,
       focusedPreviewAttribute: null,

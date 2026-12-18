@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { api } from "@/app/api";
+import { useAgentCapabilities } from "@/app/hooks/useAgentCapabilities";
 import { useChatStore } from "@/app/store/chatStore";
 import { t } from "@/app/testUtils/i18n";
 import ChatBox from "./ChatBox";
@@ -22,12 +23,12 @@ jest.mock("@/app/store/flowStore", () => ({
 }));
 
 jest.mock("@/app/hooks/useAgentCapabilities", () => ({
-  useAgentCapabilities: () => ({
+  useAgentCapabilities: jest.fn(() => ({
     providers: [
       { provider: "anthropic", models: [{ id: "claude" }], mcp: [] },
       { provider: "openai", models: [{ id: "gpt" }], mcp: [] },
     ],
-  }),
+  })),
 }));
 
 const chatWithAgent = api.chatWithAgent as jest.MockedFunction<
@@ -45,6 +46,30 @@ describe("ChatBox", () => {
       messages: [],
       error: null,
     });
+  });
+
+  test("shows provider discovery failures in the transcript", () => {
+    jest.mocked(useAgentCapabilities).mockReturnValueOnce({
+      providers: [],
+      problems: [{ detail: "Provider unavailable" }],
+    });
+    render(<ChatBox />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Provider unavailable");
+  });
+
+  test("disables a saved model when its provider fails discovery", () => {
+    useChatStore.setState({ provider: "offline", model: "old" });
+    jest.mocked(useAgentCapabilities).mockReturnValueOnce({
+      providers: [{ provider: "offline", models: null, mcp: [] }],
+      problems: [
+        { instance: "provider/offline", status: 403, detail: "Denied" },
+      ],
+    });
+    render(<ChatBox />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "provider/offline (403) Denied"
+    );
+    expect(screen.getByLabelText(t("chat.placeholder"))).toBeDisabled();
   });
 
   test("disables the composer until a model is selected", () => {

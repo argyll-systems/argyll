@@ -13,22 +13,27 @@ export const isDefaultValue = (value: any): boolean => {
   return false;
 };
 
-export const parseState = (stateJson: string): Record<string, any> => {
+export const parseStateDraft = (
+  stateJson: string
+): Record<string, any> | null => {
   try {
     const parsed = JSON.parse(stateJson);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return {};
+      return null;
     }
     return parsed;
   } catch {
-    return {};
+    return null;
   }
 };
+
+export const parseState = (stateJson: string): Record<string, any> =>
+  parseStateDraft(stateJson) ?? {};
 
 export const filterDefaultValues = (
   state: Record<string, any>
 ): Record<string, any> => {
-  const filtered: Record<string, any> = {};
+  const filtered: Record<string, any> = Object.create(null);
 
   Object.keys(state).forEach((key) => {
     if (state[key] === "") return;
@@ -44,14 +49,14 @@ export const addRequiredDefaults = (
   state: Record<string, any>,
   executionPlan: ExecutionPlan
 ): Record<string, any> => {
-  const result = { ...state };
+  const result = Object.assign(Object.create(null), state);
 
   const requiredNames = [...(executionPlan.required || [])].sort((a, b) =>
     a.localeCompare(b)
   );
 
   requiredNames.forEach((name) => {
-    if (!(name in result)) {
+    if (!Object.hasOwn(result, name)) {
       result[name] = "";
     }
   });

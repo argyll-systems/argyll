@@ -6,25 +6,16 @@ import {
   useSpaceScopedSteps,
 } from "@/app/hooks/useSpaceOptions";
 import { useSpaceSelection } from "@/app/store/flowStore";
-import { applyFlowGoalSelectionChange } from "@/utils/flowGoalSelectionModel";
 import { useFlowFormStepFiltering } from "@/app/hooks/useFlowFormStepFiltering";
 
 export interface StepEditorFlowConfigurationOptions {
-  clearPreviewPlan: () => void;
   flowGoals: GoalSets;
-  flowInitialState: string;
   flowSpaceId: string;
   previewPlan: ExecutionPlan | null;
   setFlowGoals: (value: GoalSets) => void;
-  setFlowInitialState: (value: string) => void;
   setFlowSpaceId: (value: string) => void;
   stepId: string;
   steps: Step[];
-  updatePreviewPlan: (
-    goalSteps: GoalSets,
-    initialState: Record<string, any>,
-    spaceId?: string
-  ) => Promise<void>;
 }
 
 const useFlowSpaceScope = (
@@ -44,81 +35,37 @@ const useFlowSpaceScope = (
     () => scopedSteps.filter((step) => step.id !== stepId),
     [scopedSteps, stepId]
   );
-  return { spaceSelection, sortedSteps, spaceOptions, displaySteps };
+  return { spaceSelection, spaceOptions, displaySteps };
 };
 
 export const useStepEditorFlowConfiguration = ({
-  clearPreviewPlan,
   flowGoals,
-  flowInitialState,
   flowSpaceId,
   previewPlan,
   setFlowGoals,
-  setFlowInitialState,
   setFlowSpaceId,
   stepId,
   steps,
-  updatePreviewPlan,
 }: StepEditorFlowConfigurationOptions) => {
   const lines = React.useMemo<GoalSets>(
     () => (flowGoals.length > 0 ? flowGoals : [[]]),
     [flowGoals]
   );
-  const hasGoals = flowGoals.some((set) => set.length > 0);
-  const initializedGoalsRef = React.useRef(false);
-  const { spaceSelection, sortedSteps, spaceOptions, displaySteps } =
-    useFlowSpaceScope(steps, flowSpaceId, stepId);
-
-  const applyGoals = React.useCallback(
-    (goals: GoalSets, spaceId: string) =>
-      applyFlowGoalSelectionChange({
-        goals,
-        initialState: flowInitialState,
-        steps: sortedSteps,
-        setInitialState: setFlowInitialState,
-        setGoalSteps: setFlowGoals,
-        updatePreviewPlan,
-        clearPreviewPlan,
-        spaceId: spaceId || undefined,
-      }),
-    [
-      clearPreviewPlan,
-      flowInitialState,
-      setFlowGoals,
-      setFlowInitialState,
-      sortedSteps,
-      updatePreviewPlan,
-    ]
+  const { spaceSelection, spaceOptions, displaySteps } = useFlowSpaceScope(
+    steps,
+    flowSpaceId,
+    stepId
   );
 
   React.useEffect(() => {
-    if (!hasGoals) {
-      initializedGoalsRef.current = false;
-      return;
+    if (flowGoals.some((set) => set.includes(stepId))) {
+      setFlowGoals(flowGoals.map((set) => set.filter((id) => id !== stepId)));
     }
-
-    if (initializedGoalsRef.current) {
-      return;
-    }
-
-    initializedGoalsRef.current = true;
-    void applyGoals(flowGoals, flowSpaceId);
-  }, [applyGoals, flowGoals, flowSpaceId, hasGoals]);
-
-  React.useEffect(() => {
-    if (!flowGoals.some((set) => set.includes(stepId))) {
-      return;
-    }
-
-    void applyGoals(
-      flowGoals.map((set) => set.filter((id) => id !== stepId)),
-      flowSpaceId
-    );
-  }, [applyGoals, flowGoals, flowSpaceId, stepId]);
+  }, [flowGoals, setFlowGoals, stepId]);
 
   const { satisfied, blockedByStep, missingByStep } = useFlowFormStepFiltering(
     displaySteps,
-    flowInitialState,
+    "{}",
     previewPlan
   );
   const context = React.useMemo(
@@ -131,9 +78,9 @@ export const useStepEditorFlowConfiguration = ({
       const next = lines
         .map((line, idx) => (idx === lineIdx ? set : line))
         .filter((line, idx) => line.length > 0 || idx === lines.length - 1);
-      void applyGoals(next, flowSpaceId);
+      setFlowGoals(next);
     },
-    [applyGoals, flowSpaceId, lines]
+    [setFlowGoals, lines]
   );
 
   const handleSpaceChange = React.useCallback(
@@ -146,24 +93,12 @@ export const useStepEditorFlowConfiguration = ({
         : flowGoals;
 
       setFlowGoals(nextGoals);
-      clearPreviewPlan();
-      void applyGoals(nextGoals, value);
     },
-    [
-      applyGoals,
-      clearPreviewPlan,
-      flowGoals,
-      setFlowGoals,
-      setFlowSpaceId,
-      spaceSelection,
-    ]
+    [flowGoals, setFlowGoals, setFlowSpaceId, spaceSelection]
   );
 
   const handleRemoveSet = (idx: number) =>
-    void applyGoals(
-      lines.filter((_, i) => i !== idx),
-      flowSpaceId
-    );
+    setFlowGoals(lines.filter((_, i) => i !== idx));
   const handleAddFallback = () => setFlowGoals([...lines, []]);
 
   const committedLines = lines.slice(0, -1);

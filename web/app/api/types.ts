@@ -179,7 +179,7 @@ export interface ProblemFieldError {
 
 export interface AgentProvider {
   provider: string;
-  models: AgentModel[];
+  models: AgentModel[] | null;
   mcp: MCPServer[];
 }
 

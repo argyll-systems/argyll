@@ -1,4 +1,4 @@
-import { useAuthStore } from "@/app/store/authStore";
+import { signInAgain, useAuthStore } from "@/app/store/authStore";
 import {
   Schema,
   ExecutionPlan,
@@ -18,6 +18,8 @@ import { fromGoalSets, GoalSets } from "./goals";
 
 const REQUEST_TIMEOUT_MS = 30000;
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_NO_CONTENT = 204;
+const HTTP_RESET_CONTENT = 205;
 const CHAT_TIMEOUT_MS = 180000;
 
 export interface StartFlowRequest {
@@ -65,7 +67,7 @@ export class ArgyllApi {
     const signal = init.signal
       ? AbortSignal.any([init.signal, timeout])
       : timeout;
-    const { token, isEnabled, login } = useAuthStore.getState();
+    const { token, isEnabled } = useAuthStore.getState();
     const response = await fetch(this.baseURL + path, {
       ...init,
       signal,
@@ -75,14 +77,11 @@ export class ArgyllApi {
         ...init.headers,
       },
     });
-    const data = await response.json().catch(() => null);
-
     if (response.status === HTTP_UNAUTHORIZED && isEnabled) {
-      void login().catch((error: unknown) =>
-        console.error("Sign-in failed", error)
-      );
+      void signInAgain();
     }
     if (!response.ok) {
+      const data = await response.json().catch(() => null);
       const problem: ProblemDetails =
         data && typeof data === "object" ? data : {};
       throw new ProblemError(
@@ -93,7 +92,13 @@ export class ArgyllApi {
       );
     }
 
-    return data as T;
+    if (
+      response.status === HTTP_NO_CONTENT ||
+      response.status === HTTP_RESET_CONTENT
+    ) {
+      return undefined as T;
+    }
+    return response.json();
   }
 
   async registerStep(step: Step): Promise<Step> {
@@ -258,7 +263,7 @@ export class ArgyllApi {
     request: ExecutionPlanOptions
   ): Promise<ExecutionPlan> {
     const { goalSteps, initialState = {}, spaceId, signal } = request;
-    return this.request("/engine/plan", {
+    const plan = await this.request<ExecutionPlan>("/engine/plan", {
       method: "POST",
       body: JSON.stringify({
         goals: fromGoalSets(goalSteps),
@@ -267,5 +272,9 @@ export class ArgyllApi {
       }),
       signal,
     });
+    if (!Array.isArray(plan?.goals?.steps)) {
+      throw new SyntaxError("Missing execution plan goals");
+    }
+    return plan;
   }
 }

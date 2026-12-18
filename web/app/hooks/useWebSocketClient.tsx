@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_CONFIG, WEBSOCKET } from "@/constants/common";
-import { useAuthStore } from "@/app/store/authStore";
+import { signInAgain, useAuthStore } from "@/app/store/authStore";
 import {
   ConnectionStatus,
   WebSocketEvent,
@@ -111,11 +111,9 @@ export const useWebSocketClient = ({
 
     // The server refuses an expired token at the handshake, which a browser
     // reports only as a dropped connection
-    const { isEnabled, expiresAt, login } = useAuthStore.getState();
+    const { isEnabled, expiresAt } = useAuthStore.getState();
     if (isEnabled && expiresAt !== null && expiresAt <= Date.now()) {
-      void login().catch((error: unknown) =>
-        console.error("Sign-in failed", error)
-      );
+      void signInAgain();
       return;
     }
 

@@ -1,10 +1,4 @@
-import React, {
-  useState,
-  useRef,
-  useCallback,
-  useEffect,
-  useMemo,
-} from "react";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   useSteps,
@@ -16,11 +10,19 @@ import { useUI } from "@/app/contexts/UIContext";
 import { useThrottledValue } from "@/app/contexts/useThrottledValue";
 import { api, GoalSets } from "@/app/api";
 import { nonEmptyGoalSets } from "@/utils/goalSets";
-import { parseState, filterDefaultValues } from "@/utils/stateUtils";
+import {
+  addRequiredDefaults,
+  parseState,
+  parseStateDraft,
+  filterDefaultValues,
+} from "@/utils/stateUtils";
+import { formatJSON } from "@/utils/jsonUtils";
 import { snapshotFlowPositions } from "@/utils/nodePositioning";
 import toast from "react-hot-toast";
 import { useT } from "@/app/i18n";
-import { applyFlowGoalSelectionChange } from "@/utils/flowGoalSelectionModel";
+import { generatePadded } from "@/utils/flowUtils";
+
+const PREVIEW_DELAY_MS = 500;
 
 export const useFlowCreation = () => {
   const t = useT();
@@ -30,9 +32,10 @@ export const useFlowCreation = () => {
   const addFlow = useAddFlow();
   const removeFlow = useRemoveFlow();
   const {
-    setPreviewPlan,
+    previewPlan,
     updatePreviewPlan,
     clearPreviewPlan,
+    flowInit,
     goalSteps,
     setGoalSteps,
     spaceId,
@@ -42,77 +45,87 @@ export const useFlowCreation = () => {
   const [newID, setNewID] = useState("");
   const [initialState, setInitialState] = useState("{}");
   const [creating, setCreating] = useState(false);
-  const [idManuallyEdited, setIDManuallyEdited] = useState(false);
-  const initializedGoalsRef = useRef(false);
+  const isIDManuallyEdited = useRef(false);
+  const setIDManuallyEdited = useCallback((edited: boolean) => {
+    isIDManuallyEdited.current = edited;
+  }, []);
 
   const resetForm = useCallback(() => {
     setNewID("");
     setGoalSteps([]);
     setInitialState("{}");
-    setIDManuallyEdited(false);
+    isIDManuallyEdited.current = false;
     clearPreviewPlan();
-    initializedGoalsRef.current = false;
   }, [clearPreviewPlan, setGoalSteps]);
 
+  const planGoals = useMemo(() => nonEmptyGoalSets(goalSteps), [goalSteps]);
   const handleStepChange = useCallback(
-    async (goals: GoalSets) => {
-      initializedGoalsRef.current = true;
-      await applyFlowGoalSelectionChange({
-        goals,
-        initialState,
-        steps,
-        idManuallyEdited,
-        setNewID,
-        setInitialState,
-        setGoalSteps,
-        spaceId: spaceId ?? undefined,
-        updatePreviewPlan,
-        setPreviewPlan,
-        clearPreviewPlan,
-      });
+    (goals: GoalSets) => {
+      setGoalSteps(goals);
+      const state = parseStateDraft(initialState);
+      if (!nonEmptyGoalSets(goals).length) {
+        clearPreviewPlan();
+        if (state) setInitialState(formatJSON(filterDefaultValues(state)));
+        return;
+      }
+      const init = state ? filterDefaultValues(state) : flowInit;
+      setFlowInit(init);
+      void updatePreviewPlan(goals, init);
     },
     [
-      initialState,
-      idManuallyEdited,
-      setNewID,
-      steps,
       setGoalSteps,
-      setPreviewPlan,
-      updatePreviewPlan,
+      setFlowInit,
+      initialState,
+      flowInit,
       clearPreviewPlan,
-      spaceId,
+      updatePreviewPlan,
     ]
   );
 
-  const throttledInitialState = useThrottledValue(initialState, 500);
-  const planGoals = useMemo(() => nonEmptyGoalSets(goalSteps), [goalSteps]);
-
-  // The chat reads what the form holds, so it can start the same Flow
+  const lastGoal = planGoals.at(-1)?.at(-1);
+  const goalName = steps.find((step) => step.id === lastGoal)?.name || lastGoal;
   useEffect(() => {
-    setFlowInit(filterDefaultValues(parseState(throttledInitialState)));
-  }, [throttledInitialState, setFlowInit]);
+    if (!goalName || isIDManuallyEdited.current) return;
+    const prefix = goalName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    setNewID(`${prefix}-${generatePadded()}`);
+  }, [goalName]);
 
+  // A late preview must not overwrite edits made while the request was pending.
   useEffect(() => {
-    if (planGoals.length === 0) {
-      return;
-    }
+    if (!previewPlan) return;
+    setInitialState((current) => {
+      const state = parseStateDraft(current);
+      if (!state) return current;
+      const withDefaults = addRequiredDefaults(state, previewPlan);
+      return Object.keys(withDefaults).length === Object.keys(state).length
+        ? current
+        : formatJSON(withDefaults);
+    });
+  }, [previewPlan]);
 
-    const currentState = parseState(throttledInitialState);
-    const nonDefaultState = filterDefaultValues(currentState);
-
-    updatePreviewPlan(planGoals, nonDefaultState).catch(() => {});
-  }, [throttledInitialState, planGoals, updatePreviewPlan]);
-
+  const throttledInitialState = useThrottledValue(
+    initialState,
+    PREVIEW_DELAY_MS
+  );
   useEffect(() => {
-    if (planGoals.length === 0) {
-      return;
-    }
-
-    if (!initializedGoalsRef.current) {
-      initializedGoalsRef.current = true;
-      handleStepChange(goalSteps);
-    }
-  }, [goalSteps, planGoals, handleStepChange]);
+    if (initialState !== throttledInitialState) return;
+    const state = parseStateDraft(throttledInitialState);
+    if (!state) return;
+    const init = filterDefaultValues(state);
+    if (JSON.stringify(init) === JSON.stringify(flowInit)) return;
+    setFlowInit(init);
+    if (planGoals.length) void updatePreviewPlan(planGoals, init);
+  }, [
+    initialState,
+    throttledInitialState,
+    planGoals,
+    flowInit,
+    setFlowInit,
+    updatePreviewPlan,
+  ]);
 
   const handleCreateFlow = useCallback(async () => {
     if (!newID.trim() || planGoals.length === 0) return;
@@ -160,7 +173,6 @@ export const useFlowCreation = () => {
     loadFlows,
     removeFlow,
     initialState,
-    steps,
     spaceId,
     resetForm,
     t,

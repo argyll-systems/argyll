@@ -23,19 +23,15 @@ const usePreviewRefresh = (
   goalSteps: string[][],
   previewPlan: unknown
 ) => {
-  const { updatePreviewPlan } = useUI();
-  const goalStepsRef = React.useRef(goalSteps);
-  const previewPlanRef = React.useRef(previewPlan);
+  const { updatePreviewPlan, flowInit } = useUI();
+  const previousSteps = React.useRef(steps);
   React.useEffect(() => {
-    goalStepsRef.current = goalSteps;
-    previewPlanRef.current = previewPlan;
-  });
-
-  React.useEffect(() => {
-    if (goalStepsRef.current.flat().length > 0 && previewPlanRef.current) {
-      void updatePreviewPlan(goalStepsRef.current, {});
+    if (steps === previousSteps.current) return;
+    previousSteps.current = steps;
+    if (previewPlan && goalSteps.some((set) => set.length)) {
+      void updatePreviewPlan(goalSteps, flowInit);
     }
-  }, [steps, updatePreviewPlan]);
+  }, [steps, goalSteps, previewPlan, flowInit, updatePreviewPlan]);
 };
 
 const useDiagramScope = () => {

@@ -87,6 +87,21 @@ describe("stateUtils", () => {
   });
 
   describe("addRequiredDefaults", () => {
+    it("preserves Attribute names inherited from Object.prototype", () => {
+      const plan: ExecutionPlan = {
+        goals: { steps: ["goal"] },
+        init: {},
+        steps: {},
+        attributes: {},
+        required: ["__proto__", "constructor"],
+      };
+      const state = filterDefaultValues({ ["__proto__"]: [42] });
+      expect(addRequiredDefaults(state, plan)).toEqual({
+        ["__proto__"]: [42],
+        constructor: "",
+      });
+    });
+
     it("adds blank placeholders for required attributes", () => {
       const state = {};
 

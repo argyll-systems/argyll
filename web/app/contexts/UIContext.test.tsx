@@ -1,8 +1,13 @@
 import React from "react";
 import { renderHook, act, waitFor } from "@testing-library/react";
+import toast from "react-hot-toast";
+import { ProblemError } from "@/app/api/client";
+import { t } from "@/app/testUtils/i18n";
 import { UIProvider, useUI } from "./UIContext";
 import { api, ExecutionPlan } from "@/app/api";
 import { useFlowStore } from "@/app/store/flowStore";
+
+jest.mock("react-hot-toast", () => ({ error: jest.fn() }));
 
 jest.mock("@/app/api", () => ({
   ...jest.requireActual("@/app/api"),
@@ -133,13 +138,13 @@ describe("UIContext", () => {
 
     await act(async () => {
       await result.current.updatePreviewPlan([["step-1"], []], {
-        foo: "bar",
+        foo: ["bar"],
       });
     });
 
     expect(mockApi.getExecutionPlan).toHaveBeenCalledWith({
       goalSteps: [["step-1"]],
-      initialState: { foo: "bar" },
+      initialState: { foo: ["bar"] },
       spaceId: undefined,
       signal: expect.any(AbortSignal),
     });
@@ -157,9 +162,11 @@ describe("UIContext", () => {
     expect(result.current.previewPlan).toBeNull();
   });
 
-  test("updatePreviewPlan handles errors", async () => {
-    const consoleErrorSpy = jest.spyOn(console, "error");
-    mockApi.getExecutionPlan.mockRejectedValue(new Error("Network error"));
+  test("shows the server detail when a plan preview returns 500", async () => {
+    const detail = "feed seed required";
+    mockApi.getExecutionPlan.mockRejectedValue(
+      new ProblemError(detail, { detail, status: 500 })
+    );
 
     const { result } = renderHook(() => useUI(), { wrapper });
 
@@ -167,17 +174,24 @@ describe("UIContext", () => {
       await result.current.updatePreviewPlan([["step-1"]], {});
     });
 
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      "Failed to update preview plan:",
-      expect.any(Error)
+    expect(toast.error).toHaveBeenCalledWith(
+      t("overview.previewFailed", { error: detail }),
+      { id: "plan-preview-error" }
     );
     expect(result.current.previewPlan).toBeNull();
+  });
 
-    consoleErrorSpy.mockRestore();
+  test("explains malformed previews without displaying raw response fragments", async () => {
+    const { result } = renderHook(() => useUI(), { wrapper });
+    mockApi.getExecutionPlan.mockRejectedValueOnce(new SyntaxError("<html>"));
+    await act(() => result.current.updatePreviewPlan([["step-1"]], {}));
+    expect(toast.error).toHaveBeenCalledWith(
+      t("overview.previewFailed", { error: t("overview.invalidPlan") }),
+      expect.anything()
+    );
   });
 
   test("updatePreviewPlan ignores abort errors", async () => {
-    const consoleErrorSpy = jest.spyOn(console, "error");
     const abortError = new Error("Aborted");
     abortError.name = "AbortError";
     mockApi.getExecutionPlan.mockRejectedValue(abortError);
@@ -188,13 +202,10 @@ describe("UIContext", () => {
       await result.current.updatePreviewPlan([["step-1"]], {});
     });
 
-    expect(consoleErrorSpy).not.toHaveBeenCalled();
-
-    consoleErrorSpy.mockRestore();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   test("updatePreviewPlan ignores canceled errors", async () => {
-    const consoleErrorSpy = jest.spyOn(console, "error");
     const cancelError = Object.assign(new Error("Canceled"), {
       code: "ERR_CANCELED",
     });
@@ -206,9 +217,18 @@ describe("UIContext", () => {
       await result.current.updatePreviewPlan([["step-1"]], {});
     });
 
-    expect(consoleErrorSpy).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
 
-    consoleErrorSpy.mockRestore();
+  test("ignores a late server error after clearing the preview", async () => {
+    const { result } = renderHook(() => useUI(), { wrapper });
+    mockApi.getExecutionPlan.mockRejectedValueOnce(new Error("Old request"));
+    await act(async () => {
+      const request = result.current.updatePreviewPlan([["step-1"]], {});
+      result.current.clearPreviewPlan();
+      await request;
+    });
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   test("updatePreviewPlan aborts previous request", async () => {

@@ -1,5 +1,5 @@
 import React from "react";
-import { ExecutionPlan, GoalSets, Step } from "@/app/api";
+import { ExecutionPlan, Step } from "@/app/api";
 import { useT } from "@/app/i18n";
 import { IconStepTypeScript } from "@/utils/iconRegistry";
 import ScriptConfigEditor from "./ScriptConfigEditor";
@@ -10,22 +10,10 @@ import StepEditorHttpConfiguration from "./StepEditorHttpConfiguration";
 import formStyles from "./StepEditorForm.module.css";
 import { useStepEditorForm } from "./useStepEditorForm";
 
-export interface FlowPreview {
-  previewPlan: ExecutionPlan | null;
-  flowInitialState: string;
-  setFlowInitialState: (value: string) => void;
-  updatePreviewPlan: (
-    goalSteps: GoalSets,
-    initialState: Record<string, any>,
-    spaceId?: string
-  ) => Promise<void>;
-  clearPreviewPlan: () => void;
-}
-
 interface StepEditorTypeConfigurationProps {
   form: ReturnType<typeof useStepEditorForm>;
   steps: Step[];
-  flowPreview: FlowPreview;
+  flowPreview: ExecutionPlan | null;
 }
 
 const StepEditorTypeConfiguration: React.FC<
@@ -61,17 +49,13 @@ const StepEditorTypeConfiguration: React.FC<
     case "flow":
       return (
         <StepEditorFlowConfiguration
-          clearPreviewPlan={flowPreview.clearPreviewPlan}
           flowGoals={form.flowGoals}
-          flowInitialState={flowPreview.flowInitialState}
           flowSpaceId={form.flowSpaceId}
-          previewPlan={flowPreview.previewPlan}
+          previewPlan={flowPreview}
           setFlowGoals={form.setFlowGoals}
-          setFlowInitialState={flowPreview.setFlowInitialState}
           setFlowSpaceId={form.setFlowSpaceId}
           stepId={form.stepId}
           steps={steps}
-          updatePreviewPlan={flowPreview.updatePreviewPlan}
         />
       );
     default:

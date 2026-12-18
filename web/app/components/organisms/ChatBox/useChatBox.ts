@@ -2,13 +2,23 @@ import { useState } from "react";
 import { ChatView, fromGoalSets } from "@/app/api";
 import { useUI } from "@/app/contexts/UIContext";
 import { useAgentCapabilities } from "@/app/hooks/useAgentCapabilities";
-import { useLocale } from "@/app/i18n";
+import { useLocale, useT } from "@/app/i18n";
 import { useChatStore } from "@/app/store/chatStore";
 import { useSelectedFlow } from "@/app/store/flowStore";
 import { nonEmptyGoalSets } from "@/utils/goalSets";
 
 export const useChatBox = () => {
-  const { providers } = useAgentCapabilities();
+  const t = useT();
+  const { providers, problems = [] } = useAgentCapabilities();
+  const discoveryErrors = problems.map((problem) =>
+    [
+      problem.instance,
+      problem.status && `(${problem.status})`,
+      problem.detail || problem.title || t("stepEditor.agentDiscoveryFailed"),
+    ]
+      .filter(Boolean)
+      .join(" ")
+  );
   const chat = useChatStore();
   const { spaceId, goalSteps, flowInit } = useUI();
   const flowId = useSelectedFlow();
@@ -18,8 +28,8 @@ export const useChatBox = () => {
   const models =
     providers
       .find((item) => item.provider === chat.provider)
-      ?.models.map(({ id }) => id) ?? [];
-  const isReady = chat.provider !== "" && chat.model !== "";
+      ?.models?.map(({ id }) => id) ?? [];
+  const isReady = models.includes(chat.model);
 
   const handleSubmit = () => {
     const content = draft.trim();
@@ -42,7 +52,7 @@ export const useChatBox = () => {
     model: chat.model,
     messages: chat.messages,
     isPending: chat.isPending,
-    error: chat.error,
+    error: [chat.error, ...discoveryErrors].filter(Boolean).join("\n") || null,
     isComposerDisabled: !isReady,
     draft,
     setDraft,

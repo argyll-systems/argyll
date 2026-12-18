@@ -23,7 +23,8 @@ export function useExecutionPlanPreview(
   goalSteps: GoalSets,
   setGoalSteps: (goals: GoalSets) => void
 ): UseExecutionPlanPreviewReturn {
-  const { previewPlan, updatePreviewPlan, clearPreviewPlan } = useUI();
+  const { previewPlan, updatePreviewPlan, clearPreviewPlan, flowInit } =
+    useUI();
 
   const applyActiveSet = useCallback(
     async (set: string[]) => {
@@ -33,9 +34,9 @@ export function useExecutionPlanPreview(
         clearPreviewPlan();
         return;
       }
-      await updatePreviewPlan(nextGoals, {});
+      await updatePreviewPlan(nextGoals, flowInit);
     },
-    [goalSteps, setGoalSteps, updatePreviewPlan, clearPreviewPlan]
+    [goalSteps, setGoalSteps, updatePreviewPlan, clearPreviewPlan, flowInit]
   );
 
   const handleStepClick = useCallback(

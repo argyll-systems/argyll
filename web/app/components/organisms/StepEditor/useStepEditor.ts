@@ -1,13 +1,12 @@
 import React from "react";
-import { Step, ExecutionPlan, GoalSets } from "@/app/api";
-import { api } from "@/app/api";
+import { Step } from "@/app/api";
+import { usePlanPreview } from "@/app/hooks/usePlanPreview";
 import { useUI } from "@/app/contexts/UIContext";
 import { useScrollFade } from "@/app/hooks/useScrollFade";
 import { useTagVocabulary } from "@/app/hooks/useTagVocabulary";
 import { useT } from "@/app/i18n";
 import { useSpaces, useSteps } from "@/app/store/flowStore";
 import { getFlowPlanAttributeOptions } from "@/utils/flowPlanAttributeOptions";
-import type { FlowPreview } from "./StepEditorTypeConfiguration";
 import { useAttributeCompletions } from "./useAttributeCompletions";
 import { useModalDimensions } from "./useModalDimensions";
 import { useStepEditorForm } from "./useStepEditorForm";
@@ -22,47 +21,6 @@ export interface StepEditorOptions {
 }
 
 type EditorMode = "basic" | "json";
-
-const useFlowPreview = () => {
-  const [flowPreviewPlan, setFlowPreviewPlan] =
-    React.useState<ExecutionPlan | null>(null);
-  const [flowInitialState, setFlowInitialState] = React.useState("{}");
-
-  const updateFlowPreviewPlan = React.useCallback(
-    async (
-      goalSteps: GoalSets,
-      initialState: Record<string, any>,
-      previewSpaceId?: string
-    ) => {
-      const plan = await api.getExecutionPlan({
-        goalSteps,
-        initialState,
-        spaceId: previewSpaceId,
-      });
-      setFlowPreviewPlan(plan);
-    },
-    []
-  );
-
-  const clearFlowPreviewPlan = React.useCallback(() => {
-    setFlowPreviewPlan(null);
-  }, []);
-
-  const flowPreview: FlowPreview = {
-    previewPlan: flowPreviewPlan,
-    flowInitialState,
-    setFlowInitialState,
-    updatePreviewPlan: updateFlowPreviewPlan,
-    clearPreviewPlan: clearFlowPreviewPlan,
-  };
-
-  const { flowInputOptions, flowOutputOptions } = React.useMemo(
-    () => getFlowPlanAttributeOptions(flowPreviewPlan),
-    [flowPreviewPlan]
-  );
-
-  return { flowPreview, flowInputOptions, flowOutputOptions };
-};
 
 export const useStepEditor = ({
   step,
@@ -107,7 +65,32 @@ export const useStepEditor = ({
     (isCreateMode && draft !== undefined) || currentData !== initialData;
   const { predicateCompletions, fieldSchemas, nameSuggestions } =
     useAttributeCompletions(form.attributes);
-  const { flowPreview, flowInputOptions, flowOutputOptions } = useFlowPreview();
+  const { flowGoals, flowSpaceId, stepType } = form;
+  const {
+    previewPlan: flowPreview,
+    updatePreviewPlan,
+    clearPreviewPlan,
+  } = usePlanPreview(flowSpaceId);
+  React.useEffect(() => {
+    const canPreview =
+      stepType === "flow" &&
+      editorMode === "basic" &&
+      !flowGoals.some((set) => set.includes(stepId));
+    if (!canPreview) return;
+    void updatePreviewPlan(flowGoals, {});
+    return clearPreviewPlan;
+  }, [
+    stepType,
+    editorMode,
+    flowGoals,
+    stepId,
+    updatePreviewPlan,
+    clearPreviewPlan,
+  ]);
+  const { flowInputOptions, flowOutputOptions } = React.useMemo(
+    () => getFlowPlanAttributeOptions(flowPreview),
+    [flowPreview]
+  );
 
   const { dimensions, mounted } = useModalDimensions(diagramContainerRef);
   const { scrollRef, showTopFade, showBottomFade } = useScrollFade(

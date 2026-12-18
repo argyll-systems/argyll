@@ -1,4 +1,6 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import toast from "react-hot-toast";
+import { useT } from "@/app/i18n";
 import { api } from "@/app/api";
 import { useAuthStore } from "@/app/store/authStore";
 import { WEBSOCKET } from "@/constants/common";
@@ -38,6 +40,11 @@ export function useWebSocketHandlers({
   resetReconnect,
   setConnectionStatus,
 }: UseWebSocketHandlersOptions) {
+  const t = useT();
+  const translate = useRef(t);
+  useEffect(() => {
+    translate.current = t;
+  }, [t]);
   const hasOpenedRef = useRef(false);
 
   const handleOpen = useCallback(() => {
@@ -117,11 +124,17 @@ export function useWebSocketHandlers({
       try {
         const data = JSON.parse(event.data) as
           WebSocketEvent | WebSocketSubscribed | { type: "pong" };
+        if (!data || typeof data.type !== "string" || !data.type) {
+          throw new Error("Missing WebSocket message type");
+        }
         if (data.type !== "pong") {
           routeWebSocketMessage(data as WebSocketEvent | WebSocketSubscribed);
         }
       } catch (error) {
-        console.error("Error parsing WebSocket message:", error);
+        console.error("Failed to process WebSocket message:", error);
+        toast.error(translate.current("connectionStatus.updateFailed"), {
+          id: "live-update-error",
+        });
       }
     },
     [routeWebSocketMessage]

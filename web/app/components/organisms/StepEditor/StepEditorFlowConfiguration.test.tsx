@@ -1,9 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { AttributeRole, Step } from "@/app/api";
 import { t } from "@/app/testUtils/i18n";
 import StepEditorFlowConfiguration from "./StepEditorFlowConfiguration";
 
-const mockApplyFlowGoalSelectionChange = jest.fn();
 const mockUseFlowFormStepFiltering = jest.fn();
 let mockSpaces: { id: string; name: string; selector: object }[] = [];
 let mockSpaceSelection: Record<string, Set<string>> = {};
@@ -13,21 +12,9 @@ jest.mock("@/app/store/flowStore", () => ({
   useSpaceSelection: () => mockSpaceSelection,
 }));
 
-jest.mock("@/utils/flowGoalSelectionModel", () => ({
-  applyFlowGoalSelectionChange: (...args: any[]) =>
-    mockApplyFlowGoalSelectionChange(...args),
-}));
-
 jest.mock("@/app/hooks/useFlowFormStepFiltering", () => ({
   useFlowFormStepFiltering: (...args: any[]) =>
     mockUseFlowFormStepFiltering(...args),
-}));
-
-jest.mock("@/app/api", () => ({
-  ...jest.requireActual("@/app/api"),
-  api: {
-    getExecutionPlan: jest.fn(),
-  },
 }));
 
 describe("StepEditorFlowConfiguration", () => {
@@ -66,17 +53,13 @@ describe("StepEditorFlowConfiguration", () => {
   ];
 
   const baseProps = {
-    clearPreviewPlan: jest.fn(),
     flowGoals: [] as string[][],
-    flowInitialState: "{}",
     previewPlan: null,
     setFlowGoals: jest.fn(),
-    setFlowInitialState: jest.fn(),
     flowSpaceId: "",
     setFlowSpaceId: jest.fn(),
     stepId: "current-step",
     steps,
-    updatePreviewPlan: jest.fn().mockResolvedValue(undefined),
   };
 
   // Opens the suggestion list of one OR line and returns its option names
@@ -98,7 +81,6 @@ describe("StepEditorFlowConfiguration", () => {
     jest.clearAllMocks();
     mockSpaces = [];
     mockSpaceSelection = {};
-    mockApplyFlowGoalSelectionChange.mockResolvedValue(undefined);
     mockUseFlowFormStepFiltering.mockReturnValue({
       satisfied: new Set(),
       blockedByStep: new Map(),
@@ -119,28 +101,25 @@ describe("StepEditorFlowConfiguration", () => {
     ]);
   });
 
-  test("adds a goal by delegating selection change", async () => {
+  test("adds a goal", () => {
     render(<StepEditorFlowConfiguration {...baseProps} />);
 
     fireEvent.change(screen.getByLabelText(t("goals.addGoal")), {
       target: { value: "eligibility-checker" },
     });
 
-    await waitFor(() => {
-      expect(mockApplyFlowGoalSelectionChange).toHaveBeenCalledWith(
-        expect.objectContaining({ goals: [["eligibility-checker"]] })
-      );
-    });
+    expect(baseProps.setFlowGoals).toHaveBeenCalledWith([
+      ["eligibility-checker"],
+    ]);
   });
 
-  test("removes a goal from its line", async () => {
+  test("removes a goal from its line", () => {
     render(
       <StepEditorFlowConfiguration
         {...baseProps}
         flowGoals={[["eligibility-checker"], ["stock-reservation"]]}
       />
     );
-    mockApplyFlowGoalSelectionChange.mockClear();
 
     fireEvent.click(
       screen.getByRole("button", {
@@ -148,11 +127,9 @@ describe("StepEditorFlowConfiguration", () => {
       })
     );
 
-    await waitFor(() => {
-      expect(mockApplyFlowGoalSelectionChange).toHaveBeenCalledWith(
-        expect.objectContaining({ goals: [["stock-reservation"]] })
-      );
-    });
+    expect(baseProps.setFlowGoals).toHaveBeenCalledWith([
+      ["stock-reservation"],
+    ]);
   });
 
   test("does not offer a compensation opt-out", () => {
@@ -189,29 +166,25 @@ describe("StepEditorFlowConfiguration", () => {
     ]);
   });
 
-  test("prunes an upstream goal when its downstream goal is added", async () => {
+  test("prunes an upstream goal when its downstream goal is added", () => {
     render(
       <StepEditorFlowConfiguration
         {...baseProps}
         flowGoals={[["eligibility-checker"], ["stock-reservation"]]}
       />
     );
-    mockApplyFlowGoalSelectionChange.mockClear();
 
     fireEvent.change(screen.getAllByLabelText(t("goals.addGoal"))[1], {
       target: { value: "notification-sender" },
     });
 
-    await waitFor(() => {
-      expect(mockApplyFlowGoalSelectionChange).toHaveBeenCalledWith(
-        expect.objectContaining({
-          goals: [["eligibility-checker"], ["notification-sender"]],
-        })
-      );
-    });
+    expect(baseProps.setFlowGoals).toHaveBeenCalledWith([
+      ["eligibility-checker"],
+      ["notification-sender"],
+    ]);
   });
 
-  test("removing a goal set refreshes the plan for the remaining set", () => {
+  test("removing a goal set keeps the remaining set", () => {
     render(
       <StepEditorFlowConfiguration
         {...baseProps}
@@ -222,17 +195,12 @@ describe("StepEditorFlowConfiguration", () => {
     expect(
       screen.getAllByTestId("flow-goal-line")[0].parentElement?.parentElement
     ).toContainElement(screen.getByText(t("goals.or")));
-    mockApplyFlowGoalSelectionChange.mockClear();
     fireEvent.click(
       screen.getAllByRole("button", { name: t("goals.removeSet") })[0]
     );
-    expect(mockApplyFlowGoalSelectionChange).toHaveBeenCalledWith(
-      expect.objectContaining({
-        goals: [["eligibility-checker"]],
-        setInitialState: baseProps.setFlowInitialState,
-        updatePreviewPlan: baseProps.updatePreviewPlan,
-      })
-    );
+    expect(baseProps.setFlowGoals).toHaveBeenCalledWith([
+      ["eligibility-checker"],
+    ]);
   });
 
   test("OR adds a line only when the last line has goals", () => {
@@ -254,7 +222,7 @@ describe("StepEditorFlowConfiguration", () => {
     ]);
   });
 
-  test("prunes goals immediately when Space changes", async () => {
+  test("prunes goals immediately when Space changes", () => {
     mockSpaces = [
       {
         id: "alpha-space",
@@ -273,11 +241,6 @@ describe("StepEditorFlowConfiguration", () => {
       />
     );
 
-    await waitFor(() => {
-      expect(mockApplyFlowGoalSelectionChange).toHaveBeenCalled();
-    });
-    jest.clearAllMocks();
-
     fireEvent.click(
       screen.getByRole("button", { name: t("flowCreate.spaceLabel") })
     );
@@ -287,12 +250,5 @@ describe("StepEditorFlowConfiguration", () => {
     expect(baseProps.setFlowGoals).toHaveBeenCalledWith([
       ["eligibility-checker"],
     ]);
-    expect(baseProps.clearPreviewPlan).toHaveBeenCalled();
-    expect(mockApplyFlowGoalSelectionChange).toHaveBeenCalledWith(
-      expect.objectContaining({
-        goals: [["eligibility-checker"]],
-        spaceId: "alpha-space",
-      })
-    );
   });
 });

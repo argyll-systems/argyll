@@ -262,11 +262,37 @@ describe("ArgyllApi", () => {
     await expect(api.listAgentCapabilities()).rejects.toThrow("Not found");
   });
 
+  test("rejects a malformed successful plan response", async () => {
+    const error = new SyntaxError("Invalid JSON");
+    respond(null, { json: jest.fn().mockRejectedValue(error) });
+    await expect(
+      api.getExecutionPlan({ goalSteps: [["step-1"]] })
+    ).rejects.toBe(error);
+  });
+
+  test.each([204, 205, 200])(
+    "rejects a missing plan with status %i",
+    async (status) => {
+      respond(null, { status });
+      await expect(
+        api.getExecutionPlan({ goalSteps: [["step-1"]] })
+      ).rejects.toThrow("Missing execution plan goals");
+    }
+  );
+
+  test("accepts a successful deletion without a response body", async () => {
+    const json = jest.fn();
+    respond(null, { status: 204, json });
+    await expect(api.unregisterFeed(feed.id)).resolves.toBeUndefined();
+    expect(json).not.toHaveBeenCalled();
+  });
+
   test("throws the status without a problem body", async () => {
     respond(null, {
       ok: false,
       status: 502,
       statusText: "Bad Gateway",
+      json: jest.fn().mockRejectedValue(new SyntaxError("Invalid JSON")),
     });
 
     await expect(api.listAgentCapabilities()).rejects.toThrow(

@@ -3,6 +3,14 @@ import { useWebSocketClient } from "./useWebSocketClient";
 import { WEBSOCKET } from "@/constants/common";
 import { api } from "@/app/api";
 import { useAuthStore } from "@/app/store/authStore";
+import toast from "react-hot-toast";
+import { t } from "@/app/testUtils/i18n";
+import { useT } from "@/app/i18n";
+
+jest.mock("react-hot-toast", () => ({ error: jest.fn() }));
+jest.mock("@/app/i18n", () => ({
+  useT: jest.fn(() => jest.requireActual("@/app/testUtils/i18n").t),
+}));
 
 type CloseLike = { code: number; target: unknown };
 
@@ -80,6 +88,23 @@ describe("useWebSocketClient", () => {
   afterEach(() => {
     jest.clearAllMocks();
     jest.useRealTimers();
+  });
+
+  test("changing languages keeps the live connection and translates new errors", () => {
+    const { rerender } = renderHook(() =>
+      useWebSocketClient({ enabled: true })
+    );
+    act(() => instances[0].triggerOpen());
+    jest.mocked(useT).mockReturnValueOnce(() => "Update fehlgeschlagen");
+    rerender();
+    expect(instances).toHaveLength(1);
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    act(() => instances[0].triggerMessage({}));
+    expect(toast.error).toHaveBeenCalledWith(
+      "Update fehlgeschlagen",
+      expect.anything()
+    );
+    spy.mockRestore();
   });
 
   test("offers the sign-in token as a subprotocol", () => {
@@ -531,7 +556,7 @@ describe("useWebSocketClient", () => {
     expect(result.current.connectionStatus).toBe("disconnected");
   });
 
-  test("logs parse errors for invalid messages", () => {
+  test("reports invalid messages and failed event handlers without stopping updates", () => {
     const onEvent = jest.fn();
     const consoleSpy = jest
       .spyOn(console, "error")
@@ -546,6 +571,22 @@ describe("useWebSocketClient", () => {
 
     expect(onEvent).not.toHaveBeenCalled();
     expect(consoleSpy).toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(
+      t("connectionStatus.updateFailed"),
+      {
+        id: "live-update-error",
+      }
+    );
+    jest.mocked(toast.error).mockClear();
+    onEvent.mockImplementationOnce(() => {
+      throw new Error("Event handler failed");
+    });
+    act(() => {
+      instances[0].triggerMessage({ type: "step_registered" });
+      instances[0].triggerMessage({ type: "step_updated" });
+    });
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(onEvent).toHaveBeenCalledTimes(2);
 
     consoleSpy.mockRestore();
   });

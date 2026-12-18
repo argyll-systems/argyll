@@ -1,4 +1,5 @@
 import React from "react";
+import toast from "react-hot-toast";
 import StepEditor from "./StepEditor";
 import { t } from "@/app/testUtils/i18n";
 import { addTag } from "@/app/testUtils/tags";
@@ -7,6 +8,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { Space, Step } from "@/app/api";
 
 jest.requireActual("@/app/api");
+jest.mock("react-hot-toast", () => ({ error: jest.fn() }));
 
 let stepsInStore: Step[] = [];
 let spacesInStore: Space[] = [];
@@ -582,6 +584,24 @@ describe("StepEditor", () => {
       target: { value: "does another thing" },
     });
     expect(screen.getByDisplayValue("does another thing")).toBeInTheDocument();
+  });
+
+  test("reports a failed Flow preview once when opening an existing Step", async () => {
+    const { api } = jest.requireMock("@/app/api");
+    const error = "feed seed required";
+    api.getExecutionPlan.mockRejectedValueOnce(new Error(error));
+    const step = createFlowStep();
+    step.flow = { goals: { steps: ["child-step"] } };
+    render(
+      <StepEditor step={step} onClose={mockOnClose} onUpdate={mockOnUpdate} />
+    );
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        t("overview.previewFailed", { error }),
+        expect.anything()
+      )
+    );
+    expect(api.getExecutionPlan).toHaveBeenCalledTimes(1);
   });
 
   test("renders flow mapping dropdown options", async () => {

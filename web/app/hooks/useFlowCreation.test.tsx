@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useFlowCreation } from "./useFlowCreation";
-import { api, Step } from "@/app/api";
+import { api, Step, ExecutionPlan } from "@/app/api";
 import { snapshotFlowPositions } from "@/utils/nodePositioning";
 
 const mockNavigate = jest.fn();
@@ -33,7 +33,8 @@ jest.mock("@/app/store/flowStore", () => ({
 
 let goalIds: string[][] = [];
 const uiState = {
-  setPreviewPlan: jest.fn(),
+  previewPlan: null as ExecutionPlan | null,
+  flowInit: {},
   updatePreviewPlan: jest.fn().mockResolvedValue(undefined),
   clearPreviewPlan: jest.fn(),
   get goalSteps() {
@@ -52,10 +53,6 @@ jest.mock("@/app/contexts/UIContext", () => ({
 
 jest.mock("@/app/api", () => ({
   api: {
-    getExecutionPlan: jest.fn().mockResolvedValue({
-      steps: { goal: {} },
-      required: [],
-    }),
     startFlow: jest.fn().mockResolvedValue(undefined),
   },
 }));
@@ -68,19 +65,66 @@ describe("useFlowCreation", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     goalIds = [];
+    uiState.previewPlan = null;
   });
 
   test("handles step change and sets derived flow id", async () => {
-    const { result } = renderHook(() => useFlowCreation());
+    const { result, rerender } = renderHook(() => useFlowCreation());
 
     await act(async () => {
       result.current.handleStepChange([["goal"]]);
     });
 
     expect(uiState.setGoalSteps).toHaveBeenCalledWith([["goal"]]);
-    expect(uiState.updatePreviewPlan).toHaveBeenCalled();
-    await act(async () => {});
+    rerender();
+    expect(uiState.updatePreviewPlan).toHaveBeenCalledTimes(1);
     expect(result.current.newID).toMatch(/goal-step-/);
+  });
+
+  test("uses the diagram preview without a second request or overwriting edits", () => {
+    const { result, rerender } = renderHook(() => useFlowCreation());
+    act(() => result.current.setInitialState('{"amount":[5]}'));
+    goalIds = [["goal"]];
+    uiState.previewPlan = {
+      init: {},
+      goals: { steps: ["goal"] },
+      required: ["amount", "customer"],
+      steps: {},
+      attributes: {},
+    };
+    rerender();
+    expect(JSON.parse(result.current.initialState)).toEqual({
+      amount: [5],
+      customer: "",
+    });
+    expect(result.current.newID).toMatch(/^goal-step-/);
+    expect(uiState.updatePreviewPlan).not.toHaveBeenCalled();
+  });
+
+  test("keeps an explicitly generated ID until the goal changes", () => {
+    goalIds = [["goal"]];
+    const { result } = renderHook(() => useFlowCreation());
+    act(() => result.current.setIDManuallyEdited(true));
+    act(() => {
+      result.current.setNewID("flow-1234");
+      result.current.setIDManuallyEdited(false);
+    });
+    expect(result.current.newID).toBe("flow-1234");
+  });
+
+  test("a late preview leaves incomplete JSON intact", () => {
+    const { result, rerender } = renderHook(() => useFlowCreation());
+    const draft = '{"amount":[';
+    act(() => result.current.setInitialState(draft));
+    uiState.previewPlan = {
+      init: {},
+      goals: { steps: ["goal"] },
+      required: ["amount"],
+      steps: {},
+      attributes: {},
+    };
+    rerender();
+    expect(result.current.initialState).toBe(draft);
   });
 
   test("handles empty step change and clears preview", async () => {

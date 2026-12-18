@@ -136,6 +136,41 @@ describe("authStore", () => {
     expect(useAuthStore.getState().isReady).toBe(true);
   });
 
+  test("reports failed automatic sign-in after silent renewal fails", async () => {
+    mockManager.getUser.mockResolvedValue(user());
+    const { useAuthStore } = loadStore("oidc");
+    await useAuthStore.getState().start();
+    const error = new Error("Sign-in redirect failed");
+    mockManager.signinRedirect.mockRejectedValueOnce(error);
+    mockManager.events.addSilentRenewError.mock.calls[0][0]();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(useAuthStore.getState()).toMatchObject({
+      isReady: false,
+      redirectError: error,
+    });
+  });
+
+  test("handles a failed sign-out redirect and clears the error on retry", async () => {
+    mockManager.getUser.mockResolvedValue(user());
+    const { useAuthStore } = loadStore("oidc");
+    await useAuthStore.getState().start();
+    const error = new Error("Sign-out redirect failed");
+    mockManager.signoutRedirect.mockRejectedValueOnce(error);
+    await useAuthStore.getState().logout();
+    expect(useAuthStore.getState()).toMatchObject({
+      isReady: false,
+      token: null,
+      redirectError: error,
+    });
+    mockManager.events.addUserLoaded.mock.calls[0][0](user());
+    mockManager.events.addSilentRenewError.mock.calls[0][0]();
+    expect(useAuthStore.getState().token).toBeNull();
+    expect(mockManager.signinRedirect).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().redirectError).toBe(error);
+    await useAuthStore.getState().logout();
+    expect(useAuthStore.getState().redirectError).toBeNull();
+  });
+
   test("signs out", async () => {
     mockManager.getUser.mockResolvedValue(user());
     const { useAuthStore } = loadStore("oidc");

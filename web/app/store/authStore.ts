@@ -3,6 +3,8 @@ import { type User, UserManager, WebStorageStateStore } from "oidc-client-ts";
 import { getEnv } from "@/utils/env";
 
 interface AuthState {
+  isSigningOut: boolean;
+  redirectError: Error | null;
   isEnabled: boolean;
   isReady: boolean;
   token: string | null;
@@ -62,8 +64,26 @@ const sessionOf = (user: User) => ({
   userName: String(user.profile.preferred_username ?? user.profile.sub),
 });
 
-const signInAgain = () =>
-  login().catch((error: unknown) => console.error("Sign-in failed", error));
+const runRedirect = async (
+  action: "login" | "logout",
+  redirect: () => Promise<void>
+) => {
+  useAuthStore.setState({ redirectError: null });
+  try {
+    await redirect();
+  } catch (error) {
+    if (action === "login" && useAuthStore.getState().isSigningOut) return;
+    useAuthStore.setState({
+      isReady: false,
+      redirectError: error instanceof Error ? error : new Error(String(error)),
+    });
+  }
+};
+
+export const signInAgain = async () => {
+  const { isSigningOut, login } = useAuthStore.getState();
+  if (!isSigningOut) await runRedirect("login", login);
+};
 
 // Finishes a login redirect or starts one, returning to the page that needed it
 const startSession = async (set: SetAuth) => {
@@ -81,7 +101,9 @@ const startSession = async (set: SetAuth) => {
     await login();
     return;
   }
-  um.events.addUserLoaded((next) => set(sessionOf(next)));
+  um.events.addUserLoaded((next) => {
+    if (!useAuthStore.getState().isSigningOut) set(sessionOf(next));
+  });
   um.events.addSilentRenewError(() => void signInAgain());
   // Renewal can miss its window while the machine sleeps, so expiry renews once more
   um.events.addAccessTokenExpired(() => {
@@ -91,6 +113,8 @@ const startSession = async (set: SetAuth) => {
 };
 
 const useAuthStore = create<AuthState>()((set) => ({
+  isSigningOut: false,
+  redirectError: null,
   isEnabled,
   isReady: !isEnabled,
   token: null,
@@ -103,8 +127,14 @@ const useAuthStore = create<AuthState>()((set) => ({
   },
   login,
   logout: async () => {
-    set({ token: null, expiresAt: null, userName: null });
-    await userManager().signoutRedirect();
+    set({
+      isSigningOut: true,
+      isReady: false,
+      token: null,
+      expiresAt: null,
+      userName: null,
+    });
+    await runRedirect("logout", () => userManager().signoutRedirect());
   },
 }));
 
