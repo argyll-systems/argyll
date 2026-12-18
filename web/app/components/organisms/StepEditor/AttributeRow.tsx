@@ -1,176 +1,159 @@
 import React from "react";
-import type { Handling, StepType } from "@/app/api";
+import type { Handling } from "@/app/api";
+import AttributeNameControl from "@/app/components/molecules/AttributeNameControl";
+import InlineSelectDropdown from "@/app/components/molecules/InlineSelectDropdown";
 import SegmentedGroup from "@/app/components/molecules/SegmentedGroup";
 import SchemaInfo from "@/app/components/molecules/StepShared/SchemaInfo";
 import { useT } from "@/app/i18n";
-import {
-  IconCompensate,
-  IconExpandDown,
-  IconExpandUp,
-  IconRemove,
-} from "@/utils/iconRegistry";
-import type { FlowInputOption } from "@/utils/flowPlanAttributeOptions";
+import { IconExpandDown, IconExpandUp, IconRemove } from "@/utils/iconRegistry";
 import styles from "./StepEditor.module.css";
+import rowStyles from "./AttributeRow.module.css";
 import formStyles from "./StepEditorForm.module.css";
-import type { Attribute } from "./stepEditorUtils";
-import AttributeNameControl from "@/app/components/molecules/AttributeNameControl";
-import InlineSelectDropdown from "@/app/components/molecules/InlineSelectDropdown";
-import AttributeMappingPanel from "./AttributeMappingPanel";
+import type {
+  Attribute,
+  FlowMappingOptions,
+  UpdateAttribute,
+} from "./stepEditorTypes";
+import { canMap } from "./stepEditorConstants";
+import AttributeChips from "./AttributeChips";
+import AttributeSettingsPanel from "./AttributeSettingsPanel";
 import AttributeValueControls from "./AttributeValueControls";
 import { useAttributeRow } from "./useAttributeRow";
 
 interface AttributeRowProps {
   attr: Attribute;
-  stepType: StepType;
+  flowMapping?: FlowMappingOptions;
   handling: Handling;
   compensatedInnerNames: Set<string>;
-  flowInputOptions: FlowInputOption[];
-  flowOutputOptions: string[];
   nameSuggestions: readonly string[];
-  usedInputMappings: Map<string, string>;
-  usedOutputMappings: Map<string, string>;
-  updateAttribute: (id: string, field: keyof Attribute, value: any) => void;
-  removeAttribute: (id: string) => void;
+  onUpdateAttribute: UpdateAttribute;
+  onRemoveAttribute: (id: string) => void;
+  isExpanded: boolean;
+  onExpandedChange: (isExpanded: boolean) => void;
 }
 
 const AttributeRow: React.FC<AttributeRowProps> = ({
   attr,
-  stepType,
+  flowMapping,
   handling,
   compensatedInnerNames,
-  flowInputOptions,
-  flowOutputOptions,
   nameSuggestions,
-  usedInputMappings,
-  usedOutputMappings,
-  updateAttribute,
-  removeAttribute,
+  onUpdateAttribute,
+  onRemoveAttribute,
+  isExpanded,
+  onExpandedChange,
 }) => {
   const t = useT();
   const {
-    isMappingExpanded,
-    toggleMappingExpanded,
-    hasMapping,
-    hasMappingConfigured,
     isCompensable,
+    panelRef,
+    handleToggleExpanded,
+    handleOpenSetting,
+    hasSettings,
+    shouldShowCompensation,
     innerName,
     hasCompensationConflict,
     roleOptions,
     RoleIcon,
     roleClassName,
-    canCollect,
-    nameClass,
-  } = useAttributeRow({ attr, handling, compensatedInnerNames });
+  } = useAttributeRow({
+    attr,
+    handling,
+    compensatedInnerNames,
+    isExpanded,
+    onExpandedChange,
+  });
 
+  const hasValueControl = !canMap(attr.role);
+  const inputsRef = React.useRef<HTMLDivElement>(null);
+  const handleCompensationChange = (isCompensated: boolean) => {
+    if (!isCompensated && !isCompensable) {
+      inputsRef.current?.querySelector("input")?.focus();
+    }
+    onUpdateAttribute(attr.id, "compensated", isCompensated);
+  };
+  const isPanelOpen = isExpanded && hasSettings;
   return (
-    <div className={formStyles.attrRow}>
-      <div className={formStyles.attrRowInputs}>
+    <div
+      className={[rowStyles.attrRow, isPanelOpen && rowStyles.attrRowExpanded]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      <div ref={inputsRef} className={formStyles.attrRowInputs}>
         <SegmentedGroup className={formStyles.iconDropdownGroup}>
           <InlineSelectDropdown
             ariaLabel={t("stepEditor.attrRoleSelect")}
             faceIcon={
               <RoleIcon className={`${styles.iconMd} ${roleClassName}`} />
             }
-            onChange={(v) => updateAttribute(attr.id, "role", v)}
+            onChange={(v) => onUpdateAttribute(attr.id, "role", v)}
             options={roleOptions}
             value={attr.role}
           />
-          {isCompensable && (
-            <button
-              type="button"
-              onClick={() =>
-                updateAttribute(attr.id, "compensated", !attr.compensated)
-              }
-              className={`${formStyles.iconDropdownFace} ${formStyles.compensateButton} ${
-                attr.compensated ? formStyles.compensateButtonActive : ""
-              }`}
-              disabled={hasCompensationConflict}
-              aria-pressed={Boolean(attr.compensated)}
-              aria-label={`${t("stepEditor.compensatedAttributeLabel")} ${
-                attr.name || attr.id
-              }`}
-              title={
-                hasCompensationConflict
-                  ? t("stepEditor.compensatedAttributeConflict", {
-                      name: innerName,
-                    })
-                  : t("stepEditor.compensatedAttributeTitle")
-              }
-            >
-              <IconCompensate className={styles.iconSm} />
-            </button>
-          )}
         </SegmentedGroup>
         <AttributeNameControl
           name={attr.name}
-          className={nameClass}
-          canCollect={canCollect}
+          className={rowStyles.name}
           suggestions={nameSuggestions}
           nameAdornment={
             <SchemaInfo
               name={attr.name}
-              className={formStyles.schemaInfoIcon}
+              className={rowStyles.schemaInfoIcon}
               iconClassName={styles.iconMd}
             />
           }
-          collect={attr.collect}
-          forEach={attr.forEach}
-          onNameChange={(name) => updateAttribute(attr.id, "name", name)}
-          onCollectChange={(collect) =>
-            updateAttribute(attr.id, "collect", collect)
-          }
-          onForEachChange={(forEach) =>
-            updateAttribute(attr.id, "forEach", forEach)
-          }
+          onNameChange={(name) => onUpdateAttribute(attr.id, "name", name)}
         />
-        <AttributeValueControls
-          attr={attr}
-          onUpdateAttribute={updateAttribute}
-        />
-        {hasMapping && (
+        {hasValueControl && (
+          <AttributeValueControls
+            attr={attr}
+            onUpdateAttribute={onUpdateAttribute}
+          />
+        )}
+        <AttributeChips attr={attr} onOpen={handleOpenSetting} />
+        <div className={rowStyles.actions}>
+          {hasSettings && (
+            <button
+              type="button"
+              onClick={handleToggleExpanded}
+              className={rowStyles.settings}
+              title={t("stepEditor.attributeSettingsLabel")}
+              aria-expanded={isExpanded}
+              aria-label={`${t("stepEditor.attributeSettingsLabel")} ${
+                attr.name || attr.id
+              }`}
+            >
+              {isExpanded ? (
+                <IconExpandUp className={styles.iconSm} />
+              ) : (
+                <IconExpandDown className={styles.iconSm} />
+              )}
+            </button>
+          )}
           <button
             type="button"
-            onClick={toggleMappingExpanded}
-            className={`${formStyles.iconButton} ${formStyles.mappingExpandButton} ${
-              hasMappingConfigured ? formStyles.mappingExpandButtonActive : ""
-            }`}
-            title={t("stepEditor.mappingLabel")}
-            aria-label={`${t("stepEditor.mappingLabel")} ${
-              attr.name || attr.id
-            }`}
+            onClick={() => onRemoveAttribute(attr.id)}
+            className={formStyles.removeButtonStyle}
+            title={t("stepEditor.removeAttribute")}
           >
-            {isMappingExpanded ? (
-              <IconExpandUp className={styles.iconSm} />
-            ) : (
-              <IconExpandDown className={styles.iconSm} />
-            )}
+            <IconRemove className={styles.iconSm} />
           </button>
-        )}
-        <button
-          onClick={() => removeAttribute(attr.id)}
-          className={`${formStyles.iconButton} ${formStyles.removeButtonStyle}`}
-          title={t("stepEditor.removeAttribute")}
-        >
-          <IconRemove className={styles.iconSm} />
-        </button>
+        </div>
       </div>
-      {isMappingExpanded && hasMapping && (
-        <AttributeMappingPanel
+      {isPanelOpen && (
+        <AttributeSettingsPanel
           attr={attr}
-          nameClass={nameClass}
-          isCompensable={isCompensable}
-          stepType={stepType}
-          flowInputOptions={flowInputOptions}
-          flowOutputOptions={flowOutputOptions}
-          usedInputMappings={usedInputMappings}
-          usedOutputMappings={usedOutputMappings}
-          updateAttribute={updateAttribute}
+          panelRef={panelRef}
+          shouldShowCompensation={shouldShowCompensation}
+          onCompensationChange={handleCompensationChange}
+          hasCompensationConflict={hasCompensationConflict}
+          innerName={innerName}
+          flowMapping={flowMapping}
+          onUpdateAttribute={onUpdateAttribute}
         />
       )}
       {attr.validationError && (
-        <div className={formStyles.attrValidationError}>
-          {attr.validationError}
-        </div>
+        <div className={rowStyles.validationError}>{attr.validationError}</div>
       )}
     </div>
   );

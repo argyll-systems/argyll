@@ -98,6 +98,10 @@ export const getStepType = (step: Step): StepType => {
   return "standalone";
 };
 
+// the engine rejects for_each unless collect gathers several values
+export const canForEach = (collect?: InputCollect): boolean =>
+  collect === "all" || collect === "some";
+
 export type AttributeModifier =
   | { kind: "icon"; Icon: LucideIcon }
   | { kind: "match"; Icon: LucideIcon; script: ScriptConfig }

@@ -1,30 +1,6 @@
 import { AttributeRole, AttributeSpec, Step } from "@/app/api";
 import { getSortedAttributes } from "@/utils/stepUtils";
-import {
-  Attribute,
-  AttributeIndex,
-  AttributeRoleType,
-} from "./stepEditorTypes";
-
-const ATTR_ROLE_TYPE: Record<AttributeRole, AttributeRoleType> = {
-  [AttributeRole.Required]: "required",
-  [AttributeRole.Optional]: "optional",
-  [AttributeRole.Const]: "const",
-  [AttributeRole.Meta]: "meta",
-  [AttributeRole.Feed]: "feed",
-  [AttributeRole.Output]: "output",
-  [AttributeRole.Metric]: "metric",
-};
-
-const ATTR_ID_PREFIX: Record<AttributeRole, string> = {
-  [AttributeRole.Required]: "required",
-  [AttributeRole.Optional]: "optional",
-  [AttributeRole.Const]: "const",
-  [AttributeRole.Meta]: "meta",
-  [AttributeRole.Feed]: "feed",
-  [AttributeRole.Output]: "output",
-  [AttributeRole.Metric]: "metric",
-};
+import type { Attribute, AttributeIndex } from "./stepEditorTypes";
 
 function buildSingleAttribute(
   name: string,
@@ -32,8 +8,6 @@ function buildSingleAttribute(
   idx: AttributeIndex
 ): Attribute {
   const { index, timestamp } = idx;
-  const attrType = ATTR_ROLE_TYPE[spec.role];
-  const prefix = ATTR_ID_PREFIX[spec.role];
   const inputConfig =
     spec.role === AttributeRole.Required
       ? spec.required
@@ -48,8 +22,8 @@ function buildSingleAttribute(
     spec.role === AttributeRole.Metric ? spec.metric?.selector : undefined;
 
   return {
-    id: `${prefix}-${index}-${timestamp}`,
-    role: attrType,
+    id: `${spec.role}-${index}-${timestamp}`,
+    role: spec.role,
     name,
     defaultValue:
       spec.role === AttributeRole.Optional && spec.optional?.default

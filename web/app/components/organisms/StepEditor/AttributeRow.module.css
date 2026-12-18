@@ -1,0 +1,68 @@
+.attrRow {
+  composes: attrRow from "./StepEditorForm.module.css";
+}
+
+/* Spread the highlight into the gap without shifting controls. */
+.attrRowExpanded {
+  --attr-row-highlight: color-mix(in srgb, var(--panel-text) 4%, transparent);
+  background-color: var(--attr-row-highlight);
+  box-shadow: 0 0 0 4px var(--attr-row-highlight);
+}
+
+.name {
+  flex: 0 0 min(240px, 32%);
+  min-width: 0;
+}
+
+.schemaInfoIcon {
+  display: flex;
+  padding: 0 6px;
+  color: var(--panel-text-muted);
+  cursor: help;
+}
+
+.validationError {
+  padding: var(--spacing-xs) var(--spacing-sm);
+  background-color: var(--color-error-bg);
+  border: 1px solid rgba(255, 68, 68, 0.4);
+  border-radius: var(--radius-md);
+  color: var(--color-error-light);
+  font-size: var(--text-xs);
+  margin-left: 40px;
+}
+
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--spacing-sm);
+  margin-left: auto;
+}
+
+@media (hover: hover) {
+  .attrRow:not(:hover):not(:focus-within)
+    .actions
+    > button:not([aria-expanded="true"]) {
+    opacity: 0;
+  }
+}
+
+.settings {
+  composes: iconButton from "./StepEditorForm.module.css";
+  composes: hoverFill focusFill from "@/app/styles/components/interaction.module.css";
+  --control-hover-bg: var(--color-info-bg);
+  --control-hover-border: var(--color-info);
+  --control-focus-bg: var(--color-info-bg);
+  --control-focus-border: var(--color-info);
+  border-color: var(--color-info-border);
+  color: var(--color-info);
+}
+
+.settings[aria-expanded="true"] {
+  --control-hover-bg: color-mix(in srgb, var(--color-info) 38%, transparent);
+  --control-hover-border: var(--color-info-light);
+  --control-focus-bg: var(--control-hover-bg);
+  --control-focus-border: var(--color-info-light);
+  background-color: color-mix(in srgb, var(--color-info) 25%, transparent);
+  border-color: var(--color-info);
+  color: var(--color-white);
+}

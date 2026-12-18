@@ -1,5 +1,6 @@
 import React from "react";
-import { SCRIPT_LANGUAGE_ARGYLL, SCRIPT_LANGUAGE_LUA } from "@/app/api";
+import { SCRIPT_LANGUAGE_ARGYLL } from "@/app/api";
+import { SCRIPT_LANGUAGE_OPTIONS } from "@/app/constants";
 import useDropdown from "@/app/hooks/useDropdown";
 import { useT } from "@/app/i18n";
 import dropdownStyles from "@/app/styles/components/dropdown.module.css";
@@ -7,11 +8,6 @@ import DropdownOption from "@/app/components/atoms/DropdownOption";
 import ScriptLanguageLogo from "@/app/components/atoms/ScriptLanguageLogo";
 import SegmentedGroup from "@/app/components/molecules/SegmentedGroup";
 import styles from "./ScriptLanguageInlineInput.module.css";
-
-const SCRIPT_LANGUAGE_OPTIONS = [
-  { value: SCRIPT_LANGUAGE_ARGYLL, labelKey: "script.language.argyll" },
-  { value: SCRIPT_LANGUAGE_LUA, labelKey: "script.language.lua" },
-];
 
 export interface ScriptLanguageInlineInputProps {
   ariaLabel: string;
@@ -23,6 +19,7 @@ export interface ScriptLanguageInlineInputProps {
   placeholder: string;
   placeholderIcon?: React.ReactNode;
   script: string;
+  scriptAriaLabel?: string;
   title?: string;
 }
 
@@ -36,6 +33,7 @@ const ScriptLanguageInlineInput: React.FC<ScriptLanguageInlineInputProps> = ({
   placeholder,
   placeholderIcon,
   script,
+  scriptAriaLabel,
   title,
 }) => {
   const t = useT();
@@ -105,6 +103,7 @@ const ScriptLanguageInlineInput: React.FC<ScriptLanguageInlineInputProps> = ({
           <span className={styles.placeholderIcon}>{placeholderIcon}</span>
         )}
         <input
+          aria-label={scriptAriaLabel}
           type="text"
           value={script}
           onChange={(e) => onScriptChange(e.target.value)}

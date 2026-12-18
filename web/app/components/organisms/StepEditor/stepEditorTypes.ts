@@ -1,7 +1,15 @@
-import { InputCollect } from "@/app/api";
+import type { AttributeRole, InputCollect } from "@/app/api";
+import type { FlowInputOption } from "@/utils/flowPlanAttributeOptions";
 
-export type AttributeRoleType =
-  "required" | "optional" | "const" | "meta" | "feed" | "output" | "metric";
+export type AttributeRoleType = `${AttributeRole}`;
+
+export interface FlowMappingOptions {
+  options: readonly (FlowInputOption | string)[];
+  used: ReadonlyMap<string, string>;
+}
+
+export type AttributeSettingField =
+  "collect" | "match" | "default" | "mapping" | "compensated";
 
 export interface Label {
   id: string;
@@ -29,6 +37,12 @@ export interface Attribute {
   compensated?: boolean;
   validationError?: string;
 }
+
+export type UpdateAttribute = (
+  id: string,
+  field: keyof Attribute,
+  value: Attribute[keyof Attribute]
+) => void;
 
 export interface ValidationError {
   key: string;

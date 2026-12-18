@@ -6,6 +6,7 @@ import {
   StepType,
 } from "@/app/api";
 import { nonEmptyGoalSets } from "@/utils/goalSets";
+import { getInnerName } from "./stepEditorConstants";
 import { Attribute, ValidationError } from "./stepEditorTypes";
 import {
   validateAttributesList,
@@ -31,7 +32,7 @@ function validateGetEndpointParams(
     if (attr.role !== "required") {
       continue;
     }
-    const paramName = attr.mappingName?.trim() || attr.name.trim();
+    const paramName = getInnerName(attr);
     if (!paramName || params.has(paramName)) {
       continue;
     }
@@ -67,7 +68,7 @@ function validateCompensation(
 
   const names = new Set<string>();
   for (const attr of compensated) {
-    const name = attr.mappingName?.trim() || attr.name.trim();
+    const name = getInnerName(attr);
     if (names.has(name)) {
       return {
         key: "stepEditor.compensatedAttributeConflict",

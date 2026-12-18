@@ -20,6 +20,7 @@ import { useT } from "@/app/i18n";
 import { useAttributeList } from "./useAttributeList";
 import { EMPTY_AGENT } from "./stepEditorConstants";
 import { useStepPersistence } from "./useStepPersistence";
+import { findDuplicateAttributeName } from "./stepAttrValidationUtils";
 
 export interface StepEditorFormOptions {
   step: Step | null;
@@ -117,6 +118,10 @@ export function useStepEditorForm({
     [changeHandling]
   );
 
+  const duplicateName = findDuplicateAttributeName(attributes);
+  const duplicateNameError = duplicateName
+    ? t("stepEditor.duplicateAttributeName", { name: duplicateName })
+    : null;
   const buildStepData = useCallback((): Step => {
     const stepAttributes = createStepAttributes(attributes);
     return buildStepPayload({
@@ -211,6 +216,7 @@ export function useStepEditorForm({
     handleJsonSave,
     getSerializedStepData,
   } = useStepPersistence({
+    duplicateNameError,
     isCreateMode,
     stepId,
     buildStepData,
@@ -329,6 +335,7 @@ export function useStepEditorForm({
     removeAttribute,
     tags,
     setTags,
+    duplicateNameError,
     saving,
     error,
     setError,

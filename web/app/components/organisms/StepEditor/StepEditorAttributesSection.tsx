@@ -2,55 +2,59 @@ import React from "react";
 import { Handling, StepType } from "@/app/api";
 import { useT } from "@/app/i18n";
 import { IconAdd, IconAttributes } from "@/utils/iconRegistry";
-import { FlowInputOption } from "@/utils/flowPlanAttributeOptions";
+import type { FlowPlanAttributeOptions } from "@/utils/flowPlanAttributeOptions";
 import styles from "./StepEditor.module.css";
 import formStyles from "./StepEditorForm.module.css";
-import { Attribute } from "./stepEditorUtils";
+import type { Attribute, UpdateAttribute } from "./stepEditorTypes";
 import AttributeRow from "./AttributeRow";
+import { getInnerName, getMappingDirection } from "./stepEditorConstants";
 
-interface StepEditorAttributesSectionProps {
-  addAttribute: () => void;
+interface StepEditorAttributesSectionProps extends FlowPlanAttributeOptions {
+  onAddAttribute: () => void;
   attributes: Attribute[];
-  flowInputOptions: FlowInputOption[];
-  flowOutputOptions: string[];
   nameSuggestions?: readonly string[];
-  removeAttribute: (id: string) => void;
+  onRemoveAttribute: (id: string) => void;
   stepType: StepType;
   handling: Handling;
-  updateAttribute: (id: string, field: keyof Attribute, value: any) => void;
+  onUpdateAttribute: UpdateAttribute;
 }
 
 const StepEditorAttributesSection: React.FC<
   StepEditorAttributesSectionProps
 > = ({
-  addAttribute,
+  onAddAttribute,
   attributes,
   flowInputOptions,
   flowOutputOptions,
   nameSuggestions = [],
-  removeAttribute,
+  onRemoveAttribute,
   stepType,
   handling,
-  updateAttribute,
+  onUpdateAttribute,
 }) => {
   const t = useT();
+  const [expandedId, setExpandedId] = React.useState<string | null>(null);
 
-  const usedInputMappings = new Map<string, string>();
-  const usedOutputMappings = new Map<string, string>();
-  attributes.forEach((attr) => {
-    const mappingName = attr.mappingName?.trim();
-    if (!mappingName) return;
-    if (attr.role === "output") {
-      usedOutputMappings.set(mappingName, attr.id);
-    } else {
-      usedInputMappings.set(mappingName, attr.id);
-    }
-  });
-  const compensatedInnerNames = new Set(
-    attributes
-      .filter((attr) => attr.compensated)
-      .map((attr) => attr.mappingName?.trim() || attr.name.trim())
-  );
+  const flowMappings =
+    stepType === "flow"
+      ? {
+          input: { options: flowInputOptions, used: new Map<string, string>() },
+          output: {
+            options: flowOutputOptions,
+            used: new Map<string, string>(),
+          },
+        }
+      : undefined;
+  const mappingFor = (attr: Attribute) => {
+    const direction = getMappingDirection(attr.role);
+    return direction && flowMappings?.[direction];
+  };
+  const compensatedInnerNames = new Set<string>();
+  for (const attr of attributes) {
+    const name = getInnerName(attr);
+    if (attr.compensated) compensatedInnerNames.add(name);
+    if (name) mappingFor(attr)?.used.set(name, attr.id);
+  }
 
   return (
     <div className={formStyles.section}>
@@ -62,7 +66,7 @@ const StepEditorAttributesSection: React.FC<
           {t("stepEditor.attributesLabel")}
         </label>
         <button
-          onClick={addAttribute}
+          onClick={onAddAttribute}
           className={`${formStyles.iconButton} ${formStyles.addButtonStyle}`}
           title={t("stepEditor.addAttribute")}
         >
@@ -101,16 +105,16 @@ const StepEditorAttributesSection: React.FC<
           <AttributeRow
             key={attr.id}
             attr={attr}
-            stepType={stepType}
+            flowMapping={mappingFor(attr)}
             handling={handling}
             compensatedInnerNames={compensatedInnerNames}
-            flowInputOptions={flowInputOptions}
-            flowOutputOptions={flowOutputOptions}
             nameSuggestions={nameSuggestions}
-            usedInputMappings={usedInputMappings}
-            usedOutputMappings={usedOutputMappings}
-            updateAttribute={updateAttribute}
-            removeAttribute={removeAttribute}
+            onUpdateAttribute={onUpdateAttribute}
+            onRemoveAttribute={onRemoveAttribute}
+            isExpanded={expandedId === attr.id}
+            onExpandedChange={(isExpanded) =>
+              setExpandedId(isExpanded ? attr.id : null)
+            }
           />
         ))}
       </div>

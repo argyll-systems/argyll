@@ -16,6 +16,13 @@ const attribute = (overrides: Partial<Attribute> = {}): Attribute => ({
 });
 
 describe("stepEditorUtils", () => {
+  test("preserves __proto__ as an Attribute name through JSON", () => {
+    const attributes = createStepAttributes([attribute({ name: "__proto__" })]);
+    expect(JSON.parse(JSON.stringify(attributes))).toEqual({
+      ["__proto__"]: { role: AttributeRole.Required },
+    });
+  });
+
   test("builds editor attributes", () => {
     const step: Step = {
       id: "test-step",
@@ -65,8 +72,10 @@ describe("stepEditorUtils", () => {
       flow: { goals: { steps: ["goal-1"] } },
     };
 
+    const attributes = buildAttributesFromStep(step);
+    expect(createStepAttributes(attributes)).toEqual(step.attributes);
     const result = Object.fromEntries(
-      buildAttributesFromStep(step).map((item) => [item.name, item])
+      attributes.map((item) => [item.name, item])
     );
 
     expect(result.required_arg).toEqual(
@@ -203,12 +212,36 @@ describe("stepEditorUtils", () => {
     }
   );
 
+  test("keeps defaults and deadlines exclusive to optional inputs", () => {
+    const input = attribute({
+      name: "input",
+      collect: "some",
+      forEach: true,
+      mappingName: "inner",
+      defaultValue: "42",
+      deadline: 3000,
+    });
+    const shared = {
+      collect: "some",
+      for_each: true,
+      mapping: { name: "inner" },
+    };
+    expect(createStepAttributes([input]).input.required).toEqual(shared);
+    expect(
+      createStepAttributes([{ ...input, role: "optional" }]).input.optional
+    ).toEqual({
+      ...shared,
+      default: "42",
+      deadline: 3000,
+    });
+  });
+
   test("creates API attributes", () => {
     const result = createStepAttributes([
       attribute({
         name: "input",
         compensated: true,
-        collect: "last",
+        collect: "all",
         forEach: true,
         matchLanguage: " lua ",
         matchScript: ' return value == "email" ',
@@ -262,7 +295,7 @@ describe("stepEditorUtils", () => {
       compensated: true,
       match: { language: "lua", source: 'return value == "email"' },
       required: {
-        collect: "last",
+        collect: "all",
         for_each: true,
         mapping: {
           name: "request",
@@ -293,6 +326,18 @@ describe("stepEditorUtils", () => {
   test.each([
     ["first collect", attribute({ collect: "first" }), "required", "collect"],
     ["false for-each", attribute({ forEach: false }), "required", "for_each"],
+    [
+      "for-each without collect all or some",
+      attribute({ collect: "last", forEach: true }),
+      "required",
+      "for_each",
+    ],
+    [
+      "optional for-each without collect all or some",
+      attribute({ role: "optional", forEach: true }),
+      "optional",
+      "for_each",
+    ],
     [
       "blank optional default",
       attribute({ role: "optional", defaultValue: "   " }),
@@ -374,6 +419,37 @@ describe("stepEditorUtils", () => {
       { key: "stepEditor.timeoutPositive" },
     ],
     ["valid HTTP configuration", { attributes: [attribute()] }, null],
+    [
+      "a Metric name shared by an input and output mapping",
+      {
+        attributes: [
+          attribute({ name: "request", mappingName: "count" }),
+          attribute({
+            id: "out",
+            role: "output",
+            name: "result",
+            mappingName: "count",
+          }),
+          attribute({
+            id: "metric",
+            role: "metric",
+            name: "count",
+            metricScript: "1",
+          }),
+        ],
+      },
+      null,
+    ],
+    [
+      "an explicit mapping that collides with an implicit runtime input",
+      {
+        attributes: [
+          attribute({ name: "customer", role: "const", defaultValue: "42" }),
+          attribute({ name: "request", mappingName: "customer" }),
+        ],
+      },
+      { key: "stepEditor.duplicateMappingName", vars: { name: "customer" } },
+    ],
     [
       "duplicate mapping names",
       {

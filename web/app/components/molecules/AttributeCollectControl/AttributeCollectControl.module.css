@@ -1,0 +1,16 @@
+.group {
+  flex: 0 0 auto;
+}
+
+.group > .select {
+  flex: 0 0 auto;
+}
+
+.icon {
+  composes: iconBoxSm from "@/app/styles/components/icon.module.css";
+}
+
+.collectIcon {
+  width: 20px;
+  height: 20px;
+}

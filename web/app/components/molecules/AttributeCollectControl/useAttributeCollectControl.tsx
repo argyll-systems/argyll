@@ -1,10 +1,11 @@
 import { InputCollect } from "@/app/api";
 import CollectIcon from "@/app/components/atoms/CollectIcon";
 import { useT } from "@/app/i18n";
+import { canForEach } from "@/utils/stepUtils";
 import type { InlineSelectOption } from "@/app/components/molecules/InlineSelectDropdown";
-import styles from "./AttributeNameControl.module.css";
+import styles from "./AttributeCollectControl.module.css";
 
-export const INPUT_COLLECT_TYPES: InputCollect[] = [
+const INPUT_COLLECT_TYPES: InputCollect[] = [
   "first",
   "last",
   "some",
@@ -12,9 +13,8 @@ export const INPUT_COLLECT_TYPES: InputCollect[] = [
   "none",
 ];
 
-export const useAttributeNameControl = (
-  rawCollect: InputCollect | undefined,
-  canCollect: boolean
+export const useAttributeCollectControl = (
+  rawCollect: InputCollect | undefined
 ) => {
   const t = useT();
   const collect =
@@ -28,8 +28,7 @@ export const useAttributeNameControl = (
     icon: <CollectIcon collect={c} className={styles.collectIcon} />,
   }));
 
-  const shouldShowForEach =
-    canCollect && (collect === "all" || collect === "some");
+  const shouldShowForEach = canForEach(collect);
 
   return { collect, collectOptions, shouldShowForEach };
 };

@@ -77,7 +77,7 @@ const durationUnits = {
   seconds: { singular: "second", plural: "seconds", ms: 1000 },
 };
 
-const formatDuration = (value) => {
+const formatDuration = (value, options) => {
   const units = [
     durationUnits.d,
     durationUnits.h,
@@ -88,7 +88,11 @@ const formatDuration = (value) => {
   if (!unit) return `${value} milliseconds`;
   const amount = Math.floor(value / unit.ms);
   const label = amount === 1 ? unit.singular : unit.plural;
-  return `${amount} ${label}`;
+  const remainder = value % unit.ms;
+  const text = `${amount} ${label}`;
+  return options?.unitLimit === -1 && remainder
+    ? `${text} ${formatDuration(remainder, options)}`
+    : text;
 };
 
 const parseDuration = (value) => {
@@ -131,8 +135,12 @@ jest.mock("enhanced-ms", () => ({
         ? /d|h|heure|heures|m|minute|minutes|s|second|seconds/g
         : /d|day|days|h|hour|hours|m|minute|minutes|s|second|seconds/g,
   }),
-  createMs: () => (value) =>
-    typeof value === "number" ? formatDuration(value) : parseDuration(value),
+  createMs:
+    ({ formatOptions }) =>
+    (value) =>
+      typeof value === "number"
+        ? formatDuration(value, formatOptions)
+        : parseDuration(value),
 }));
 
 // jsdom does not implement HTMLDialogElement modal behaviour

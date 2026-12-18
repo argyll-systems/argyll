@@ -5,51 +5,39 @@ import {
   AttributeRoleType,
   buildAttributesFromStep,
 } from "./stepEditorUtils";
-import { isMatchableRole } from "./stepEditorConstants";
-import { validateDefaultValue } from "@/utils/stepUtils";
-
-interface FieldUpdate {
-  field: keyof Attribute;
-  value: any;
-}
+import type { UpdateAttribute } from "./stepEditorTypes";
+import { canCollect, isMatchableRole } from "./stepEditorConstants";
+import { canForEach, validateDefaultValue } from "@/utils/stepUtils";
 
 const applyAttributeFieldSideEffects = (
   updated: Attribute,
-  update: FieldUpdate,
+  field: keyof Attribute,
   t: (key: string) => string
 ): Attribute => {
-  const { field, value } = update;
+  const { role } = updated;
   const isDefaultEdit =
-    field === "defaultValue" &&
-    (updated.role === "optional" || updated.role === "const");
-  if (isDefaultEdit && updated.defaultValue) {
-    const validation = validateDefaultValue(updated.defaultValue);
+    (field === "defaultValue" || field === "role") &&
+    (role === "optional" || role === "const");
+  if (isDefaultEdit) {
+    const validation = validateDefaultValue(updated.defaultValue ?? "");
     updated.validationError = validation.valid
       ? undefined
       : t(validation.errorKey ?? "");
   }
 
   if (field === "role") {
-    if (value !== "optional" && value !== "const") {
+    if (role !== "optional" && role !== "const") {
       updated.validationError = undefined;
     }
-    if (!isMatchableRole(value)) {
+    if (!isMatchableRole(role)) {
       updated.matchLanguage = undefined;
       updated.matchScript = undefined;
     }
-    if (value === "const") {
-      updated.collect = "first";
-    }
-    const isUncollected =
-      value === "output" ||
-      value === "meta" ||
-      value === "feed" ||
-      value === "metric";
-    if (isUncollected) {
+    if (!canCollect(role)) {
       updated.forEach = false;
       updated.collect = "first";
     }
-    if (value === "metric") {
+    if (role === "metric") {
       updated.compensated = false;
     }
   }
@@ -62,9 +50,7 @@ const applyAttributeFieldSideEffects = (
     updated.matchLanguage = SCRIPT_LANGUAGE_ARGYLL;
   }
 
-  const isSingleCollect =
-    field === "collect" && value !== "all" && value !== "some";
-  if (isSingleCollect) {
+  if (field === "collect" && !canForEach(updated.collect)) {
     updated.forEach = false;
   }
 
@@ -91,14 +77,14 @@ export function useAttributeList(
     ]);
   }, []);
 
-  const updateAttribute = useCallback(
-    (id: string, field: keyof Attribute, value: any) => {
+  const updateAttribute = useCallback<UpdateAttribute>(
+    (id, field, value) => {
       setAttributes((current) =>
         current.map((attr) => {
           if (attr.id !== id) return attr;
           return applyAttributeFieldSideEffects(
             { ...attr, [field]: value },
-            { field, value },
+            field,
             t
           );
         })

@@ -1,0 +1,14 @@
+.chips {
+  display: flex;
+  flex: 0 1 auto;
+  gap: var(--spacing-xs);
+  min-width: 0;
+  /* Keep the focus ring inside the clip. */
+  padding: 1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.icon {
+  composes: iconBoxSm from "@/app/styles/components/icon.module.css";
+}

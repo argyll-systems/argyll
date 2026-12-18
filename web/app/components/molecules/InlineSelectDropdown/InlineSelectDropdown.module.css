@@ -33,6 +33,9 @@
 }
 
 .inlineSelectButton {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
   height: 100%;
   width: 100%;
   padding: 0 var(--spacing-2xl) 0 10px;
@@ -49,6 +52,12 @@
   box-sizing: border-box;
   white-space: nowrap;
   text-align: left;
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .inlineSelectButton:hover,

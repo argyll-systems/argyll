@@ -104,15 +104,15 @@ const StepEditor: React.FC<StepEditorProps> = ({
               />
 
               <StepEditorAttributesSection
-                addAttribute={form.addAttribute}
+                onAddAttribute={form.addAttribute}
                 attributes={form.attributes}
                 flowInputOptions={flowInputOptions}
                 flowOutputOptions={flowOutputOptions}
                 nameSuggestions={nameSuggestions}
-                removeAttribute={form.removeAttribute}
+                onRemoveAttribute={form.removeAttribute}
                 stepType={form.stepType}
                 handling={form.handling}
-                updateAttribute={form.updateAttribute}
+                onUpdateAttribute={form.updateAttribute}
               />
 
               <ScriptConfigEditor

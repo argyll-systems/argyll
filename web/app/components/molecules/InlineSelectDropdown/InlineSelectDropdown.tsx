@@ -78,10 +78,19 @@ const InlineSelectDropdown: React.FC<InlineSelectDropdownProps> = ({
         aria-label={ariaLabel}
         aria-expanded={open}
         aria-haspopup="listbox"
-        title={hasIconFace ? selected?.label : undefined}
+        title={selected?.label ?? value}
         disabled={disabled}
       >
-        {hasIconFace ? faceIcon : (selected?.label ?? placeholder ?? value)}
+        {hasIconFace ? (
+          faceIcon
+        ) : (
+          <>
+            {selected?.icon}
+            <span className={formStyles.label}>
+              {selected?.label ?? placeholder ?? value}
+            </span>
+          </>
+        )}
       </button>
       {open && !disabled && (
         <div

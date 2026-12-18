@@ -235,7 +235,13 @@ describe("StepEditor", () => {
       <StepEditor step={step} onClose={mockOnClose} onUpdate={mockOnUpdate} />
     );
 
-    const matchInput = await screen.findByDisplayValue("value.kind");
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: t("stepEditor.chip.match", { script: "value.kind" }),
+      })
+    );
+    const matchInput = screen.getByDisplayValue("value.kind");
+    expect(matchInput).toHaveFocus();
     const [matchLangBtn] = screen.getAllByLabelText(
       t("stepEditor.matchLanguageLabel")
     );
@@ -275,8 +281,14 @@ describe("StepEditor", () => {
       <StepEditor step={step} onClose={mockOnClose} onUpdate={mockOnUpdate} />
     );
 
-    const matchInput = await screen.findByPlaceholderText(
-      t("stepEditor.matchScriptPlaceholderArgyll")
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `${t("stepEditor.attributeSettingsLabel")} mode`,
+      })
+    );
+    const matchInput = screen.getByPlaceholderText(
+      t("stepEditor.matchScriptPlaceholderArgyll"),
+      { exact: false }
     );
     fireEvent.change(matchInput, { target: { value: 'value == "on"' } });
     fireEvent.click(screen.getByText(t("stepEditor.save")));
@@ -305,11 +317,21 @@ describe("StepEditor", () => {
     );
 
     expect(
-      (
-        await screen.findAllByPlaceholderText(
-          t("stepEditor.matchScriptPlaceholderArgyll")
-        )
-      )[0]
+      screen.queryByPlaceholderText(
+        t("stepEditor.matchScriptPlaceholderArgyll"),
+        { exact: false }
+      )
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `${t("stepEditor.attributeSettingsLabel")} input2`,
+      })
+    );
+    expect(
+      screen.getByPlaceholderText(
+        t("stepEditor.matchScriptPlaceholderArgyll"),
+        { exact: false }
+      )
     ).toBeInTheDocument();
 
     const [matchLanguageSelect] = screen.getAllByLabelText(
@@ -321,7 +343,8 @@ describe("StepEditor", () => {
     await waitFor(() => {
       expect(
         screen.getAllByPlaceholderText(
-          t("stepEditor.matchScriptPlaceholderLua")
+          t("stepEditor.matchScriptPlaceholderLua"),
+          { exact: false }
         )[0]
       ).toBeInTheDocument();
     });
@@ -335,19 +358,52 @@ describe("StepEditor", () => {
     );
 
     await screen.findByDisplayValue("input2");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `${t("stepEditor.attributeSettingsLabel")} input2`,
+      })
+    );
     expect(
       screen.queryByLabelText(t("stepEditor.forEachSelect"))
     ).not.toBeInTheDocument();
 
-    const [, optionalCollectSelect] = screen.getAllByLabelText(
-      t("stepEditor.collectSelect")
+    fireEvent.click(
+      screen.getByRole("button", { name: t("stepEditor.collectSelect") })
     );
-    fireEvent.click(optionalCollectSelect);
     fireEvent.click(screen.getByRole("option", { name: "All" }));
 
+    const picker = screen.getByLabelText(t("stepEditor.forEachSelect"));
+    fireEvent.click(picker);
+    fireEvent.click(
+      screen.getByRole("option", { name: t("stepEditor.arrayMultiLabel") })
+    );
+
+    const collect = t("stepEditor.chip.collect", {
+      mode: t("stepEditor.collect.all").toLowerCase(),
+    });
+    const chip = screen.getByRole("button", {
+      name: `${collect} · ${t("stepEditor.chip.forEach")}`,
+    });
+    fireEvent.click(chip);
+    const mode = screen.getByRole("button", {
+      name: t("stepEditor.collectSelect"),
+    });
+    expect(mode).toHaveFocus();
+
+    fireEvent.click(mode);
+    fireEvent.click(
+      screen.getByRole("option", { name: t("stepEditor.collect.first") })
+    );
+    expect(chip).not.toBeInTheDocument();
+    expect(picker).not.toBeInTheDocument();
+
+    fireEvent.click(mode);
+    fireEvent.click(
+      screen.getByRole("option", { name: t("stepEditor.collect.all") })
+    );
     expect(
       screen.getByLabelText(t("stepEditor.forEachSelect"))
-    ).toBeInTheDocument();
+    ).toHaveTextContent(t("stepEditor.arraySingleLabel"));
   });
 
   test("renders optional args with deadline", async () => {
@@ -357,12 +413,16 @@ describe("StepEditor", () => {
       <StepEditor step={step} onClose={mockOnClose} onUpdate={mockOnUpdate} />
     );
 
-    await waitFor(() => {
-      expect(screen.getByDisplayValue("input2")).toBeInTheDocument();
-      expect(
-        screen.getAllByTestId("duration-input").length
-      ).toBeGreaterThanOrEqual(1);
-    });
+    await screen.findByDisplayValue("input2");
+    const closedCount = screen.getAllByTestId("duration-input").length;
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `${t("stepEditor.attributeSettingsLabel")} input2`,
+      })
+    );
+    expect(screen.getAllByTestId("duration-input")).toHaveLength(
+      closedCount + 1
+    );
   });
 
   test("renders output args", async () => {
@@ -576,21 +636,29 @@ describe("StepEditor", () => {
     });
 
     const expandInputMappingButton = await screen.findByRole("button", {
-      name: `${t("stepEditor.mappingLabel")} input1`,
+      name: `${t("stepEditor.attributeSettingsLabel")} input1`,
     });
     fireEvent.click(expandInputMappingButton);
 
-    fireEvent.click(await screen.findByRole("button", { name: "input1" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `${t("stepEditor.settings.mapTo")} input1`,
+      })
+    );
     expect(
       await screen.findByRole("option", { name: "in1" })
     ).toBeInTheDocument();
 
     const expandOutputMappingButton = await screen.findByRole("button", {
-      name: `${t("stepEditor.mappingLabel")} output1`,
+      name: `${t("stepEditor.attributeSettingsLabel")} output1`,
     });
     fireEvent.click(expandOutputMappingButton);
 
-    fireEvent.click(await screen.findByRole("button", { name: "output1" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `${t("stepEditor.settings.mapFrom")} output1`,
+      })
+    );
     expect(
       await screen.findByRole("option", { name: "out1" })
     ).toBeInTheDocument();
@@ -652,20 +720,50 @@ describe("StepEditor", () => {
     });
 
     const expandInputMappingButton = await screen.findByRole("button", {
-      name: `${t("stepEditor.mappingLabel")} input1`,
+      name: `${t("stepEditor.attributeSettingsLabel")} input1`,
     });
     fireEvent.click(expandInputMappingButton);
 
-    fireEvent.click(screen.getByRole("button", { name: "input1" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `${t("stepEditor.settings.mapTo")} input1`,
+      })
+    );
     expect(screen.getAllByRole("option", { name: "input1" })).toHaveLength(1);
 
     const expandOutputMappingButton = await screen.findByRole("button", {
-      name: `${t("stepEditor.mappingLabel")} output1`,
+      name: `${t("stepEditor.attributeSettingsLabel")} output1`,
     });
     fireEvent.click(expandOutputMappingButton);
 
-    fireEvent.click(screen.getByRole("button", { name: "output1" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `${t("stepEditor.settings.mapFrom")} output1`,
+      })
+    );
     expect(screen.getAllByRole("option", { name: "output1" })).toHaveLength(1);
+  });
+
+  test("keeps duplicate Attribute rows editable when switching to JSON", async () => {
+    render(
+      <StepEditor
+        step={createHttpStep()}
+        onClose={mockOnClose}
+        onUpdate={mockOnUpdate}
+      />
+    );
+    fireEvent.change(await screen.findByDisplayValue("input2"), {
+      target: { value: "input1" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: t("stepEditor.modeJson") })
+    );
+    expect(
+      screen.getByText(
+        t("stepEditor.duplicateAttributeName", { name: "input1" })
+      )
+    ).toBeInTheDocument();
+    expect(screen.getAllByDisplayValue("input1")).toHaveLength(2);
   });
 
   test("updates predicate", async () => {
@@ -772,7 +870,7 @@ describe("StepEditor", () => {
     );
 
     const expandMappingButton = await screen.findByRole("button", {
-      name: `${t("stepEditor.mappingLabel")} input1`,
+      name: `${t("stepEditor.attributeSettingsLabel")} input1`,
     });
     fireEvent.click(expandMappingButton);
 
@@ -782,7 +880,7 @@ describe("StepEditor", () => {
     });
 
     const scriptInput = await screen.findByPlaceholderText(
-      t("stepEditor.mappingScriptPlaceholderArgyll")
+      t("stepEditor.scriptValue.first")
     );
     fireEvent.change(scriptInput, {
       target: { value: "request_payload.payload.input" },
@@ -821,37 +919,19 @@ describe("StepEditor", () => {
     );
 
     const expandMappingButton = await screen.findByRole("button", {
-      name: `${t("stepEditor.mappingLabel")} input1`,
+      name: `${t("stepEditor.attributeSettingsLabel")} input1`,
     });
     fireEvent.click(expandMappingButton);
 
-    expect(
-      await screen.findByPlaceholderText(
-        t("stepEditor.mappingScriptPlaceholderArgyll")
-      )
-    ).toBeInTheDocument();
+    const hint = t("stepEditor.scriptValue.first");
+    expect(await screen.findByPlaceholderText(hint)).toBeInTheDocument();
 
-    const mappingLanguageSelect = screen.getByLabelText(
-      t("stepEditor.mappingLanguageLabel")
+    // the hint names what value holds, which no script language changes
+    fireEvent.click(
+      screen.getByLabelText(t("stepEditor.mappingLanguageLabel"))
     );
-
-    fireEvent.click(mappingLanguageSelect);
     fireEvent.click(screen.getByRole("option", { name: "Lua" }));
-    await waitFor(() => {
-      expect(
-        screen.getByPlaceholderText(t("stepEditor.mappingScriptPlaceholderLua"))
-      ).toBeInTheDocument();
-    });
-
-    fireEvent.click(mappingLanguageSelect);
-    fireEvent.click(screen.getByRole("option", { name: "Argyll" }));
-    await waitFor(() => {
-      expect(
-        screen.getByPlaceholderText(
-          t("stepEditor.mappingScriptPlaceholderArgyll")
-        )
-      ).toBeInTheDocument();
-    });
+    expect(screen.getByPlaceholderText(hint)).toBeInTheDocument();
   });
 
   test("returns to Basic with an incomplete Agent draft and validates on save", async () => {
@@ -1264,13 +1344,32 @@ describe("StepEditor", () => {
       <StepEditor step={step} onClose={mockOnClose} onUpdate={mockOnUpdate} />
     );
 
-    await waitFor(() => {
-      expect(screen.getByDisplayValue("input2")).toBeInTheDocument();
-    });
+    mockUpdateStep.mockResolvedValue(undefined);
+    await screen.findByDisplayValue("input2");
+    const closedInputs = screen.getAllByTestId("duration-input");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `${t("stepEditor.attributeSettingsLabel")} input2`,
+      })
+    );
+    const deadlineInput = screen
+      .getAllByTestId("duration-input")
+      .find((input) => !closedInputs.includes(input));
+    fireEvent.change(deadlineInput!, { target: { value: "60000" } });
+    fireEvent.click(screen.getByText(t("stepEditor.save")));
 
-    expect(
-      screen.getAllByTestId("duration-input").length
-    ).toBeGreaterThanOrEqual(1);
+    await waitFor(() => {
+      expect(mockUpdateStep).toHaveBeenCalledWith(
+        "step-1",
+        expect.objectContaining({
+          attributes: expect.objectContaining({
+            input2: expect.objectContaining({
+              optional: { deadline: 60000 },
+            }),
+          }),
+        })
+      );
+    });
   });
 
   test("opens the dialog", async () => {

@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { compileLanguage, createMs } from "enhanced-ms";
-import de from "enhanced-ms/locales/de";
-import en from "enhanced-ms/locales/en";
-import fr from "enhanced-ms/locales/fr";
-import it from "enhanced-ms/locales/it";
-import { defaultLanguage, useLocale } from "@/app/store/i18nStore";
+import { compileLanguage } from "enhanced-ms";
+import {
+  type DurationMs,
+  formatDuration,
+  useLocaleMs,
+} from "@/app/hooks/useLocaleMs";
 import { parseUserDuration } from "@/utils/durationUtils";
 
 export interface DurationInputState {
@@ -19,28 +19,6 @@ export interface DurationInputState {
   };
 }
 
-const DURATION_LANGUAGES = { de, en, fr, it } as const;
-type DurationLanguage = keyof typeof DURATION_LANGUAGES;
-
-const getLanguageKey = (locale: string): DurationLanguage => {
-  const base = locale.split("-")[0]?.toLowerCase();
-  if (base && Object.prototype.hasOwnProperty.call(DURATION_LANGUAGES, base)) {
-    return base as DurationLanguage;
-  }
-  const fallback = Object.prototype.hasOwnProperty.call(
-    DURATION_LANGUAGES,
-    defaultLanguage
-  )
-    ? defaultLanguage
-    : "en";
-  return fallback as DurationLanguage;
-};
-
-type DurationMs = ReturnType<typeof createMs>;
-
-const formatDuration = (ms: DurationMs, value: number): string =>
-  value ? (ms(value) ?? "") : "";
-
 const reformatInput = (ms: DurationMs, input: string): string | null => {
   try {
     const parsed = ms(input);
@@ -51,32 +29,15 @@ const reformatInput = (ms: DurationMs, input: string): string | null => {
   return null;
 };
 
-/**
- * Hook that manages all state and logic for duration input
- * Handles parsing, validation, and formatting using the `ms` library
- *
- * @param value - Current duration value in milliseconds
- * @param onChange - Callback when user changes the duration
- * @returns Object containing input state and event handlers
- */
 export const useDurationInput = (
   value: number,
   onChange: (milliseconds: number) => void,
-  placeholderMs?: number
+  placeholderMs?: number,
+  showAllUnits = false
 ): DurationInputState => {
-  const locale = useLocale();
-  const languageKey = useMemo(() => getLanguageKey(locale), [locale]);
-  const languageDefinition = DURATION_LANGUAGES[languageKey];
+  const { languageDefinition, ms } = useLocaleMs(showAllUnits);
   const language = useMemo(
     () => compileLanguage(languageDefinition),
-    [languageDefinition]
-  );
-  const ms = useMemo(
-    () =>
-      createMs({
-        language: languageDefinition,
-        formatOptions: { unitLimit: 1, includeMs: true },
-      }),
     [languageDefinition]
   );
   const [inputValue, setInputValue] = useState("");

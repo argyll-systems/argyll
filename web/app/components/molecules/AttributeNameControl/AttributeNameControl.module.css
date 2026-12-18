@@ -1,7 +1,3 @@
-.icon {
-  composes: iconBoxSm from "@/app/styles/components/icon.module.css";
-}
-
 /* the segmented group draws the face, so the combo box sits flat inside it */
 .nameCombo,
 .nameCombo:focus-within {
@@ -12,9 +8,4 @@
   border-radius: 0;
   background-color: transparent;
   box-shadow: none;
-}
-
-.collectIcon {
-  width: 20px;
-  height: 20px;
 }

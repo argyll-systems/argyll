@@ -123,6 +123,10 @@ export const useStepEditor = ({
     if (mode === editorMode) return;
 
     if (mode === "json") {
+      if (form.duplicateNameError) {
+        setError(form.duplicateNameError);
+        return;
+      }
       setJsonDraft(getSerializedStepData());
       setError(null);
       setEditorMode("json");

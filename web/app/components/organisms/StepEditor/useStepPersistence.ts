@@ -75,6 +75,7 @@ export const parseJsonStep = (
 };
 
 interface UseStepPersistenceArgs {
+  duplicateNameError: string | null;
   isCreateMode: boolean;
   stepId: string;
   buildStepData: () => Step;
@@ -84,6 +85,7 @@ interface UseStepPersistenceArgs {
 }
 
 export function useStepPersistence({
+  duplicateNameError,
   isCreateMode,
   stepId,
   buildStepData,
@@ -146,8 +148,12 @@ export function useStepPersistence({
   );
 
   const handleSave = useCallback(async () => {
+    if (duplicateNameError) {
+      setError(duplicateNameError);
+      return;
+    }
     await persistStepData(buildStepData());
-  }, [buildStepData, persistStepData]);
+  }, [buildStepData, duplicateNameError, persistStepData]);
 
   const handleJsonSave = useCallback(
     async (rawValue: string) => {
@@ -162,8 +168,8 @@ export function useStepPersistence({
   );
 
   const getSerializedStepData = useCallback(
-    () => formatJSON(buildStepData()),
-    [buildStepData]
+    () => (duplicateNameError ? "" : formatJSON(buildStepData())),
+    [buildStepData, duplicateNameError]
   );
 
   return {

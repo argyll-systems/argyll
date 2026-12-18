@@ -47,6 +47,32 @@ describe("useStepEditorForm", () => {
     expect(registerStep).not.toHaveBeenCalled();
   });
 
+  it("blocks duplicate names before serialization overwrites an Attribute", async () => {
+    const step = buildStep();
+    const { result } = renderHook(() =>
+      useStepEditorForm({ step, onUpdate, onClose })
+    );
+    act(() => {
+      result.current.addAttribute();
+      result.current.addAttribute();
+    });
+    act(() => {
+      for (const attr of result.current.attributes) {
+        result.current.updateAttribute(attr.id, "name", "customer");
+      }
+      result.current.updateAttribute(
+        result.current.attributes[1].id,
+        "role",
+        "optional"
+      );
+    });
+    await act(() => result.current.handleSave());
+    expect(result.current.error).toBe(
+      t("stepEditor.duplicateAttributeName", { name: "customer" })
+    );
+    expect(updateStep).not.toHaveBeenCalled();
+  });
+
   it("creates http step when valid", async () => {
     const createdStep = buildStep({ name: "Created" });
     registerStep.mockResolvedValue(createdStep);
@@ -397,47 +423,29 @@ describe("useStepEditorForm", () => {
       expect(result.current.attributes[0].matchScript).toBeUndefined();
     });
 
-    it("clears collect and forEach when changing to output", () => {
-      const { result } = renderHook(() =>
-        useStepEditorForm({ step: null, onUpdate, onClose })
-      );
+    it.each(["output", "meta", "const", "feed", "metric"])(
+      "clears collect and forEach when changing to %s",
+      (role) => {
+        const { result } = renderHook(() =>
+          useStepEditorForm({ step: null, onUpdate, onClose })
+        );
 
-      act(() => {
-        result.current.addAttribute();
-      });
+        act(() => {
+          result.current.addAttribute();
+        });
 
-      const attrId = result.current.attributes[0].id;
+        const attrId = result.current.attributes[0].id;
 
-      act(() => {
-        result.current.updateAttribute(attrId, "collect", "some");
-        result.current.updateAttribute(attrId, "forEach", true);
-        result.current.updateAttribute(attrId, "role", "output");
-      });
+        act(() => {
+          result.current.updateAttribute(attrId, "collect", "all");
+          result.current.updateAttribute(attrId, "forEach", true);
+          result.current.updateAttribute(attrId, "role", role);
+        });
 
-      expect(result.current.attributes[0].collect).toBe("first");
-      expect(result.current.attributes[0].forEach).toBe(false);
-    });
-
-    it("clears collect and forEach when changing to meta", () => {
-      const { result } = renderHook(() =>
-        useStepEditorForm({ step: null, onUpdate, onClose })
-      );
-
-      act(() => {
-        result.current.addAttribute();
-      });
-
-      const attrId = result.current.attributes[0].id;
-
-      act(() => {
-        result.current.updateAttribute(attrId, "collect", "all");
-        result.current.updateAttribute(attrId, "forEach", true);
-        result.current.updateAttribute(attrId, "role", "meta");
-      });
-
-      expect(result.current.attributes[0].collect).toBe("first");
-      expect(result.current.attributes[0].forEach).toBe(false);
-    });
+        expect(result.current.attributes[0].collect).toBe("first");
+        expect(result.current.attributes[0].forEach).toBe(false);
+      }
+    );
   });
 
   describe("validation error clearing", () => {
@@ -467,6 +475,10 @@ describe("useStepEditorForm", () => {
       });
 
       expect(result.current.attributes[0].validationError).toBeUndefined();
+      act(() => result.current.updateAttribute(attrId, "role", "optional"));
+      expect(result.current.attributes[0].validationError).toBe(
+        t("validation.jsonInvalid")
+      );
     });
 
     it("validates default value when attrType is optional", () => {
@@ -489,6 +501,9 @@ describe("useStepEditorForm", () => {
       });
 
       expect(result.current.attributes[0].validationError).toBeDefined();
+
+      act(() => result.current.updateAttribute(attrId, "defaultValue", ""));
+      expect(result.current.attributes[0].validationError).toBeUndefined();
     });
 
     it("accepts valid default value for optional attribute", () => {

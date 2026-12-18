@@ -1,5 +1,10 @@
 import { validateDefaultValue } from "@/utils/stepUtils";
-import { isMatchableRole } from "./stepEditorConstants";
+import {
+  canMap,
+  getInnerName,
+  getMappingDirection,
+  isMatchableRole,
+} from "./stepEditorConstants";
 import { Attribute, ValidationError } from "./stepEditorTypes";
 
 function validateAttributeRole(attr: Attribute): ValidationError | null {
@@ -48,21 +53,26 @@ function validateAttributeRole(attr: Attribute): ValidationError | null {
   return null;
 }
 
+export function findDuplicateAttributeName(
+  attributes: Attribute[]
+): string | undefined {
+  const names = new Set<string>();
+  for (const { name } of attributes) {
+    if (names.has(name)) return name;
+    names.add(name);
+  }
+  return undefined;
+}
+
 export function validateAttributesList(
   attributes: Attribute[]
 ): ValidationError | null {
-  const names = new Set<string>();
+  const name = findDuplicateAttributeName(attributes);
+  if (name) return { key: "stepEditor.duplicateAttributeName", vars: { name } };
   for (const attr of attributes) {
     if (!attr.name.trim()) {
       return { key: "stepEditor.attributeNameRequired" };
     }
-    if (names.has(attr.name)) {
-      return {
-        key: "stepEditor.duplicateAttributeName",
-        vars: { name: attr.name },
-      };
-    }
-    names.add(attr.name);
 
     const roleError = validateAttributeRole(attr);
     if (roleError) return roleError;
@@ -73,29 +83,18 @@ export function validateAttributesList(
 export function validateMappings(
   attributes: Attribute[]
 ): ValidationError | null {
-  const inputMappingNames = new Set<string>();
-  const outputMappingNames = new Set<string>();
+  const mappingNames = { input: new Set<string>(), output: new Set<string>() };
 
   for (const attr of attributes) {
-    const mappingName = attr.mappingName?.trim() || "";
     const mappingScript = attr.mappingScript?.trim() || "";
     const mappingLanguage = attr.mappingLanguage?.trim() || "";
 
-    const isEngineSupplied =
-      attr.role === "const" ||
-      attr.role === "meta" ||
-      attr.role === "feed" ||
-      attr.role === "metric";
-    const isMapped = !!(mappingName || mappingScript);
-    if (isEngineSupplied && isMapped) {
+    const hasMapping = Boolean(attr.mappingName?.trim() || mappingScript);
+    if (hasMapping && !canMap(attr.role)) {
       return {
         key: "stepEditor.constMappingNotAllowed",
         vars: { name: attr.name },
       };
-    }
-
-    if (!mappingName && !mappingScript) {
-      continue;
     }
 
     if (mappingScript && !mappingLanguage) {
@@ -105,12 +104,10 @@ export function validateMappings(
       };
     }
 
-    if (!mappingName) {
-      continue;
-    }
-
-    const bucket =
-      attr.role === "output" ? outputMappingNames : inputMappingNames;
+    const direction = getMappingDirection(attr.role);
+    if (!direction) continue;
+    const mappingName = getInnerName(attr);
+    const bucket = mappingNames[direction];
     if (bucket.has(mappingName)) {
       return {
         key: "stepEditor.duplicateMappingName",

@@ -1,0 +1,48 @@
+.panel {
+  --role-width: calc(var(--form-icon-button-size) + 2px + var(--spacing-sm));
+  --action-width: calc(var(--form-icon-button-size) + var(--spacing-sm));
+  display: table;
+  width: calc(100% - var(--role-width) - 2 * var(--action-width));
+  margin: calc(var(--spacing-xs) / -2) 0;
+  margin-left: var(--role-width);
+}
+
+.line {
+  display: table-row;
+}
+
+/* Hidden labels still size the column in every panel. */
+.line[aria-hidden="true"] {
+  visibility: collapse;
+}
+
+.label,
+.cell {
+  display: table-cell;
+  padding: calc(var(--spacing-xs) / 2) 0;
+  vertical-align: middle;
+}
+
+.label {
+  width: 1px;
+  padding-right: var(--spacing-sm);
+  padding-left: 10px;
+  color: var(--panel-text-muted);
+  font-size: var(--text-xs);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-width: 0;
+  min-height: var(--form-icon-button-size);
+}
+
+.controls > .durationField,
+.mappingNameField {
+  flex: 0 0 200px;
+  min-width: 0;
+}

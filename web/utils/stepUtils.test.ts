@@ -1,4 +1,5 @@
 import {
+  canForEach,
   getAttributeModifiers,
   getSortedAttributes,
   getSpecPreview,
@@ -189,6 +190,17 @@ describe("stepUtils", () => {
     ],
   ])("returns %s modifiers", (_, spec, expected) => {
     expect(getAttributeModifiers(spec)).toEqual(expected);
+  });
+
+  test.each([
+    ["all", true],
+    ["some", true],
+    ["first", false],
+    ["last", false],
+    ["none", false],
+    [undefined, false],
+  ] as const)("for_each with collect %s is %s", (collect, expected) => {
+    expect(canForEach(collect)).toBe(expected);
   });
 
   test("returns modifiers in pipeline order", () => {
