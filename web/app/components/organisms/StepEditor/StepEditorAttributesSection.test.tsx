@@ -76,6 +76,66 @@ describe("StepEditorAttributesSection", () => {
     );
   });
 
+  test("fades only the chip strip edges with hidden content", () => {
+    render(
+      <StepEditorAttributesSection
+        {...baseProps}
+        attributes={[{ ...attributes[0], collect: "last" }]}
+      />
+    );
+    const chip = screen.getByRole("button", {
+      name: t("stepEditor.chip.collect", {
+        mode: t("stepEditor.collect.last").toLowerCase(),
+      }),
+    });
+    const strip = chip.parentElement!;
+    Object.defineProperty(strip, "clientWidth", { value: 100 });
+    Object.defineProperty(strip, "scrollWidth", {
+      value: 200,
+      configurable: true,
+    });
+    fireEvent.scroll(strip);
+    expect(strip).not.toHaveAttribute("data-fade-left");
+    expect(strip).toHaveAttribute("data-fade-right");
+    fireEvent.scroll(strip, { target: { scrollLeft: 50 } });
+    expect(strip).toHaveAttribute("data-fade-left");
+    expect(strip).toHaveAttribute("data-fade-right");
+    fireEvent.scroll(strip, { target: { scrollLeft: 100 } });
+    expect(strip).toHaveAttribute("data-fade-left");
+    expect(strip).not.toHaveAttribute("data-fade-right");
+    Object.defineProperty(strip, "scrollWidth", { value: 100 });
+    fireEvent.scroll(strip, { target: { scrollLeft: 0 } });
+    expect(strip).not.toHaveAttribute("data-fade-left");
+    expect(strip).not.toHaveAttribute("data-fade-right");
+  });
+
+  test("reveals focused chips and starts wide chips at their first character", () => {
+    const script = "value.customer.address.postcode";
+    render(
+      <StepEditorAttributesSection
+        {...baseProps}
+        attributes={[{ ...attributes[0], matchScript: script }]}
+      />
+    );
+    const chip = screen.getByRole("button", {
+      name: t("stepEditor.chip.match", { script }),
+    });
+    chip.scrollIntoView = jest.fn();
+    Object.defineProperty(chip.parentElement, "clientWidth", { value: 200 });
+    chip.focus();
+    expect(chip.scrollIntoView).toHaveBeenCalledWith({
+      block: "nearest",
+      inline: "nearest",
+    });
+    chip.blur();
+    Object.defineProperty(chip, "offsetWidth", { value: 300 });
+    chip.focus();
+    expect(chip.scrollIntoView).toHaveBeenLastCalledWith({
+      block: "nearest",
+      inline: "start",
+    });
+  });
+
   test("summarizes set settings as chips", () => {
     render(
       <StepEditorAttributesSection

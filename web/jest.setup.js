@@ -85,12 +85,15 @@ const formatDuration = (value, options) => {
     durationUnits.s,
   ];
   const unit = units.find((candidate) => value >= candidate.ms);
-  if (!unit) return `${value} milliseconds`;
+  if (!unit)
+    return options?.useAbbreviations ? `${value}ms` : `${value} milliseconds`;
   const amount = Math.floor(value / unit.ms);
   const label = amount === 1 ? unit.singular : unit.plural;
   const remainder = value % unit.ms;
-  const text = `${amount} ${label}`;
-  return options?.unitLimit === -1 && remainder
+  const text = options?.useAbbreviations
+    ? `${amount}${label[0]}`
+    : `${amount} ${label}`;
+  return options?.unitLimit !== 1 && remainder
     ? `${text} ${formatDuration(remainder, options)}`
     : text;
 };
@@ -137,9 +140,9 @@ jest.mock("enhanced-ms", () => ({
   }),
   createMs:
     ({ formatOptions }) =>
-    (value) =>
+    (value, options) =>
       typeof value === "number"
-        ? formatDuration(value, formatOptions)
+        ? formatDuration(value, options ?? formatOptions)
         : parseDuration(value),
 }));
 

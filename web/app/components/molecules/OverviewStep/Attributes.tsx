@@ -1,17 +1,17 @@
 import React from "react";
-import { AttributeSpec, Step } from "@/app/api";
+import { Step } from "@/app/api";
 import StepSection from "@/app/components/atoms/StepSection";
 import { useT } from "@/app/i18n";
 import { formatCompactJSON, formatJSON } from "@/utils/jsonUtils";
 import { getArgIcon } from "@/utils/iconRegistry";
 import {
-  getAttributeModifiers,
   getSortedAttributes,
   getSpecPreview,
   ROLE_ARG_TYPE,
 } from "@/utils/stepUtils";
-import { ARG_TYPE_TITLE_KEY } from "@/app/components/molecules/StepShared/ArgModifiers";
-import ArgName from "@/app/components/molecules/StepShared/ArgName";
+import ArgName, {
+  ARG_TYPE_TITLE_KEY,
+} from "@/app/components/molecules/StepShared/ArgName";
 import styles from "@/app/components/molecules/StepShared/StepAttributesSection.module.css";
 import AttributeValuePreview from "./AttributeValuePreview";
 
@@ -26,10 +26,6 @@ interface AttributesProps {
 
 const INIT_ROLES = new Set(["required", "optional"]);
 const NO_MISSING = new Set<string>();
-const PREVIEW_SEPARATOR = " · ";
-
-const getMappingName = (spec: AttributeSpec): string | undefined =>
-  (spec.required ?? spec.optional ?? spec.output)?.mapping?.name;
 
 const Attributes: React.FC<AttributesProps> = ({
   step,
@@ -59,28 +55,19 @@ const Attributes: React.FC<AttributesProps> = ({
         initValue === undefined &&
         argType === "required" &&
         missingInit.has(name);
-      const valuePart =
+      const preview =
         initValue !== undefined
           ? formatCompactJSON(initValue)
           : isMissing
             ? t("overviewStep.initMissing")
             : getSpecPreview(spec);
-      const deadline = spec.optional?.deadline;
-      const extras = [deadline && `${deadline} ms`, getMappingName(spec)];
-      const preview =
-        [valuePart, ...extras].filter(Boolean).join(PREVIEW_SEPARATOR) ||
-        undefined;
-      const code = [
-        initValue !== undefined ? formatJSON(initValue) : valuePart,
-        ...extras,
-      ]
-        .filter(Boolean)
-        .join("\n");
+      const code =
+        initValue !== undefined ? formatJSON(initValue) : (preview ?? "");
 
       return {
         name,
         argType,
-        modifiers: getAttributeModifiers(spec),
+        spec,
         preview,
         code,
         isAbsent: isMissing,
@@ -118,11 +105,7 @@ const Attributes: React.FC<AttributesProps> = ({
             data-arg-type={arg.argType}
             data-arg-name={arg.name}
           >
-            <ArgName
-              name={arg.name}
-              argType={arg.argType}
-              modifiers={arg.modifiers}
-            />
+            <ArgName name={arg.name} spec={arg.spec} />
             {arg.preview && (
               <AttributeValuePreview
                 value={arg.preview}

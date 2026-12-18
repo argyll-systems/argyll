@@ -1,43 +1,58 @@
 import { useRef, useState, useEffect } from "react";
 
-export function useScrollFade(active: boolean = true): {
-  scrollRef: React.RefObject<HTMLDivElement | null>;
-  showTopFade: boolean;
-  showBottomFade: boolean;
-} {
+const EDGE_TOLERANCE_PX = 1;
+
+function useEdgeFades(active: boolean, axis: "horizontal" | "vertical") {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [showTopFade, setShowTopFade] = useState(false);
-  const [showBottomFade, setShowBottomFade] = useState(false);
+  const [showStart, setShowStart] = useState(false);
+  const [showEnd, setShowEnd] = useState(false);
 
   useEffect(() => {
-    if (!active) {
-      setShowTopFade(false);
-      setShowBottomFade(false);
+    const el = scrollRef.current;
+    if (!active || !el) {
+      setShowStart(false);
+      setShowEnd(false);
       return;
     }
-    const el = scrollRef.current;
-    if (!el) return;
-
+    const isHorizontal = axis === "horizontal";
     const update = () => {
-      const { scrollTop, scrollHeight, clientHeight } = el;
-      const overflow = scrollHeight > clientHeight;
-      setShowTopFade(overflow && scrollTop > 1);
-      setShowBottomFade(
-        overflow && scrollTop < scrollHeight - clientHeight - 1
-      );
+      const offset = isHorizontal ? el.scrollLeft : el.scrollTop;
+      const overflow = isHorizontal
+        ? el.scrollWidth - el.clientWidth
+        : el.scrollHeight - el.clientHeight;
+      setShowStart(overflow > 0 && offset > EDGE_TOLERANCE_PX);
+      setShowEnd(overflow > 0 && overflow - offset > EDGE_TOLERANCE_PX);
     };
 
-    update();
-    const timer = setTimeout(update, 0);
+    // An accordion or chip can resize inside a fixed-size scroll container.
+    const observer = new ResizeObserver(update);
+    const observeContent = () => {
+      observer.disconnect();
+      observer.observe(el);
+      for (const child of el.children) observer.observe(child);
+      update();
+    };
+    const children = new MutationObserver(observeContent);
+    children.observe(el, { childList: true });
+    observeContent();
     el.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
 
     return () => {
-      clearTimeout(timer);
+      children.disconnect();
+      observer.disconnect();
       el.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
     };
-  }, [active]);
+  }, [active, axis]);
 
-  return { scrollRef, showTopFade, showBottomFade };
+  return { scrollRef, showStart, showEnd };
+}
+
+export function useScrollFade(active = true) {
+  const { scrollRef, showStart, showEnd } = useEdgeFades(active, "vertical");
+  return { scrollRef, showTopFade: showStart, showBottomFade: showEnd };
+}
+
+export function useHorizontalScrollFade() {
+  const { scrollRef, showStart, showEnd } = useEdgeFades(true, "horizontal");
+  return { scrollRef, showLeftFade: showStart, showRightFade: showEnd };
 }

@@ -1,6 +1,5 @@
 import { ExecutionResult, AttributeSpec, AttributeRole } from "@/app/api";
 import { type ArgType } from "@/utils/iconRegistry";
-import { type AttributeModifier } from "@/utils/stepUtils";
 
 export type { ArgType };
 
@@ -13,7 +12,6 @@ export interface UnifiedArg {
   name: string;
   argType: ArgType;
   spec: AttributeSpec;
-  modifiers: AttributeModifier[];
 }
 
 export interface StatusBadgeContext {

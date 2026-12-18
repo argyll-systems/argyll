@@ -8,6 +8,34 @@ function attachScrollable(el: HTMLDivElement | null) {
 }
 
 describe("useScrollFade", () => {
+  it("updates when a section grows inside a fixed-height editor", () => {
+    const observe = jest.spyOn(ResizeObserver.prototype, "observe");
+    const Observer = window.ResizeObserver;
+    const resize = jest
+      .spyOn(window, "ResizeObserver")
+      .mockImplementation((callback) => new Observer(callback));
+    try {
+      const { result, rerender } = renderHook(
+        (active: boolean) => useScrollFade(active),
+        { initialProps: false }
+      );
+      const editor = document.createElement("div");
+      const section = document.createElement("div");
+      editor.append(section);
+      result.current.scrollRef.current = editor;
+      rerender(true);
+      expect(observe).toHaveBeenCalledWith(section);
+      expect(result.current.showBottomFade).toBe(false);
+      attachScrollable(editor);
+      const [update] = resize.mock.calls[0];
+      act(() => update([], resize.mock.instances[0]));
+      expect(result.current.showBottomFade).toBe(true);
+    } finally {
+      resize.mockRestore();
+      observe.mockRestore();
+    }
+  });
+
   it("clears fades when it goes inactive", () => {
     const { result, rerender } = renderHook(
       ({ active }) => useScrollFade(active),

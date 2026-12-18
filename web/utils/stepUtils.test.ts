@@ -8,12 +8,6 @@ import {
   validateDefaultValue,
 } from "./stepUtils";
 import { AttributeRole, AttributeSpec, Step } from "@/app/api";
-import {
-  IconArrayMultiple,
-  IconAttributeMatch,
-  IconDuration,
-  IconMapping,
-} from "@/utils/iconRegistry";
 
 const attr = (
   role: AttributeRole,
@@ -128,7 +122,7 @@ describe("stepUtils", () => {
     [
       "deadline",
       attr(AttributeRole.Optional, { optional: { deadline: 1000 } }),
-      [{ kind: "icon", Icon: IconDuration }],
+      [{ kind: "deadline", deadline: 1000 }],
     ],
     [
       "zero deadline",
@@ -138,30 +132,34 @@ describe("stepUtils", () => {
     [
       "match",
       attr(AttributeRole.Required, {
-        match: { language: "argyll", script: "value.kind" },
+        match: { language: "argyll", source: "value.kind" },
       }),
       [
         {
           kind: "match",
-          Icon: IconAttributeMatch,
-          script: { language: "argyll", script: "value.kind" },
+          script: { language: "argyll", source: "value.kind" },
         },
       ],
     ],
     [
       "required mapping",
       attr(AttributeRole.Required, { required: { mapping: { name: "in" } } }),
-      [{ kind: "icon", Icon: IconMapping }],
+      [{ kind: "mapping", mapping: { name: "in" }, isOutput: false }],
     ],
     [
       "optional mapping",
       attr(AttributeRole.Optional, { optional: { mapping: { name: "in" } } }),
-      [{ kind: "icon", Icon: IconMapping }],
+      [{ kind: "mapping", mapping: { name: "in" }, isOutput: false }],
     ],
     [
       "output mapping",
       attr(AttributeRole.Output, { output: { mapping: { name: "out" } } }),
-      [{ kind: "icon", Icon: IconMapping }],
+      [{ kind: "mapping", mapping: { name: "out" }, isOutput: true }],
+    ],
+    [
+      "empty mapping",
+      attr(AttributeRole.Optional, { optional: { mapping: {} } }),
+      [],
     ],
     [
       "required collect",
@@ -181,12 +179,12 @@ describe("stepUtils", () => {
     [
       "required for-each",
       attr(AttributeRole.Required, { required: { for_each: true } }),
-      [{ kind: "icon", Icon: IconArrayMultiple }],
+      [{ kind: "collect", forEach: true }],
     ],
     [
       "optional for-each",
       attr(AttributeRole.Optional, { optional: { for_each: true } }),
-      [{ kind: "icon", Icon: IconArrayMultiple }],
+      [{ kind: "collect", forEach: true }],
     ],
   ])("returns %s modifiers", (_, spec, expected) => {
     expect(getAttributeModifiers(spec)).toEqual(expected);
@@ -203,11 +201,11 @@ describe("stepUtils", () => {
     expect(canForEach(collect)).toBe(expected);
   });
 
-  test("returns modifiers in pipeline order", () => {
+  test("returns modifiers in Step Editor field order", () => {
     expect(
       getAttributeModifiers(
         attr(AttributeRole.Required, {
-          match: { language: "argyll", script: "value" },
+          match: { language: "argyll", source: "value" },
           required: {
             mapping: { name: "mapped" },
             collect: "all",
@@ -215,7 +213,7 @@ describe("stepUtils", () => {
           },
         })
       ).map(({ kind }) => kind)
-    ).toEqual(["match", "icon", "collect", "icon"]);
+    ).toEqual(["collect", "match", "mapping"]);
 
     expect(
       getAttributeModifiers(
@@ -229,15 +227,16 @@ describe("stepUtils", () => {
     expect(
       getAttributeModifiers(
         attr(AttributeRole.Optional, {
+          match: { language: "argyll", source: "value < 5" },
           optional: {
             deadline: 100,
             mapping: { name: "mapped" },
-            collect: "last",
+            collect: "some",
             for_each: true,
           },
         })
       ).map(({ kind }) => kind)
-    ).toEqual(["icon", "icon", "collect", "icon"]);
+    ).toEqual(["collect", "match", "deadline", "mapping"]);
   });
 
   test.each([

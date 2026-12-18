@@ -7,9 +7,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-xs);
-  flex: 0 1 auto;
-  min-width: calc(1rem + 22px);
-  max-width: 280px;
+  flex-shrink: 0;
   height: var(--form-icon-button-size);
   padding: 0 10px;
   background-color: transparent;
@@ -19,6 +17,11 @@
   font-size: var(--text-xs);
   font-family: inherit;
   white-space: nowrap;
+}
+
+.truncated {
+  composes: chip;
+  max-width: 280px;
 }
 
 .icon {

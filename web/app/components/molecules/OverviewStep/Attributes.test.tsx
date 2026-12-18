@@ -120,36 +120,123 @@ describe("Attributes", () => {
     expect(preview("total")).toBe("order-total");
   });
 
-  test("preview shows init value over default, plus deadline and mapping", () => {
+  test.each([
+    [360000, "6m"],
+    [500, "500ms"],
+    [61500, "1m 1s 500ms"],
+  ])(
+    "keeps the optional deadline (%i ms) and mapping on their icons",
+    (deadline, duration) => {
+      const step: Step = {
+        id: "step-1",
+        name: "Test Step",
+        type: "service",
+        attributes: {
+          req: { role: AttributeRole.Required },
+          opt: {
+            role: AttributeRole.Optional,
+            optional: {
+              default: '"fallback"',
+              deadline,
+              mapping: {
+                name: "renamed",
+                selector: { language: "argyll", source: "value.id" },
+              },
+            },
+          },
+          out: {
+            role: AttributeRole.Output,
+            output: { mapping: { name: "result" } },
+          },
+        },
+        http: { endpoint: "http://test", timeout: 5000 },
+      };
+
+      const { container } = render(
+        <Attributes step={step} init={{ req: ["a"], opt: ["b"], out: ["x"] }} />
+      );
+      const preview = (name: string) =>
+        container.querySelector(`[data-arg-name="${name}"] .argPreview`)
+          ?.textContent;
+      const labels = () =>
+        [...document.querySelectorAll(".visible .label")].map(
+          (label) => label.textContent
+        );
+
+      expect(preview("req")).toBe('["a"]');
+      expect(preview("opt")).toBe('["b"]');
+      const [clock, mapping, outMapping] =
+        container.querySelectorAll(".modifierTrigger");
+      fireEvent.mouseOver(clock);
+      expect(document.querySelector(".visible")).toHaveTextContent(
+        t("attribute.modifierDeadline")
+      );
+      expect(document.querySelector(".visible")).toHaveTextContent(duration);
+      fireEvent.mouseLeave(clock);
+      fireEvent.mouseOver(mapping);
+      expect(labels()).toEqual([
+        `${t("attribute.modifierMapping")}:`,
+        `${t("attribute.mappedTo")}:`,
+        `${t("attribute.mappedAs")}:`,
+      ]);
+      expect(document.querySelector(".visible")).toHaveTextContent("renamed");
+      expect(document.querySelector(".visible .valueCode")).toHaveTextContent(
+        "value.id"
+      );
+      fireEvent.mouseLeave(mapping);
+      fireEvent.mouseOver(outMapping);
+      expect(labels()).toEqual([
+        `${t("attribute.modifierMapping")}:`,
+        `${t("attribute.mappedFrom")}:`,
+      ]);
+      expect(preview("out")).toBeUndefined();
+    }
+  );
+
+  test("collect and for each share a tooltip separate from mapping", () => {
     const step: Step = {
       id: "step-1",
       name: "Test Step",
       type: "service",
       attributes: {
-        req: { role: AttributeRole.Required },
-        opt: {
-          role: AttributeRole.Optional,
-          optional: {
-            default: '"fallback"',
-            deadline: 500,
+        req: {
+          role: AttributeRole.Required,
+          required: {
             mapping: { name: "renamed" },
+            collect: "all",
+            for_each: true,
           },
         },
-        out: { role: AttributeRole.Output },
       },
       http: { endpoint: "http://test", timeout: 5000 },
     };
-
-    const { container } = render(
-      <Attributes step={step} init={{ req: ["a"], opt: ["b"], out: ["x"] }} />
+    const { container } = render(<Attributes step={step} />);
+    expect(container.querySelector(".argPreview")).not.toBeInTheDocument();
+    const [collect, mapping] = container.querySelectorAll(".modifierTrigger");
+    fireEvent.mouseOver(mapping);
+    expect(document.querySelector(".visible")).toHaveTextContent("renamed");
+    fireEvent.mouseLeave(mapping);
+    expect(collect.children).toHaveLength(2);
+    fireEvent.mouseOver(collect.children[0]);
+    const tooltip = document.querySelector(".visible");
+    const sections = tooltip!.querySelectorAll(".section");
+    expect(sections).toHaveLength(2);
+    expect(sections[0].querySelector(".labelWithIcon")).toHaveTextContent(
+      t("stepEditor.collectSelect")
     );
-    const preview = (name: string) =>
-      container.querySelector(`[data-arg-name="${name}"] .argPreview`)
-        ?.textContent;
-
-    expect(preview("req")).toBe('["a"]');
-    expect(preview("opt")).toBe('["b"] · 500 ms · renamed');
-    expect(preview("out")).toBeUndefined();
+    expect(sections[0].querySelector(".value")).toHaveTextContent(
+      t("stepEditor.collect.all")
+    );
+    expect(sections[1].querySelector(".labelWithIcon")).toHaveTextContent(
+      t("attribute.modifierForEach")
+    );
+    expect(sections[1].querySelector(".value")).toHaveTextContent(
+      t("attribute.modifierForEachHint")
+    );
+    fireEvent.mouseOver(collect.children[1]);
+    expect(document.querySelector(".visible")).toBe(tooltip);
+    fireEvent.mouseLeave(collect);
+    expect(document.querySelector(".visible")).not.toBeInTheDocument();
   });
 
   test("preview flags a required input missing from init", () => {
@@ -291,7 +378,7 @@ describe("Attributes", () => {
     expect(row.className).not.toContain("argItemFocused");
   });
 
-  test("shows a schema info icon after a typed attribute name", () => {
+  test("shows schema first and keeps the editing icons in field order", () => {
     useFlowStore.setState({
       schemas: [{ name: "input1", schema: { type: "number" } }],
     });
@@ -300,8 +387,15 @@ describe("Attributes", () => {
       name: "Test Step",
       type: "service",
       attributes: {
-        input1: { role: AttributeRole.Required },
-        output1: { role: AttributeRole.Output },
+        input1: {
+          role: AttributeRole.Optional,
+          match: { language: "argyll", source: "value > 0" },
+          optional: {
+            collect: "last",
+            deadline: 60000,
+            mapping: { name: "amount" },
+          },
+        },
       },
       http: {
         endpoint: "http://test",
@@ -309,11 +403,42 @@ describe("Attributes", () => {
       },
     };
 
-    render(<Attributes step={step} />);
-
-    expect(
-      screen.getAllByRole("img", { name: t("schemaManager.schemaLabel") })
-    ).toHaveLength(1);
+    const { container, rerender } = render(<Attributes step={step} />);
+    const [schema, collect, match, clock, mapping] = container.querySelectorAll(
+      ".argName > [data-tooltip]"
+    );
+    expect(schema).toContainElement(
+      screen.getByRole("img", { name: t("schemaManager.schemaLabel") })
+    );
     expect(screen.getByText(/"type": "number"/)).toBeInTheDocument();
+    fireEvent.mouseOver(collect);
+    expect(document.querySelector(".visible")).toHaveTextContent(
+      t("stepEditor.collect.last")
+    );
+    expect(document.querySelector(".visible")).not.toHaveTextContent(
+      t("attribute.modifierForEach")
+    );
+    fireEvent.mouseLeave(collect);
+    fireEvent.mouseOver(match);
+    expect(document.querySelector(".visible")).toHaveTextContent("value > 0");
+    fireEvent.mouseLeave(match);
+    fireEvent.mouseOver(mapping);
+    expect(document.querySelector(".visible")).toHaveTextContent("amount");
+    fireEvent.mouseLeave(mapping);
+    fireEvent.mouseOver(clock);
+    expect(document.querySelector(".visible")).toHaveTextContent("1m");
+
+    const input = step.attributes.input1;
+    rerender(
+      <Attributes
+        step={{
+          ...step,
+          attributes: {
+            input1: { ...input, optional: { ...input.optional, deadline: 0 } },
+          },
+        }}
+      />
+    );
+    expect(document.querySelector(".visible")).not.toBeInTheDocument();
   });
 });

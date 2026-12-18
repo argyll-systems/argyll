@@ -9,7 +9,6 @@ import { valuesEqual } from "@/utils/inputFormatUtils";
 import { parseInputValue } from "@/utils/inputParseUtils";
 import { formatCompactJSON, formatJSON } from "@/utils/jsonUtils";
 import {
-  getAttributeModifiers,
   getSortedAttributes,
   getSpecPreview,
   ROLE_ARG_TYPE,
@@ -115,11 +114,7 @@ const AttributeItem: React.FC<AttributeItemProps> = ({
       data-arg-type={arg.argType}
       data-arg-name={arg.name}
     >
-      <ArgName
-        name={arg.name}
-        argType={arg.argType}
-        modifiers={arg.modifiers}
-      />
+      <ArgName name={arg.name} spec={arg.spec} />
       <div className={styles.argTypeContainer}>
         {preview && <span className={styles.argPreview}>{preview}</span>}
         {statusBadge}
@@ -154,7 +149,6 @@ const Attributes: React.FC<AttributesProps> = ({
     name,
     argType: ROLE_ARG_TYPE[spec.role],
     spec,
-    modifiers: getAttributeModifiers(spec),
   }));
 
   if (unifiedArgs.length === 0) {

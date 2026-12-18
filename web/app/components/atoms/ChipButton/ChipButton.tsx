@@ -4,13 +4,19 @@ import styles from "./ChipButton.module.css";
 interface ChipButtonProps {
   children: string;
   icon?: React.ReactNode;
+  truncate?: boolean;
   onClick: () => void;
 }
 
-const ChipButton: React.FC<ChipButtonProps> = ({ children, icon, onClick }) => (
+const ChipButton: React.FC<ChipButtonProps> = ({
+  children,
+  icon,
+  truncate,
+  onClick,
+}) => (
   <button
     type="button"
-    className={styles.chip}
+    className={truncate ? styles.truncated : styles.chip}
     onClick={onClick}
     title={children}
   >

@@ -1,9 +1,16 @@
 import React from "react";
-import { type ArgType } from "@/utils/iconRegistry";
-import { type AttributeModifier, getModifierTitleKey } from "@/utils/stepUtils";
+import { useLocaleMs } from "@/app/hooks/useLocaleMs";
+import {
+  IconArrayMultiple,
+  IconAttributeMatch,
+  IconDuration,
+  IconMapping,
+} from "@/utils/iconRegistry";
+import type { AttributeModifier } from "@/utils/stepUtils";
 import CodePreview from "@/app/components/atoms/CodePreview";
 import CollectIcon from "@/app/components/atoms/CollectIcon";
 import Tooltip from "@/app/components/atoms/Tooltip";
+import TooltipSection from "@/app/components/atoms/TooltipSection";
 import styles from "./StepAttributesSection.module.css";
 
 interface ArgModifiersProps {
@@ -11,55 +18,113 @@ interface ArgModifiersProps {
   t: (key: string, vars?: Record<string, string | number>) => string;
 }
 
-export const ARG_TYPE_TITLE_KEY: Record<ArgType, string> = {
-  required: "attribute.roleRequired",
-  optional: "attribute.roleOptional",
-  const: "attribute.roleConst",
-  meta: "attribute.roleMeta",
-  feed: "attribute.roleFeed",
-  output: "attribute.roleOutput",
-  metric: "attribute.roleMetric",
+interface CompactDeadlineProps {
+  deadline: number;
+}
+
+const CompactDeadline: React.FC<CompactDeadlineProps> = ({ deadline }) => {
+  const { ms } = useLocaleMs();
+  return ms(deadline, { useAbbreviations: true, includeMs: true });
 };
 
 const ArgModifiers: React.FC<ArgModifiersProps> = ({ modifiers, t }) => (
   <>
-    {modifiers.map((mod, i) => {
-      if (mod.kind === "match") {
-        return (
-          <Tooltip
-            key={i}
-            trigger={
-              <span>
-                <mod.Icon className={styles.argModifierIcon} />
-              </span>
-            }
-          >
+    {modifiers.map((mod) => {
+      let trigger: React.ReactNode;
+      let content: React.ReactNode;
+      switch (mod.kind) {
+        case "collect": {
+          const mode = mod.collect && (
+            <CollectIcon collect={mod.collect} className={styles.collectIcon} />
+          );
+          const each = mod.forEach && <IconArrayMultiple />;
+          trigger = (
+            <>
+              {mode}
+              {each}
+            </>
+          );
+          content = (
+            <>
+              {mod.collect && (
+                <TooltipSection
+                  title={t("stepEditor.collectSelect")}
+                  labelIcon={mode}
+                >
+                  {t(`stepEditor.collect.${mod.collect}`)}
+                </TooltipSection>
+              )}
+              {each && (
+                <TooltipSection
+                  title={t("attribute.modifierForEach")}
+                  labelIcon={each}
+                >
+                  {t("attribute.modifierForEachHint")}
+                </TooltipSection>
+              )}
+            </>
+          );
+          break;
+        }
+        case "match":
+          trigger = <IconAttributeMatch />;
+          content = (
             <CodePreview
               title={t("attribute.modifierMatchTitle", {
                 language: mod.script.language,
               })}
-              icon={<mod.Icon />}
+              icon={trigger}
               code={mod.script.source}
             />
-          </Tooltip>
-        );
+          );
+          break;
+        case "deadline":
+          trigger = <IconDuration />;
+          content = (
+            <TooltipSection
+              title={t("attribute.modifierDeadline")}
+              labelIcon={trigger}
+            >
+              <CompactDeadline deadline={mod.deadline} />
+            </TooltipSection>
+          );
+          break;
+        case "mapping": {
+          const { name, selector } = mod.mapping;
+          trigger = <IconMapping />;
+          content = (
+            <TooltipSection
+              title={t("attribute.modifierMapping")}
+              labelIcon={trigger}
+            >
+              {name && (
+                <TooltipSection
+                  title={t(
+                    mod.isOutput ? "attribute.mappedFrom" : "attribute.mappedTo"
+                  )}
+                >
+                  {name}
+                </TooltipSection>
+              )}
+              {selector?.source && (
+                <CodePreview
+                  title={t("attribute.mappedAs")}
+                  code={selector.source}
+                />
+              )}
+            </TooltipSection>
+          );
+          break;
+        }
       }
-
-      if (mod.kind === "collect") {
-        return (
-          <CollectIcon
-            key={i}
-            collect={mod.collect}
-            className={styles.argModifierCollect}
-            title={t(getModifierTitleKey(mod))}
-          />
-        );
-      }
-
       return (
-        <span key={i} title={t(getModifierTitleKey(mod))}>
-          <mod.Icon className={styles.argModifierIcon} />
-        </span>
+        <Tooltip
+          key={mod.kind}
+          className={styles.modifierTrigger}
+          trigger={trigger}
+        >
+          {content}
+        </Tooltip>
       );
     })}
   </>

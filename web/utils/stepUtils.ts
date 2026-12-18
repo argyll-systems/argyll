@@ -3,18 +3,12 @@ import {
   AttributeRole,
   AttributeSpec,
   InputCollect,
+  MappingConfig,
   isProducerRole,
   ScriptConfig,
 } from "@/app/api";
 import { STEP_TYPE_ORDER } from "@/app/constants";
-import {
-  IconArrayMultiple,
-  IconAttributeMatch,
-  IconDuration,
-  IconMapping,
-  type ArgType,
-  type LucideIcon,
-} from "@/utils/iconRegistry";
+import type { ArgType } from "@/utils/iconRegistry";
 
 export type StepType = "resolver" | "processor" | "collector" | "standalone";
 
@@ -103,51 +97,32 @@ export const canForEach = (collect?: InputCollect): boolean =>
   collect === "all" || collect === "some";
 
 export type AttributeModifier =
-  | { kind: "icon"; Icon: LucideIcon }
-  | { kind: "match"; Icon: LucideIcon; script: ScriptConfig }
-  | { kind: "collect"; collect: InputCollect };
+  | { kind: "collect"; collect?: InputCollect; forEach?: boolean }
+  | { kind: "match"; script: ScriptConfig }
+  | { kind: "deadline"; deadline: number }
+  | { kind: "mapping"; mapping: MappingConfig; isOutput: boolean };
 
 export const getAttributeModifiers = (
   spec: AttributeSpec
 ): AttributeModifier[] => {
   const modifiers: AttributeModifier[] = [];
-  if (spec.optional?.deadline) {
-    modifiers.push({ kind: "icon", Icon: IconDuration });
+  const input = spec.required ?? spec.optional;
+  const collect = input?.collect === "first" ? undefined : input?.collect;
+  if (collect || input?.for_each) {
+    modifiers.push({ kind: "collect", collect, forEach: input?.for_each });
   }
-  const match = spec.match;
-  if (match) {
-    modifiers.push({ kind: "match", Icon: IconAttributeMatch, script: match });
-  }
-  const config = spec.required ?? spec.optional ?? spec.output;
-  if (config?.mapping) {
-    modifiers.push({ kind: "icon", Icon: IconMapping });
-  }
-  const collect = spec.required?.collect ?? spec.optional?.collect;
-  if (collect && collect !== "first") {
-    modifiers.push({ kind: "collect", collect });
-  }
-  if (spec.required?.for_each || spec.optional?.for_each) {
-    modifiers.push({ kind: "icon", Icon: IconArrayMultiple });
+  if (spec.match) modifiers.push({ kind: "match", script: spec.match });
+  const deadline = spec.optional?.deadline;
+  if (deadline) modifiers.push({ kind: "deadline", deadline });
+  const mapping = (input ?? spec.output)?.mapping;
+  if (mapping?.name || mapping?.selector?.source) {
+    modifiers.push({
+      kind: "mapping",
+      mapping,
+      isOutput: spec.role === AttributeRole.Output,
+    });
   }
   return modifiers;
-};
-
-const COLLECT_TITLE_KEY_MAP: Record<InputCollect, string> = {
-  first: "",
-  last: "attribute.modifierCollectLast",
-  all: "attribute.modifierCollectAll",
-  some: "attribute.modifierCollectSome",
-  none: "attribute.modifierCollectNone",
-};
-
-export const getModifierTitleKey = (modifier: AttributeModifier): string => {
-  if (modifier.kind === "collect")
-    return COLLECT_TITLE_KEY_MAP[modifier.collect];
-  if (modifier.kind === "match") return "attribute.modifierMatch";
-  if (modifier.Icon === IconDuration) return "attribute.modifierDeadline";
-  if (modifier.Icon === IconMapping) return "attribute.modifierMapping";
-  if (modifier.Icon === IconArrayMultiple) return "attribute.modifierForEach";
-  return "";
 };
 
 export const sortStepsByType = (steps: Step[]): Step[] => {

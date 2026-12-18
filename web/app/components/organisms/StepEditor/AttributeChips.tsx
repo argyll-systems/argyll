@@ -4,6 +4,7 @@ import ChipButton from "@/app/components/atoms/ChipButton";
 import CollectIcon from "@/app/components/atoms/CollectIcon";
 import { SCRIPT_LANGUAGE_OPTIONS } from "@/app/constants";
 import { useLocaleMs, formatDuration } from "@/app/hooks/useLocaleMs";
+import { useHorizontalScrollFade } from "@/app/hooks/useScrollFade";
 import { useT } from "@/app/i18n";
 import {
   IconAttributeMatch,
@@ -25,9 +26,22 @@ interface AttributeChipsProps {
 const joinParts = (...parts: (string | undefined)[]) =>
   parts.filter(Boolean).join(" · ");
 
+const handleChipFocus = ({
+  target,
+  currentTarget,
+}: React.FocusEvent<HTMLDivElement>) => {
+  if (!target.matches(":focus-visible")) return;
+  target.scrollIntoView({
+    block: "nearest",
+    inline:
+      target.offsetWidth > currentTarget.clientWidth ? "start" : "nearest",
+  });
+};
+
 const AttributeChips: React.FC<AttributeChipsProps> = ({ attr, onOpen }) => {
   const t = useT();
   const { ms } = useLocaleMs();
+  const { scrollRef, showLeftFade, showRightFade } = useHorizontalScrollFade();
   const { role, collect, deadline } = attr;
   const match = attr.matchScript?.trim();
   const defaultValue = attr.defaultValue?.trim();
@@ -50,7 +64,13 @@ const AttributeChips: React.FC<AttributeChipsProps> = ({ attr, onOpen }) => {
   };
 
   return (
-    <div className={styles.chips}>
+    <div
+      ref={scrollRef}
+      className={styles.chips}
+      data-fade-left={showLeftFade || undefined}
+      data-fade-right={showRightFade || undefined}
+      onFocus={handleChipFocus}
+    >
       {hasCollect && (
         <ChipButton
           icon={<CollectIcon collect={collect} className={styles.icon} />}
@@ -69,6 +89,7 @@ const AttributeChips: React.FC<AttributeChipsProps> = ({ attr, onOpen }) => {
       {isMatchableRole(role) && match && (
         <ChipButton
           icon={<IconAttributeMatch className={styles.icon} />}
+          truncate
           onClick={() => onOpen("match")}
         >
           {t("stepEditor.chip.match", { script: match }) +
@@ -78,6 +99,7 @@ const AttributeChips: React.FC<AttributeChipsProps> = ({ attr, onOpen }) => {
       {hasDefault && (
         <ChipButton
           icon={<DefaultIcon className={styles.icon} />}
+          truncate={Boolean(defaultValue)}
           onClick={() => onOpen("default")}
         >
           {joinParts(
@@ -94,6 +116,7 @@ const AttributeChips: React.FC<AttributeChipsProps> = ({ attr, onOpen }) => {
       {hasMapping && (
         <ChipButton
           icon={<IconMapping className={styles.icon} />}
+          truncate
           onClick={() => onOpen("mapping")}
         >
           {joinParts(

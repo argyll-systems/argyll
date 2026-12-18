@@ -87,17 +87,27 @@
   text-overflow: ellipsis;
 }
 
-.argModifierIcon {
-  width: 0.625rem;
-  height: 0.625rem;
-  opacity: 0.5;
+.modifierTrigger {
+  display: flex;
+  align-items: center;
+  gap: inherit;
   flex-shrink: 0;
 }
 
+.modifierTrigger > svg {
+  width: 0.625rem;
+  height: 0.625rem;
+}
+
+.modifierTrigger > *,
 .argModifierCollect {
+  opacity: 0.5;
+}
+
+.argModifierCollect,
+.collectIcon {
   width: 0.75rem;
   height: 0.75rem;
-  opacity: 0.5;
   flex-shrink: 0;
 }
 

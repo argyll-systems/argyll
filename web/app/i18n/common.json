@@ -44,9 +44,5 @@
   "attribute.roleFeed": "Feed",
   "attribute.roleOutput": "Output",
   "attribute.roleMetric": "Metric",
-  "attribute.modifierCollectLast": "Collect: Last",
-  "attribute.modifierCollectAll": "Collect: All",
-  "attribute.modifierCollectSome": "Collect: Some",
-  "attribute.modifierCollectNone": "Collect: None",
   "attribute.modifierForEach": "For Each"
 }
