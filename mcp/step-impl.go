@@ -25,7 +25,7 @@ type stepImplResult struct {
 
 const registrationLiteralWidth = 90
 
-func (s *Server) generateStepImpl(
+func (*Server) generateStepImpl(
 	_ context.Context, args generateStepImplArgs,
 ) (any, error) {
 	if len(args.Step) == 0 {

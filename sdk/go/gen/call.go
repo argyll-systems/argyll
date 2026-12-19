@@ -22,7 +22,7 @@ func (e *PanicError) Error() string {
 	return fmt.Sprintf("%s: %v", argyll.ErrHandlerPanic, e.Value)
 }
 
-func (e *PanicError) Unwrap() error {
+func (*PanicError) Unwrap() error {
 	return argyll.ErrHandlerPanic
 }
 

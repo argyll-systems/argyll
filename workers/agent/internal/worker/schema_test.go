@@ -134,15 +134,15 @@ func TestSchemaExpansionBudget(t *testing.T) {
 	}
 }
 
-func (p *scriptedProvider) Supports(api.ProviderID) bool {
+func (*scriptedProvider) Supports(api.ProviderID) bool {
 	return true
 }
 
-func (p *scriptedProvider) Names() []api.ProviderID {
+func (*scriptedProvider) Names() []api.ProviderID {
 	return nil
 }
 
-func (p *scriptedProvider) Models(context.Context, api.ProviderID) ([]api.AgentModel, error) {
+func (*scriptedProvider) Models(context.Context, api.ProviderID) ([]api.AgentModel, error) {
 	return nil, nil
 }
 
@@ -176,7 +176,7 @@ func (p *scriptedProvider) Answer(results []worker.ToolResult) {
 	}
 }
 
-func (p *scriptedProvider) Nudge(string) {}
+func (*scriptedProvider) Nudge(string) {}
 
 func (p *scriptedProvider) system() string {
 	p.mu.Lock()

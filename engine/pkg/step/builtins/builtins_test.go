@@ -153,7 +153,7 @@ func (r *testRuntime) Schemas() api.Schemas {
 	return r.schemas
 }
 
-func (r *testRuntime) CallbackSecret(api.Token) string {
+func (*testRuntime) CallbackSecret(api.Token) string {
 	return callbackKey
 }
 

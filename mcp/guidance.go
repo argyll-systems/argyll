@@ -40,7 +40,7 @@ type (
 
 const markdownType = "text/markdown"
 
-func (s *Server) registerGuidance(reg *toolRegistry) {
+func (*Server) registerGuidance(reg *toolRegistry) {
 	srv := reg.server
 	addGuide(srv, &mcp.Resource{
 		URI:         "/engine/api",

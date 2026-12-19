@@ -175,10 +175,10 @@ func (t *testTimer) Channel() <-chan time.Time {
 	return t.ch
 }
 
-func (t *testTimer) Reset(time.Duration) bool {
+func (*testTimer) Reset(time.Duration) bool {
 	return true
 }
 
-func (t *testTimer) Stop() bool {
+func (*testTimer) Stop() bool {
 	return true
 }

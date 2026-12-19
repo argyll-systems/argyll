@@ -177,11 +177,11 @@ func TestEmbeddedCompensateErrors(t *testing.T) {
 	assert.Empty(t, rt.token)
 }
 
-func (r *testRuntime) FlowID() api.FlowID {
+func (*testRuntime) FlowID() api.FlowID {
 	return "flow-1"
 }
 
-func (r *testRuntime) StepID() api.StepID {
+func (*testRuntime) StepID() api.StepID {
 	return "step-1"
 }
 
@@ -195,11 +195,11 @@ func (r *testRuntime) CompleteWork(tkn api.Token, outputs api.Args) error {
 	return nil
 }
 
-func (r *testRuntime) RetryWork(api.Token, error) error {
+func (*testRuntime) RetryWork(api.Token, error) error {
 	return nil
 }
 
-func (r *testRuntime) FailWork(api.Token, error) error {
+func (*testRuntime) FailWork(api.Token, error) error {
 	return nil
 }
 

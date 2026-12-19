@@ -429,7 +429,7 @@ func (s *suite) testChatRegistration(t *testing.T) {
 	}
 }
 
-func (s *suite) chatServers(url string) map[string]worker.MCPServer {
+func (*suite) chatServers(url string) map[string]worker.MCPServer {
 	return map[string]worker.MCPServer{
 		worker.ChatServer: crmConfig(url)["crm"],
 	}

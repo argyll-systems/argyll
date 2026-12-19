@@ -132,7 +132,7 @@ type parentReleasedArgs struct {
 
 // parentReleased reports whether the parent can still order a rollback, from the state it settled
 // earlier in this same transaction
-func (tx *flowTx) parentReleased(args parentReleasedArgs) (bool, error) {
+func (*flowTx) parentReleased(args parentReleasedArgs) (bool, error) {
 	target := &parentWork{}
 	ok, err := parentMeta(args.flow, target)
 	if err != nil {

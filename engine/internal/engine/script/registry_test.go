@@ -13,15 +13,15 @@ import (
 
 type registryTestEnv struct{}
 
-func (r registryTestEnv) Validate(*api.Step, string) error {
+func (registryTestEnv)Validate(*api.Step, string) error {
 	return nil
 }
 
-func (r registryTestEnv) Compile(*api.Step, *api.ScriptConfig) (script.Compiled, error) {
+func (registryTestEnv)Compile(*api.Step, *api.ScriptConfig) (script.Compiled, error) {
 	return "compiled", nil
 }
 
-func (r registryTestEnv) Evaluate(script.Compiled, *api.Step, api.Args) (any, error) {
+func (registryTestEnv)Evaluate(script.Compiled, *api.Step, api.Args) (any, error) {
 	return true, nil
 }
 
