@@ -28,7 +28,6 @@ func TestMemoStepReusesToken(t *testing.T) {
 
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
-		// First attempt fails
 		env.MockClient.SetError(st.ID, api.ErrWorkNotCompleted)
 
 		pl := &api.ExecutionPlan{
@@ -37,7 +36,6 @@ func TestMemoStepReusesToken(t *testing.T) {
 		}
 
 		id := api.FlowID("test-memo-token-reuse")
-		// Wait for retry to be scheduled
 		env.WaitFor(wait.WorkRetryScheduled(api.FlowStep{
 			FlowID: id,
 			StepID: st.ID,
@@ -46,7 +44,6 @@ func TestMemoStepReusesToken(t *testing.T) {
 			assert.NoError(t, err)
 		})
 
-		// Clear error and set success response for retry
 		fl := env.WaitForFlowStatus(id, func() {
 			env.MockClient.ClearError(st.ID)
 			env.MockClient.SetResponse(st.ID, api.Args{"result": "success"})
@@ -73,7 +70,6 @@ func TestNonMemoStepReusesToken(t *testing.T) {
 
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
-		// First attempt fails
 		env.MockClient.SetError(st.ID, api.ErrWorkNotCompleted)
 
 		pl := &api.ExecutionPlan{
@@ -82,7 +78,6 @@ func TestNonMemoStepReusesToken(t *testing.T) {
 		}
 
 		id := api.FlowID("test-non-memo-token-reuse")
-		// Wait for retry to be scheduled
 		env.WaitFor(wait.WorkRetryScheduled(api.FlowStep{
 			FlowID: id,
 			StepID: st.ID,
@@ -91,7 +86,6 @@ func TestNonMemoStepReusesToken(t *testing.T) {
 			assert.NoError(t, err)
 		})
 
-		// Clear error and set success response for retry
 		fl := env.WaitForFlowStatus(id, func() {
 			env.MockClient.ClearError(st.ID)
 			env.MockClient.SetResponse(st.ID, api.Args{"result": "success"})
@@ -118,7 +112,6 @@ func TestRetriesReuseToken(t *testing.T) {
 
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
-		// Fail multiple times before succeeding
 		env.MockClient.SetError(st.ID, api.ErrWorkNotCompleted)
 
 		pl := &api.ExecutionPlan{
@@ -127,7 +120,6 @@ func TestRetriesReuseToken(t *testing.T) {
 		}
 
 		id := api.FlowID("test-multi-retry-token-reuse")
-		// Wait for first retry
 		env.WaitFor(wait.WorkRetryScheduled(api.FlowStep{
 			FlowID: id,
 			StepID: st.ID,
@@ -136,7 +128,6 @@ func TestRetriesReuseToken(t *testing.T) {
 			assert.NoError(t, err)
 		})
 
-		// Allow next retry to succeed
 		fl := env.WaitForFlowStatus(id, func() {
 			env.MockClient.ClearError(st.ID)
 			env.MockClient.SetResponse(st.ID, api.Args{"result": "success"})

@@ -121,14 +121,12 @@ func (tx *flowTx) startPendingWork(st *api.Step) (api.WorkItems, error) {
 			ErrInvariantViolated, sid, ex.Status)
 	}
 
-	limit := policy.StepParallelism(st)
 	now := tx.Now()
 	started := api.WorkItems{}
 	canDispatch := tx.canDispatchLocally(st)
 	for _, tkn := range slices.Sorted(maps.Keys(ex.WorkItems)) {
 		ex = tx.Value().Executions[sid]
-		if !policy.StepActive(ex.Status) ||
-			policy.CountActiveWorkItems(ex.WorkItems) >= limit {
+		if !policy.StepActive(ex.Status) || !policy.HasWorkCapacity(st, &ex) {
 			break
 		}
 		work := ex.WorkItems[tkn]
@@ -191,7 +189,7 @@ func (tx *flowTx) startRetryWorkItem(
 		return nil, time.Time{}, nil
 	}
 
-	if policy.CountActiveWorkItems(ex.WorkItems) >= policy.StepParallelism(st) {
+	if !policy.HasWorkCapacity(st, &ex) {
 		return nil, time.Time{}, nil
 	}
 

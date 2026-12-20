@@ -8,7 +8,6 @@ import (
 )
 
 type (
-	// attrCycleWalker walks attribute providers, depth first
 	attrCycleWalker struct {
 		deps  api.AttributeGraph
 		steps api.Steps
@@ -16,7 +15,6 @@ type (
 		done  stepSet
 	}
 
-	// flowCycleWalker walks sub-flow goals, depth first
 	flowCycleWalker struct {
 		steps    api.Steps
 		children func(*api.Step) (*api.Goals, error)

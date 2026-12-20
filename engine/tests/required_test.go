@@ -16,12 +16,10 @@ func TestForEachWorkItems(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// Steps A1-A3: each produces one "items" value
 		stepA1 := helpers.NewStepWithOutputs("step-a1", "items")
 		stepA2 := helpers.NewStepWithOutputs("step-a2", "items")
 		stepA3 := helpers.NewStepWithOutputs("step-a3", "items")
 
-		// Step B: collects all "items" values and runs once per value
 		stepB := helpers.NewTestStepWithArgs([]api.Name{"items"}, nil)
 		stepB.ID = "step-b"
 		stepB.Attributes["items"].Required = &api.RequiredConfig{
@@ -41,7 +39,6 @@ func TestForEachWorkItems(t *testing.T) {
 		env.MockClient.SetResponse("step-a2", api.Args{"items": "banana"})
 		env.MockClient.SetResponse("step-a3", api.Args{"items": "cherry"})
 
-		// Step B will be invoked once per collected value
 		env.MockClient.SetResponse("step-b", api.Args{
 			"result": "processed",
 		})
@@ -72,16 +69,13 @@ func TestForEachWorkItems(t *testing.T) {
 			assert.NoError(t, err)
 		})
 
-		// Verify flow completed successfully
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 
-		// Verify all steps completed
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-a1"].Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-a2"].Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-a3"].Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-b"].Status)
 
-		// Verify step B was invoked 3 times (once per collected value)
 		invocations := env.MockClient.GetInvocations()
 		stepBInvocations := 0
 		for _, inv := range invocations {
@@ -91,7 +85,6 @@ func TestForEachWorkItems(t *testing.T) {
 		}
 		assert.Equal(t, 3, stepBInvocations)
 
-		// Verify aggregated output contains results
 		result := fl.Attributes["result"][0].Value
 		assert.NotNil(t, result)
 	})

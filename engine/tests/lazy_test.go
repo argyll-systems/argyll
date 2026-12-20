@@ -15,25 +15,20 @@ func TestLazyEvaluation(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// Create 10 steps, but only A→B→C form path to goal Step A: No inputs, produces
-		// "valueA"
 		stepA := helpers.NewStepWithOutputs("step-a", "valueA")
 
-		// Step B: Requires "valueA", produces "valueB"
 		stepB := helpers.NewTestStepWithArgs([]api.Name{"valueA"}, nil)
 		stepB.ID = "step-b"
 		stepB.Attributes["valueB"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		// Step C (Goal): Requires "valueB", produces "result"
 		stepC := helpers.NewTestStepWithArgs([]api.Name{"valueB"}, nil)
 		stepC.ID = "step-c"
 		stepC.Attributes["result"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		// Create 7 additional unrelated steps (should NOT execute)
 		stepD := helpers.NewStepWithOutputs("step-d", "valueD")
 		stepE := helpers.NewStepWithOutputs("step-e", "valueE")
 		stepF := helpers.NewStepWithOutputs("step-f", "valueF")
@@ -42,7 +37,6 @@ func TestLazyEvaluation(t *testing.T) {
 		stepI := helpers.NewStepWithOutputs("step-i", "valueI")
 		stepJ := helpers.NewStepWithOutputs("step-j", "valueJ")
 
-		// Register all 10 steps in the engine
 		assert.NoError(t, env.Engine.RegisterStep(stepA))
 		assert.NoError(t, env.Engine.RegisterStep(stepB))
 		assert.NoError(t, env.Engine.RegisterStep(stepC))
@@ -54,7 +48,6 @@ func TestLazyEvaluation(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(stepI))
 		assert.NoError(t, env.Engine.RegisterStep(stepJ))
 
-		// Set responses for all steps (even though only A,B,C should invoke)
 		env.MockClient.SetResponse("step-a", api.Args{"valueA": "from-A"})
 		env.MockClient.SetResponse("step-b", api.Args{"valueB": "from-B"})
 		env.MockClient.SetResponse("step-c", api.Args{"result": "done"})
@@ -66,15 +59,12 @@ func TestLazyEvaluation(t *testing.T) {
 		env.MockClient.SetResponse("step-i", api.Args{"valueI": "from-I"})
 		env.MockClient.SetResponse("step-j", api.Args{"valueJ": "from-J"})
 
-		// Create execution plan with ONLY the steps needed to reach goal. This simulates the lazy
-		// evaluation - plan only includes A→B→C
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{"step-c"}},
 			Steps: api.Steps{
 				"step-a": stepA,
 				"step-b": stepB,
 				"step-c": stepC,
-				// D through J deliberately NOT included in pl
 			},
 			Attributes: api.AttributeGraph{
 				"valueA": &api.AttributeEdges{
@@ -95,13 +85,11 @@ func TestLazyEvaluation(t *testing.T) {
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 
-		// CRITICAL: Verify only 3 steps exist in executions (lazy evaluation)
 		assert.Len(t, fl.Executions, 3)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-a"].Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-b"].Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-c"].Status)
 
-		// Verify unrelated steps are NOT in executions
 		assert.NotContains(t, fl.Executions, api.StepID("step-d"))
 		assert.NotContains(t, fl.Executions, api.StepID("step-e"))
 		assert.NotContains(t, fl.Executions, api.StepID("step-f"))
@@ -110,13 +98,11 @@ func TestLazyEvaluation(t *testing.T) {
 		assert.NotContains(t, fl.Executions, api.StepID("step-i"))
 		assert.NotContains(t, fl.Executions, api.StepID("step-j"))
 
-		// Verify only required attributes were set
 		assert.Len(t, fl.Attributes, 3)
 		assert.Equal(t, "from-A", fl.Attributes["valueA"][0].Value)
 		assert.Equal(t, "from-B", fl.Attributes["valueB"][0].Value)
 		assert.Equal(t, "done", fl.Attributes["result"][0].Value)
 
-		// CRITICAL: Verify only 3 steps were actually invoked (lazy evaluation)
 		invocations := env.MockClient.GetInvocations()
 		assert.Len(t, invocations, 3)
 		assert.Contains(t, invocations, api.StepID("step-a"))

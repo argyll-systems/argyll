@@ -12,7 +12,6 @@ import (
 )
 
 type (
-	// workRuntime is the Runtime an invocation receives, settling work items
 	workRuntime struct {
 		*ExecContext
 	}
@@ -87,8 +86,6 @@ func (r *txRuntime) settle(err error) error {
 	return err
 }
 
-// settleFailure records a handler error as a retry when the handler reports the work not completed,
-// and as a permanent failure otherwise
 func settleFailure(rt step.Runtime, tkn api.Token, err error) {
 	if errors.Is(err, api.ErrInvalidWorkTransition) {
 		return
@@ -112,7 +109,6 @@ func settleFailure(rt step.Runtime, tkn api.Token, err error) {
 	}
 }
 
-// errorText returns the message recorded for work and health failures
 func errorText(err error) string {
 	if err == nil {
 		return ""

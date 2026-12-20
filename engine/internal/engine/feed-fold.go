@@ -15,10 +15,7 @@ var (
 	ErrFeedFoldFailed = errors.New("feed fold failed")
 )
 
-// feedTx runs fn against one Feed version's aggregate inside the current store transaction
-func (tx storeTx) feedTx(
-	f *api.Feed, fn func(*FeedAggregator) error,
-) (api.FeedState, error) {
+func (tx storeTx) feedTx(f *api.Feed, fn func(*FeedAggregator) error) (api.FeedState, error) {
 	return tx.Exec(tx.feedExec, events.FeedKey(f.ID, f.Version()),
 		func(_ api.FeedState, ag *FeedAggregator) error {
 			return fn(ag)
@@ -42,7 +39,7 @@ func (tx *flowTx) foldCompletedFeeds(args foldCompletedFeedsArgs) error {
 	if err != nil {
 		return err
 	}
-	nested := args.step.Type == api.StepTypeFlow
+	nested := policy.MetricsAwaitChildren(args.step.Type, api.StepCompleted)
 	if nested && comp == nil {
 		if err := tx.foldFeeds(args.step.ID, args.outputs); err != nil {
 			return err
@@ -105,7 +102,6 @@ func (tx *flowTx) foldFlowStepMetrics(sid api.StepID) error {
 	return tx.foldFeeds(sid, tx.stepMetrics(fl.Plan.Steps[sid], outcome))
 }
 
-// foldParentStepMetrics gives the flow Step that started this flow its chance to fold metrics
 func (tx *flowTx) foldParentStepMetrics() error {
 	fl := tx.Value()
 	target := &parentWork{}
@@ -139,7 +135,6 @@ func (tx *flowTx) childrenDeactivated(sid api.StepID, items api.WorkItems) (bool
 	return true, nil
 }
 
-// foldFeeds folds one Step's outputs into every Feed the plan sources from it
 func (tx *flowTx) foldFeeds(sid api.StepID, outputs api.Args) error {
 	fl := tx.Value()
 	for _, id := range slices.Sorted(maps.Keys(fl.Plan.Feeds)) {
@@ -201,7 +196,6 @@ func (tx *flowTx) foldFeed(f *api.Feed, sid api.StepID, outputs api.Args) error 
 	return err
 }
 
-// evaluateFold runs a fold script with its bindings and returns the new value
 func (e *Engine) evaluateFold(f *api.Feed, args api.Args) (any, error) {
 	res, err := e.scripts.Evaluate(feedFoldStep(f), f.Fold, args)
 	if err != nil {
@@ -225,7 +219,6 @@ func feedFoldStep(f *api.Feed) *api.Step {
 	}
 }
 
-// feedValue returns a Feed state's value, or the seed for a version that has never folded
 func feedValue(f *api.Feed, state api.FeedState) (any, error) {
 	if state.Version != "" {
 		return state.Value, nil
@@ -233,7 +226,6 @@ func feedValue(f *api.Feed, state api.FeedState) (any, error) {
 	return f.SeedValue()
 }
 
-// uncompensatedWork keeps the work whose effect still stands
 func uncompensatedWork(items api.WorkItems) api.WorkItems {
 	res := api.WorkItems{}
 	for tkn, work := range items {

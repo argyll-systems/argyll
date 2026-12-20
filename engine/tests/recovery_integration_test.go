@@ -31,7 +31,6 @@ func TestBasicFlowRecovery(t *testing.T) {
 		err := env.Engine.RegisterStep(st)
 		assert.NoError(t, err)
 
-		// Make step fail initially (will retry)
 		env.MockClient.SetError(st.ID, api.ErrWorkNotCompleted)
 
 		pl := &api.ExecutionPlan{
@@ -48,7 +47,6 @@ func TestBasicFlowRecovery(t *testing.T) {
 			assert.NoError(t, err)
 		})
 
-		// Verify fl is active with pending work
 		fl, err := env.Engine.GetFlowState(id)
 		assert.NoError(t, err)
 		assert.Equal(t, api.FlowActive, fl.Status)
@@ -57,19 +55,15 @@ func TestBasicFlowRecovery(t *testing.T) {
 		err = env.Engine.Stop()
 		assert.NoError(t, err)
 
-		// Change mock to succeed
 		env.MockClient.ClearError(st.ID)
 		env.MockClient.SetResponse(st.ID, api.Args{})
 
-		// Create new engine instance (simulates process restart)
 		env.Engine, err = env.NewEngineInstance()
 		assert.NoError(t, err)
 
-		// Re-register step on new engine instance
 		err = env.Engine.RegisterStep(st)
 		assert.NoError(t, err)
 
-		// Verify flow recovers and completes
 		recovered := waitForFlowStatusWithTimeoutAfter(
 			env, id, recoveryTimeout, func() {
 				assert.NoError(t, env.Engine.Start())
@@ -113,7 +107,6 @@ func TestMultipleFlowRecovery(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(step2))
 		assert.NoError(t, env.Engine.RegisterStep(step3))
 
-		// All steps fail initially
 		env.MockClient.SetError(step1.ID, api.ErrWorkNotCompleted)
 		env.MockClient.SetError(step2.ID, api.ErrWorkNotCompleted)
 		env.MockClient.SetError(step3.ID, api.ErrWorkNotCompleted)
@@ -154,7 +147,6 @@ func TestMultipleFlowRecovery(t *testing.T) {
 			assert.NoError(t, env.Engine.StartPlan(flowID3, plan3))
 		})
 
-		// Verify all flows are active with work in progress
 		flow1, err := env.Engine.GetFlowState(flowID1)
 		assert.NoError(t, err)
 		flow2, err := env.Engine.GetFlowState(flowID2)
@@ -179,7 +171,6 @@ func TestMultipleFlowRecovery(t *testing.T) {
 		env.Engine, err = env.NewEngineInstance()
 		assert.NoError(t, err)
 
-		// Re-register steps on new engine instance
 		assert.NoError(t, env.Engine.RegisterStep(step1))
 		assert.NoError(t, env.Engine.RegisterStep(step2))
 		assert.NoError(t, env.Engine.RegisterStep(step3))
@@ -383,14 +374,10 @@ func TestRecoveryWorkStates(t *testing.T) {
 		env.Engine, err = env.NewEngineInstance()
 		assert.NoError(t, err)
 
-		// Re-register steps on new engine instance
 		assert.NoError(t, env.Engine.RegisterStep(pending))
 		assert.NoError(t, env.Engine.RegisterStep(retry))
 		assert.NoError(t, env.Engine.RegisterStep(failed))
 
-		// Verify recovery behavior:
-
-		// 1. Pending work should execute and complete after recovery
 		recovered := waitForFlowsStatusWithTimeoutAfter(
 			env,
 			[]api.FlowID{pendingFlowID, notCompletedFlowID},
@@ -401,10 +388,8 @@ func TestRecoveryWorkStates(t *testing.T) {
 		)
 		assert.Equal(t, api.FlowCompleted, recovered[pendingFlowID].Status)
 
-		// 2. NotCompleted flow should complete (recover & retry success)
 		assert.Equal(t, api.FlowCompleted, recovered[notCompletedFlowID].Status)
 
-		// 3. Failed flow should still fail (no retry for perm failures)
 		failedFlow, err := env.Engine.GetFlowState(failedFlowID)
 		assert.NoError(t, err)
 		assert.Equal(t, api.FlowFailed, failedFlow.Status)
@@ -427,7 +412,6 @@ func TestRecoveryPreservesState(t *testing.T) {
 
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
-		// Step fails initially
 		env.MockClient.SetError(st.ID, api.ErrWorkNotCompleted)
 
 		pl := &api.ExecutionPlan{
@@ -444,12 +428,10 @@ func TestRecoveryPreservesState(t *testing.T) {
 			assert.NoError(t, err)
 		})
 
-		// Get state before restart
 		beforeRestart, err := env.Engine.GetFlowState(id)
 		assert.NoError(t, err)
 		assert.Equal(t, api.FlowActive, beforeRestart.Status)
 
-		// Verify step is active (has been attempted)
 		ex := beforeRestart.Executions[st.ID]
 		assert.Equal(t, api.StepActive, ex.Status)
 		assert.NotEmpty(t, ex.WorkItems)
@@ -463,20 +445,16 @@ func TestRecoveryPreservesState(t *testing.T) {
 		env.Engine, err = env.NewEngineInstance()
 		assert.NoError(t, err)
 
-		// Re-register step on new engine instance
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
-		// Wait for completion
 		afterRestart := waitForFlowStatusWithTimeoutAfter(
 			env, id, recoveryTimeout, func() {
 				assert.NoError(t, env.Engine.Start())
 			},
 		)
 
-		// Verify flow completed
 		assert.Equal(t, api.FlowCompleted, afterRestart.Status)
 
-		// Verify step completed after recovery
 		assert.Equal(t, api.StepCompleted, afterRestart.Executions[st.ID].Status)
 	})
 }

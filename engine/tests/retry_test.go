@@ -14,7 +14,6 @@ func TestRetryExhaustion(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// Create a step that will always fail
 		st := helpers.NewStepWithOutputs("failing-step", "result")
 		st.WorkConfig = &api.WorkConfig{
 			MaxRetries:  3,
@@ -24,7 +23,6 @@ func TestRetryExhaustion(t *testing.T) {
 
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
-		// Make the step always fail with a retryable error
 		env.MockClient.SetError(st.ID, api.ErrWorkNotCompleted)
 
 		pl := &api.ExecutionPlan{
@@ -39,10 +37,8 @@ func TestRetryExhaustion(t *testing.T) {
 		})
 		assert.Equal(t, api.FlowFailed, fl.Status)
 
-		// Verify step failed after exhausting retries
 		assert.Equal(t, api.StepFailed, fl.Executions[st.ID].Status)
 
-		// Verify the step was invoked initial + MaxRetries times (1 + 3 = 4)
 		invocations := env.MockClient.GetInvocations()
 		assert.Len(t, invocations, 4)
 	})

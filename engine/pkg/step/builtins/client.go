@@ -17,10 +17,9 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/engine/scheduler"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/log"
-	"github.com/argyll-systems/argyll/engine/pkg/util"
+	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
-// httpClient invokes step handlers over HTTP
 type httpClient struct {
 	httpClient *http.Client
 	timeout    time.Duration
@@ -36,8 +35,6 @@ var (
 )
 
 var endpointParamPattern = regexp.MustCompile(`\{([^{}]+)\}`)
-
-var retryableHTTPStatuses = util.SetOf(http.StatusRequestTimeout, http.StatusTooManyRequests)
 
 // NewHTTPClient creates a new HTTP client with the specified request timeout
 func NewHTTPClient(timeout time.Duration) Client {
@@ -135,7 +132,6 @@ func (c *httpClient) requestTimeout(timeoutMS int64) time.Duration {
 	return c.timeout
 }
 
-// sendActionArgs describes one HTTP action call
 type sendActionArgs struct {
 	step    *api.Step
 	action  *api.HTTPAction
@@ -182,7 +178,6 @@ func (c *httpClient) sendAction(a sendActionArgs) ([]byte, error) {
 	return c.sendRequest(a.step, c.requestTimeout(a.timeout), httpReq)
 }
 
-// postJSON posts a JSON body to url with the Argyll metadata headers, under the default timeout
 func (c *httpClient) postJSON(st *api.Step, url string, v any, meta api.Metadata) error {
 	data, err := json.Marshal(v)
 	if err != nil {
@@ -268,7 +263,7 @@ func parseResponse(st *api.Step, respBody []byte) (api.Args, error) {
 func httpError(status int, contentType string, body []byte) error {
 	problem := problemFromBody(contentType, body)
 	err := httpStatusError(status, problem)
-	if retryableHTTPStatus(status) {
+	if policy.RetryableHTTPStatus(status) {
 		return errors.Join(api.ErrWorkNotCompleted, err)
 	}
 	return err
@@ -279,10 +274,6 @@ func httpStatusError(status int, problem *api.ProblemDetails) error {
 		return fmt.Errorf("%w: status %d: %s", ErrHTTPError, status, problem)
 	}
 	return fmt.Errorf("%w: status %d", ErrHTTPError, status)
-}
-
-func retryableHTTPStatus(status int) bool {
-	return status >= http.StatusInternalServerError || retryableHTTPStatuses.Contains(status)
 }
 
 func problemFromBody(contentType string, body []byte) *api.ProblemDetails {

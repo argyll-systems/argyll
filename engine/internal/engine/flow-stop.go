@@ -21,7 +21,6 @@ var (
 	ErrPartialParentMetadata = errors.New("partial parent metadata")
 )
 
-// checkTerminal checks for flow completion or failure
 func (tx *flowTx) checkTerminal() error {
 	if err := tx.failAbandonedWork(); err != nil {
 		return err
@@ -30,7 +29,7 @@ func (tx *flowTx) checkTerminal() error {
 	if policy.FlowTerminal(fl.Status) {
 		return nil
 	}
-	if isFlowComplete(&fl) {
+	if policy.FlowComplete(&fl) {
 		if err := events.Raise(tx.FlowAggregator, api.EventTypeFlowCompleted,
 			api.FlowCompletedEvent{
 				FlowID: tx.flowID,
@@ -67,8 +66,6 @@ func (tx *flowTx) maybeDeactivate() error {
 	if err := call.Perform(tx.failAbandonedWork, tx.compensateFlow); err != nil {
 		return err
 	}
-	// Told before deactivating, since the parent decides the rollback. Both halves join one
-	// transaction, so the parent cannot miss the outcome
 	parent, err := tx.completeParentWork()
 	if err != nil {
 		return err
@@ -130,8 +127,6 @@ type parentReleasedArgs struct {
 	parent *api.FlowState
 }
 
-// parentReleased reports whether the parent can still order a rollback, from the state it settled
-// earlier in this same transaction
 func (*flowTx) parentReleased(args parentReleasedArgs) (bool, error) {
 	target := &parentWork{}
 	ok, err := parentMeta(args.flow, target)
@@ -146,7 +141,6 @@ func (*flowTx) parentReleased(args parentReleasedArgs) (bool, error) {
 	return policy.WorkRollbackSettled(work.Status), nil
 }
 
-// releaseChildFlows lets child flows held open by this one deactivate
 func (tx *flowTx) releaseChildFlows() error {
 	fl := tx.Value()
 	for sid, ex := range fl.Executions {
@@ -206,9 +200,7 @@ func (tx *flowTx) completeParentFlowWork(
 	return tx.flowTx(target.fs.FlowID, settle)
 }
 
-func (tx *flowTx) settleChildWork(
-	child api.FlowState, target *parentWork, usage api.Usage,
-) error {
+func (tx *flowTx) settleChildWork(child api.FlowState, target *parentWork, usage api.Usage) error {
 	if child.Status == api.FlowCompleted {
 		outputs := child.GetAttributes()
 		err := validateFlowOutputs(tx.Value().Plan.Steps[target.fs.StepID], outputs)
@@ -228,7 +220,7 @@ func (tx *flowTx) settleChildWork(
 // flowResult includes initial outputs of goals excluded as already satisfied
 func flowResult(fl *api.FlowState) api.Args {
 	res := api.Args{}
-	for _, sid := range startGoals(fl) {
+	for _, sid := range policy.StartGoals(fl) {
 		maps.Copy(res, fl.Executions[sid].Outputs)
 		for _, name := range fl.Plan.Excluded.Satisfied[sid] {
 			if value, ok := fl.FirstAttribute(name); ok {
@@ -239,7 +231,6 @@ func flowResult(fl *api.FlowState) api.Args {
 	return res
 }
 
-// getFailureReason extracts a failure reason from flow state
 func getFailureReason(fl *api.FlowState) string {
 	for sid, ex := range fl.Executions {
 		if policy.StepFailed(ex.Status) {

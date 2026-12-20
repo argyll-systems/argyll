@@ -404,7 +404,6 @@ func TestPendingRetryRecovers(t *testing.T) {
 			Steps: api.Steps{st.ID: st},
 		}
 
-		// State: work awaiting a retry whose deadline has already passed
 		assert.NoError(t, env.SeedStartedWork(fs, pl, tkn))
 		assert.NoError(t, env.RaiseFlowEvents(id,
 			helpers.FlowEvent{

@@ -359,7 +359,6 @@ func TestActiveCompensationDoesNotRestart(t *testing.T) {
 		id := api.FlowID("wf-comp-recover")
 		tkn := api.Token("work-d")
 
-		// State: failed flow with WorkCompensating already started
 		setupCompensatingFlow(setupCompensatingFlowArgs{
 			env:     env,
 			id:      id,
@@ -462,7 +461,6 @@ func TestCompRetryRunsOnHealthyPeer(t *testing.T) {
 			},
 		)
 
-		// Primary node is unhealthy for this step; peer is healthy
 		assert.NoError(t, env.Engine.UpdateStepHealth(st.ID, api.HealthUnhealthy, "offline"))
 		assert.NoError(t, peer.UpdateStepHealth(st.ID, api.HealthHealthy, ""))
 
@@ -556,7 +554,6 @@ func TestCompCompleteIdempotent(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, api.WorkCompensated, fl.Executions[st.ID].WorkItems[tkn].Status)
 
-		// Second call is a no-op because work is no longer comp-active
 		assert.NoError(t, env.Engine.CompleteCompensation(fs, tkn))
 
 		fl, err = env.Engine.GetFlowState(id)
@@ -589,7 +586,6 @@ func TestCompFailIdempotent(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, api.WorkCompFailed, fl.Executions[st.ID].WorkItems[tkn].Status)
 
-		// Second call is a no-op because work is no longer comp-active
 		assert.NoError(t, env.Engine.FailCompensation(fs, tkn, "boom again"))
 
 		fl, err = env.Engine.GetFlowState(id)
@@ -709,7 +705,6 @@ func TestLateCompCallbackSettlesPending(t *testing.T) {
 		}
 		tkn := api.Token("work-late")
 
-		// State: compensation waiting for its next attempt
 		setupCompensatingFlow(setupCompensatingFlowArgs{
 			env:     env,
 			id:      id,
@@ -726,7 +721,6 @@ func TestLateCompCallbackSettlesPending(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, api.WorkCompensated, fl.Executions[st.ID].WorkItems[tkn].Status)
 
-		// The scheduled retry now has nothing left to claim
 		assert.NoError(t, env.Engine.Start())
 		assert.NoError(t, env.Engine.RecoverFlow(id))
 		select {
@@ -760,7 +754,6 @@ func TestLateCompFailureSettlesPending(t *testing.T) {
 		}
 		tkn := api.Token("work-late-fail")
 
-		// State: compensation waiting for its next attempt
 		setupCompensatingFlow(setupCompensatingFlowArgs{
 			env:     env,
 			id:      id,
@@ -779,7 +772,6 @@ func TestLateCompFailureSettlesPending(t *testing.T) {
 		assert.Equal(t, api.WorkCompFailed, work.Status)
 		assert.Equal(t, "gone", work.Error)
 
-		// The scheduled retry now has nothing left to claim
 		assert.NoError(t, env.Engine.Start())
 		assert.NoError(t, env.Engine.RecoverFlow(id))
 		select {
@@ -820,7 +812,6 @@ func TestCompDispatchRecovery(t *testing.T) {
 		}
 		tkn := api.Token("work-recovery")
 
-		// State: failed flow with compensation waiting for its next attempt
 		setupCompensatingFlow(setupCompensatingFlowArgs{
 			env:     env,
 			id:      id,

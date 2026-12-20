@@ -69,7 +69,6 @@ func TestRegistryLookupMissing(t *testing.T) {
 
 func TestRegistryValidation(t *testing.T) {
 	reg := newRegistry(&testClient{})
-	// sync handler has no Validate func -- should return nil
 	err := reg.Validate(&api.Step{
 		Type: api.StepTypeService,
 		HTTP: &api.HTTPConfig{
@@ -81,7 +80,6 @@ func TestRegistryValidation(t *testing.T) {
 
 func TestRegistryHealthNil(t *testing.T) {
 	reg := newRegistry(&testClient{})
-	// sync handler has no Health func -- should return HealthUnknown
 	h, err := reg.Health(&api.Step{Type: api.StepTypeService})
 	assert.NoError(t, err)
 	assert.Equal(t, api.HealthUnknown, h.Status)
@@ -95,7 +93,6 @@ func TestRegistryHealthType(t *testing.T) {
 
 func TestRegistryChildrenNil(t *testing.T) {
 	reg := newRegistry(&testClient{})
-	// sync handler has no Children func -- should return nil
 	ids, err := reg.Children(&api.Step{Type: api.StepTypeService})
 	assert.NoError(t, err)
 	assert.Nil(t, ids)

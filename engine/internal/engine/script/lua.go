@@ -21,7 +21,6 @@ type (
 		preludeErr error
 	}
 
-	// compiledLua represents compiled Lua source
 	compiledLua struct {
 		bytecode []byte
 		names    luaNames
@@ -155,9 +154,7 @@ func (e *LuaEnv) installPrelude(L *lua.State) error {
 	return nil
 }
 
-func (e *LuaEnv) withCompiledResult(
-	c Compiled, inputs api.Args, onResult func(*lua.State),
-) error {
+func (e *LuaEnv) withCompiledResult(c Compiled, inputs api.Args, onResult func(*lua.State)) error {
 	proc := c.(*compiledLua)
 	st, err := e.getState()
 	if err != nil {
@@ -173,7 +170,6 @@ func (e *LuaEnv) withCompiledResult(
 		return err
 	}
 
-	// locals read the values already converted onto the receiver
 	pushLuaReceiver(L, withAliases(inputs, proc.names.aliases))
 	recv := L.Top()
 	for _, b := range proc.names.locals {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/events"
+	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
 type (
@@ -196,8 +197,6 @@ func (e *Engine) checkSchemaConsumers(cat *api.CatalogState, s *api.Schema) erro
 	return nil
 }
 
-// checkStepSchemas checks a Step's fixed values and scripts against the schemas of its typed
-// Attributes
 func (e *Engine) checkStepSchemas(schemas api.Schemas, st *api.Step) error {
 	compiled := map[api.Name]*jsonschema.Schema{}
 	for name := range st.Attributes {
@@ -302,8 +301,7 @@ func validateStepValues(schemas map[api.Name]*jsonschema.Schema, st *api.Step) e
 			args.value = attr.OptionalDefault()
 			args.detail = defaultDetail
 			args.pointer = fmt.Sprintf(defaultPointer, tok)
-			args.collected = attr.Collect() == api.InputCollectAll ||
-				attr.Collect() == api.InputCollectSome
+			args.collected = policy.CollectsList(attr.Collect())
 		default:
 			continue
 		}
@@ -364,8 +362,6 @@ func valueProblems(args valueProblemsArgs) api.ProblemErrors {
 	return res
 }
 
-// violationMessage says what a value should be to satisfy the schema keyword it violates, and what
-// it holds instead
 func violationMessage(k jsonschema.ErrorKind) string {
 	switch k := k.(type) {
 	case *kind.InvalidJsonValue:

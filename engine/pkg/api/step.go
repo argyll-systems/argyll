@@ -13,6 +13,9 @@ import (
 )
 
 type (
+	// Steps contains a map of Steps by their ID
+	Steps = Map[StepID, *Step]
+
 	// Step defines a flow step with its configuration, attributes, and execution details
 	Step struct {
 		Script      *ScriptConfig  `json:"script,omitempty"`
@@ -49,14 +52,14 @@ type (
 		Mode     ActionMode `json:"mode,omitempty"`
 	}
 
+	// Matcher evaluates a match script against one candidate value
+	Matcher func(*ScriptConfig, any) (bool, error)
+
 	// ScriptConfig configures script-based step execution
 	ScriptConfig struct {
 		Language string `json:"language"`
 		Source   string `json:"source"`
 	}
-
-	// Matcher evaluates a match script against one candidate value
-	Matcher func(*ScriptConfig, any) (bool, error)
 
 	// FlowConfig configures flow-based step execution
 	FlowConfig struct {
@@ -82,9 +85,6 @@ type (
 
 	// ActionMode defines how an HTTP action reports its result
 	ActionMode string
-
-	// Steps contains a map of Steps by their ID
-	Steps = Map[StepID, *Step]
 
 	// Tags holds optional step metadata for discovery and grouping as a set of opaque strings
 	Tags Slice[string]
@@ -243,7 +243,13 @@ func (s *Step) Sanitized() *Step {
 // WithWorkDefaults returns a copy of the step with zero-valued work fields filled in from defaults
 func (s *Step) WithWorkDefaults(defaults *WorkConfig) *Step {
 	res := s.Copy()
-	work := util.MutableCopy(res.WorkConfig)
+	res.WorkConfig = s.WorkConfig.WithDefaults(defaults)
+	return res
+}
+
+// WithDefaults fills unset work fields without changing the Step or its defaults
+func (c *WorkConfig) WithDefaults(defaults *WorkConfig) *WorkConfig {
+	work := util.MutableCopy(c)
 	if work.MaxRetries == 0 {
 		work.MaxRetries = defaults.MaxRetries
 	}
@@ -259,8 +265,7 @@ func (s *Step) WithWorkDefaults(defaults *WorkConfig) *Step {
 	if work.MemoTTL == 0 {
 		work.MemoTTL = defaults.MemoTTL
 	}
-	res.WorkConfig = work
-	return res
+	return work
 }
 
 // CanCompensate returns true if the step has compensation configured

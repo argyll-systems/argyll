@@ -23,11 +23,15 @@ func ValidateChild(
 			p.feeds[id] = feedRead{value: pl.FeedValues[id]}
 		}
 	}
-	if child == nil && p.newBuilder(&scope{init: pl.Init}).gateClosed(st) {
-		return nil, nil, nil
+	gate := policy.MatchUnknown
+	if child == nil {
+		gate = p.newBuilder(&scope{init: pl.Init}).gate(st).Status
 	}
-	if child == nil || goals == nil || !goals.Equal(&child.Goals) {
+	if !policy.ValidChildPlan(goals, child, gate) {
 		return nil, nil, fmt.Errorf("%w: invalid child plan for %s", api.ErrInvalidPlan, st.ID)
+	}
+	if child == nil {
+		return nil, nil, nil
 	}
 	init, unknown, err := p.childInit(st)
 	if err != nil {
@@ -61,14 +65,14 @@ func ValidateDependencies(
 			}
 			consumed.Add(name)
 			edges := pl.Attributes[name]
-			if edges != nil && len(edges.Providers) > 0 {
-				if !linked[name].Contains(sid) && !b.gateClosed(st) {
-					return fmt.Errorf("%w: missing consumer %s for %q",
-						api.ErrInvalidPlan, sid, name)
-				}
+			hasProviders := edges != nil && len(edges.Providers) > 0
+			if hasProviders && !linked[name].Contains(sid) && !b.gateClosed(st) {
+				return fmt.Errorf("%w: missing consumer %s for %q", api.ErrInvalidPlan, sid, name)
+			}
+			if hasProviders || required.Contains(name) {
 				continue
 			}
-			if !required.Contains(name) && b.needsExternalInput(st, attr) {
+			if b.needsExternalInput(st, attr) {
 				return fmt.Errorf("%w: step %s lacks required input %q",
 					api.ErrInvalidPlan, sid, name)
 			}
@@ -92,13 +96,12 @@ func ValidateDependencies(
 	return nil
 }
 
+// Avoid evaluating match scripts when the input needs no value
 func (b *builder) needsExternalInput(st *api.Step, attr *api.AttributeSpec) bool {
-	if !attr.IsRequired() || !policy.RequiredInputMissing(attr, false) {
+	if !policy.RequiredInputMissing(attr) {
 		return false
 	}
-	gate := b.gate(st)
-	return policy.MatchAllowsNormalDemand(gate.Status) ||
-		gate.Status == policy.MatchUnknown && policy.RequiredInputHasMatch(attr)
+	return policy.ExternalInput(attr, b.gate(st).Status, false)
 }
 
 // Each Step declares one role per name, already checked by ValidateStructure

@@ -15,20 +15,16 @@ func TestPredicateSkipping(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// Step A: No inputs, produces "valueA"
 		stepA := helpers.NewStepWithOutputs("step-a", "valueA")
 
-		// Step B: Has predicate that returns false, produces "valueB"
 		stepB := helpers.NewStepWithPredicate("step-b", api.ScriptLangLua, "return false", "valueB")
 		stepB.Attributes["valueA"] = &api.AttributeSpec{
 			Role: api.RoleRequired,
 		}
 
-		// Set mock responses (though B won't execute due to predicate)
 		env.MockClient.SetResponse("step-a", api.Args{"valueA": "from-A"})
 		env.MockClient.SetResponse("step-b", api.Args{"valueB": "from-B"})
 
-		// Create execution plan with step-b as goal (it will be skipped)
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{"step-b"}},
 			Steps: api.Steps{
@@ -58,19 +54,15 @@ func TestPredicateSkipping(t *testing.T) {
 		assert.Equal(t, api.StepSkipped, execB.Status)
 		assert.Equal(t, "predicate returned false", execB.Error)
 
-		// Verify step A completed
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-a"].Status)
 
-		// Verify step B was skipped
 		assert.Equal(t, api.StepSkipped, fl.Executions["step-b"].Status)
 
-		// Verify only step A was invoked (B's predicate prevented execution)
 		invocations := env.MockClient.GetInvocations()
 		assert.Len(t, invocations, 1)
 		assert.Contains(t, invocations, api.StepID("step-a"))
 		assert.NotContains(t, invocations, api.StepID("step-b"))
 
-		// Verify only step A's output attribute was set
 		assert.Equal(t, "from-A", fl.Attributes["valueA"][0].Value)
 		assert.NotContains(t, fl.Attributes, "valueB")
 	})

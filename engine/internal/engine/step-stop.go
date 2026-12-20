@@ -9,8 +9,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
-// checkStepCompletion checks if a specific step can complete (all work items done) and raises
-// appropriate completion or failure events
 func (tx *flowTx) checkStepCompletion(sid api.StepID) (bool, error) {
 	fl := tx.Value()
 	ex, ok := fl.Executions[sid]
@@ -55,7 +53,6 @@ func (tx *flowTx) checkStepCompletion(sid api.StepID) (bool, error) {
 	})
 }
 
-// failFinishedStep fails a Step whose work has finished, then delivers its metrics
 func (tx *flowTx) failFinishedStep(st *api.Step, ex *api.ExecutionState, reason string) error {
 	if err := events.Raise(tx.FlowAggregator, api.EventTypeStepFailed,
 		api.StepFailedEvent{
@@ -78,13 +75,12 @@ func (tx *flowTx) deliverMetrics(st *api.Step, outcome stepOutcome) error {
 	if err := tx.recordAttributes(st, tx.consumedOutputs(st, metrics, &fl)); err != nil {
 		return err
 	}
-	if outcome == outcomeFailed && st.Type == api.StepTypeFlow {
+	if policy.MetricsAwaitChildren(st.Type, fl.Executions[st.ID].Status) {
 		return tx.foldFlowStepMetrics(st.ID)
 	}
 	return tx.foldFeeds(st.ID, metrics)
 }
 
-// recordAttributes raises an attribute_set for each value a Step supplies to the Flow
 func (tx *flowTx) recordAttributes(st *api.Step, outputs api.Args) error {
 	for key, value := range outputs {
 		if err := events.Raise(tx.FlowAggregator, api.EventTypeAttributeSet,
@@ -103,7 +99,7 @@ func (tx *flowTx) recordAttributes(st *api.Step, outputs api.Args) error {
 
 func (tx *flowTx) consumedOutputs(st *api.Step, outputs api.Args, fl *api.FlowState) api.Args {
 	res := api.Args{}
-	goals := keptGoals(fl)
+	goals := policy.KeptGoals(fl)
 	if slices.Contains(goals, st.ID) {
 		for name, value := range outputs {
 			if fl.HasInit(name) {
@@ -114,7 +110,7 @@ func (tx *flowTx) consumedOutputs(st *api.Step, outputs api.Args, fl *api.FlowSt
 		return res
 	}
 
-	scope := goalScope(fl.Plan, goals)
+	scope := policy.GoalScope(fl.Plan, goals)
 	for name, value := range outputs {
 		attr := st.Attributes[name]
 		if attr.IsProducer() && tx.needsOutput(name, fl, scope, tx.Now()) {
@@ -139,8 +135,6 @@ func (tx *flowTx) handlePredicateFailure(sid api.StepID, inputs api.Args, err er
 	return tx.advanceFlow()
 }
 
-// settleStep records step outcomes and starts failed-step compensation before continuing work,
-// advancing the flow, or checking deactivation
 func (tx *flowTx) settleStep(sid api.StepID) error {
 	var completed bool
 	if policy.StepActive(tx.Value().Executions[sid].Status) {

@@ -17,10 +17,8 @@ func TestPartialFlowFailure(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// Step A: No inputs, produces "valueB" and "valueC"
 		stepA := helpers.NewStepWithOutputs("step-a", "valueB", "valueC")
 
-		// Step B: Requires "valueB", will fail
 		stepB := helpers.NewTestStepWithArgs([]api.Name{"valueB"}, nil)
 		stepB.ID = "step-b"
 		stepB.WorkConfig = &api.WorkConfig{
@@ -33,14 +31,12 @@ func TestPartialFlowFailure(t *testing.T) {
 			Role: api.RoleOutput,
 		}
 
-		// Step C: Requires "valueC", should complete successfully
 		stepC := helpers.NewTestStepWithArgs([]api.Name{"valueC"}, nil)
 		stepC.ID = "step-c"
 		stepC.Attributes["outputC"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		// Step D (Goal): Requires both "outputB" and "outputC"
 		stepD := helpers.NewTestStepWithArgs([]api.Name{"outputB", "outputC"}, nil)
 		stepD.ID = "step-d"
 		stepD.Attributes["result"] = &api.AttributeSpec{
@@ -52,7 +48,6 @@ func TestPartialFlowFailure(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(stepC))
 		assert.NoError(t, env.Engine.RegisterStep(stepD))
 
-		// Set mock responses
 		env.MockClient.SetResponse("step-a", api.Args{
 			"valueB": "b-val",
 			"valueC": "c-val",
@@ -69,7 +64,6 @@ func TestPartialFlowFailure(t *testing.T) {
 		env.MockClient.SetResponse("step-c", api.Args{"outputC": "C-result"})
 		env.MockClient.SetResponse("step-d", api.Args{"result": "done"})
 
-		// Create execution pl
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{"step-d"}},
 			Steps: api.Steps{
@@ -113,26 +107,20 @@ func TestPartialFlowFailure(t *testing.T) {
 
 		assert.Equal(t, api.FlowFailed, fl.Status)
 
-		// Verify step A completed (no dependencies, no errors)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-a"].Status)
 
-		// Verify step B failed (configured to fail)
 		assert.Equal(t, api.StepFailed, fl.Executions["step-b"].Status)
 
-		// Verify step C completed (independent of B's failure)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-c"].Status)
 
-		// Verify step D failed (depends on B which failed)
 		assert.Equal(t, api.StepFailed, fl.Executions["step-d"].Status)
 
-		// Verify attributes from successful steps were set
 		assert.Equal(t, "b-val", fl.Attributes["valueB"][0].Value)
 		assert.Equal(t, "c-val", fl.Attributes["valueC"][0].Value)
 		assert.Equal(t, "C-result", fl.Attributes["outputC"][0].Value)
 		assert.NotContains(t, fl.Attributes, "outputB")
 		assert.NotContains(t, fl.Attributes, "result")
 
-		// Verify correct steps were invoked
 		invocations := env.MockClient.GetInvocations()
 		assert.Contains(t, invocations, api.StepID("step-a"))
 		assert.Contains(t, invocations, api.StepID("step-b"))

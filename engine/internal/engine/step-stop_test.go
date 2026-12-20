@@ -16,13 +16,11 @@ func TestSetAttribute(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		testify.NoError(t, env.Engine.Start())
 
-		// Create a step that produces an output attribute
 		st := helpers.NewStepWithOutputs("output-step", "test_key")
 
 		err := env.Engine.RegisterStep(st)
 		testify.NoError(t, err)
 
-		// Configure mock to return the output value
 		env.MockClient.SetResponse("output-step", api.Args{
 			"test_key": "test_value",
 		})
@@ -206,7 +204,6 @@ func TestDuplicateFirstWins(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		testify.NoError(t, env.Engine.Start())
 
-		// Create two steps that both produce the same output attribute
 		stepA := helpers.NewStepWithOutputs("step-a", "shared_key")
 		stepB := helpers.NewStepWithOutputs("step-b", "shared_key")
 
@@ -215,11 +212,9 @@ func TestDuplicateFirstWins(t *testing.T) {
 		err = env.Engine.RegisterStep(stepB)
 		testify.NoError(t, err)
 
-		// Configure mock responses - step-a runs first and sets "first"
 		env.MockClient.SetResponse("step-a", api.Args{"shared_key": "first"})
 		env.MockClient.SetResponse("step-b", api.Args{"shared_key": "second"})
 
-		// Both steps are goals so both will execute
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{"step-a", "step-b"}},
 			Steps: api.Steps{
@@ -233,7 +228,6 @@ func TestDuplicateFirstWins(t *testing.T) {
 			testify.NoError(t, err)
 		})
 
-		// First value wins - duplicates are silently ignored
 		attrs := fl.GetAttributes()
 		testify.Contains(t, []string{"first", "second"}, attrs["shared_key"])
 	})

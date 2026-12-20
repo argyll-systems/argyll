@@ -9,6 +9,24 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
+func TestMetricsAwaitChildren(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		kind   api.StepType
+		status api.StepStatus
+		wait   bool
+	}{
+		{name: "completed", kind: api.StepTypeFlow, status: api.StepCompleted, wait: true},
+		{name: "failed", kind: api.StepTypeFlow, status: api.StepFailed, wait: true},
+		{name: "skipped", kind: api.StepTypeFlow, status: api.StepSkipped},
+		{name: "service", kind: api.StepTypeService, status: api.StepCompleted},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.wait, policy.MetricsAwaitChildren(tt.kind, tt.status))
+		})
+	}
+}
+
 func TestStepStatusPolicy(t *testing.T) {
 	assert.True(t, policy.StepPending(api.StepPending))
 	assert.True(t, policy.StepActive(api.StepActive))
@@ -22,6 +40,21 @@ func TestStepStatusPolicy(t *testing.T) {
 	assert.False(t, policy.StepSucceeded(api.StepSkipped))
 	assert.True(t, policy.StepTerminal(api.StepCompleted))
 	assert.True(t, policy.StepTerminal(api.StepFailed))
+}
+
+func TestWorkAcceptsCompCallback(t *testing.T) {
+	for status, accepted := range map[api.WorkStatus]bool{
+		api.WorkCompPending:  true,
+		api.WorkCompensating: true,
+		api.WorkCompensated:  true,
+		api.WorkCompFailed:   true,
+		api.WorkSucceeded:    false,
+		api.WorkFailed:       false,
+	} {
+		t.Run(string(status), func(t *testing.T) {
+			assert.Equal(t, accepted, policy.WorkAcceptsCompCallback(status))
+		})
+	}
 }
 
 func TestWorkStatusPolicy(t *testing.T) {

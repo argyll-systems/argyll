@@ -14,6 +14,11 @@ type WorkCompletion struct {
 	Failed       bool
 }
 
+// PredicateRejectedAll reports whether a predicate rejected every candidate in a nonempty set
+func PredicateRejectedAll(candidates []api.Args, accepted map[api.Token]api.Args) bool {
+	return len(candidates) > 0 && len(accepted) == 0
+}
+
 // StepParallelism returns the effective dispatch parallelism for a step. A missing, zero, or
 // negative setting means one work item at a time
 func StepParallelism(st *api.Step) int {
@@ -96,21 +101,28 @@ func WorkDeadline(st *api.Step, work *api.WorkState, fallback time.Duration) (ti
 	return work.StartedAt.Add(res), true
 }
 
+// CanDispatchLocally lets a Flow Step use its saved child plan regardless of preview health. Other
+// Steps wait only when their local handler is known to be unhealthy
+func CanDispatchLocally(kind api.StepType, health api.HealthStatus) bool {
+	return kind == api.StepTypeFlow || health != api.HealthUnhealthy
+}
+
+// HasWorkCapacity reports whether another work item fits within the Step's parallelism limit
+func HasWorkCapacity(st *api.Step, ex *api.ExecutionState) bool {
+	return CountActiveWorkItems(ex.WorkItems) < StepParallelism(st)
+}
+
 // WorkReadyToDispatch reports whether a step has a pending work item that can be claimed now,
 // respecting parallelism and any scheduled retry time
 func WorkReadyToDispatch(st *api.Step, ex *api.ExecutionState, when time.Time) bool {
-	if CountActiveWorkItems(ex.WorkItems) >= StepParallelism(st) {
+	if !HasWorkCapacity(st, ex) {
 		return false
 	}
 
 	for _, work := range ex.WorkItems {
-		if !WorkPending(work.Status) {
-			continue
+		if action, _ := RetryStartDecision(&work, when); action == RetryStartCheckPending {
+			return true
 		}
-		if !work.NextRetryAt.IsZero() && work.NextRetryAt.After(when) {
-			continue
-		}
-		return true
 	}
 
 	return false

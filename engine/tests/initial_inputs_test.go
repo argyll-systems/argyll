@@ -47,12 +47,10 @@ func TestInitialFlowInputs(t *testing.T) {
 			},
 		}
 
-		// Set up mock response for step A
 		env.MockClient.SetResponse(stepA.ID, api.Args{
 			"result": "computed from initial inputs",
 		})
 
-		// Start flow with initial inputs
 		initialInputs := api.InitArgs{
 			"initialValue": {"user-provided"},
 			"configValue":  {42},
@@ -64,29 +62,23 @@ func TestInitialFlowInputs(t *testing.T) {
 			assert.NoError(t, err)
 		})
 
-		// Verify flow completed successfully
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 
-		// Verify step A completed
 		execA := fl.Executions["step-a"]
 		assert.NotNil(t, execA)
 		assert.Equal(t, api.StepCompleted, execA.Status)
 
-		// Verify step A was invoked
 		invocations := env.MockClient.GetInvocations()
 		assert.Len(t, invocations, 1)
 		assert.Contains(t, invocations, api.StepID("step-a"))
 
-		// Verify final attributes contain initial values plus step A's output
 		assert.Equal(t, "user-provided", fl.Attributes["initialValue"][0].Value)
 		assert.EqualValues(t, 42, fl.Attributes["configValue"][0].Value)
 		assert.Equal(t, "computed from initial inputs", fl.Attributes["result"][0].Value)
 
-		// Verify initial attributes have no producing step (provenance = empty)
 		assert.Equal(t, api.StepID(""), fl.Attributes["initialValue"][0].Step)
 		assert.Equal(t, api.StepID(""), fl.Attributes["configValue"][0].Step)
 
-		// Verify step A's output has correct provenance
 		assert.Equal(t, api.StepID("step-a"), fl.Attributes["result"][0].Step)
 	})
 }

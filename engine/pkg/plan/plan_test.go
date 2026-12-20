@@ -598,7 +598,6 @@ func TestReceipts(t *testing.T) {
 	pl, err := createPlan(cat, []api.StepID{"step"}, api.InitArgs{})
 	assert.NoError(t, err)
 
-	// Verify plan was created successfully
 	assert.NotNil(t, pl)
 	assert.Len(t, pl.Steps, 1)
 }

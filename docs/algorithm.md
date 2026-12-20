@@ -926,6 +926,8 @@ A memoized result is the pending `memo_expired` task for a step definition and i
 
 ## Work retries and attempt deadlines
 
+HTTP responses with status 408, 429, or 500 through 599 are retryable. Cap retry delays before multiplying or shifting to avoid overflow.
+
 ```text
 RESOLVE_RETRY_CONFIG(step):
     start with engine defaults
@@ -941,7 +943,7 @@ RETRY_AT(work, config):
     linear:      delay := config.InitBackoff * (work.retryCount + 1)
     exponential: delay := config.InitBackoff * 2 ^ work.retryCount
     unknown backoff type: use fixed
-    delay := MIN(delay, config.MaxBackoff)
+    delay := MIN(delay, config.MaxBackoff, maximum whole milliseconds in a Go duration)
     RETURN tx.now + delay
 
 SCHEDULE_RETRY(step, token):

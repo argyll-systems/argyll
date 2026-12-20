@@ -46,27 +46,6 @@ const (
 	wsStateTimeout = 500 * time.Millisecond
 )
 
-func (e *testWebSocketEnv) Cleanup() {
-	if e.Conn != nil {
-		_ = e.Conn.Close()
-	}
-	if e.Server != nil {
-		e.Server.Close()
-	}
-	if e.Env != nil {
-		e.Env.Cleanup()
-	}
-}
-
-func (e *serverWebSocketEnv) Cleanup() {
-	if e.Conn != nil {
-		_ = e.Conn.Close()
-	}
-	if e.Server != nil {
-		e.Server.Close()
-	}
-}
-
 func TestSocket(t *testing.T) {
 	env := testWebSocket(t, nil)
 	defer env.Cleanup()
@@ -415,21 +394,18 @@ func TestStaleEventsFiltered(t *testing.T) {
 	item := subscribedItem(t, stateMsg)
 	assert.Equal(t, int64(1), item.Sequence)
 
-	// Send stale event (sequence 5 < minSequence 10)
 	err = env.Env.RaiseFlowEvents(id, helpers.FlowEvent{
 		Type: api.EventTypeFlowStarted,
 		Data: wsFlowStarted(id, "step-1"),
 	})
 	assert.NoError(t, err)
 
-	// Send fresh event (sequence 10 >= minSequence 10)
 	err = env.Env.RaiseFlowEvents(id, helpers.FlowEvent{
 		Type: api.EventTypeStepStarted,
 		Data: wsStepStarted(id, "step-1"),
 	})
 	assert.NoError(t, err)
 
-	// Should only receive the fresh event
 	var wsEvent api.WebSocketEvent
 	err = env.Conn.ReadJSON(&wsEvent)
 	assert.NoError(t, err)
@@ -858,6 +834,30 @@ func TestSocketClosesAtTokenExpiry(t *testing.T) {
 	assert.True(t, websocket.IsCloseError(err, websocket.ClosePolicyViolation))
 }
 
+// Cleanup closes the connection, server, and engine in that order
+func (e *testWebSocketEnv) Cleanup() {
+	if e.Conn != nil {
+		_ = e.Conn.Close()
+	}
+	if e.Server != nil {
+		e.Server.Close()
+	}
+	if e.Env != nil {
+		e.Env.Cleanup()
+	}
+}
+
+// Cleanup closes the connection before shutting down the server
+func (e *serverWebSocketEnv) Cleanup() {
+	if e.Conn != nil {
+		_ = e.Conn.Close()
+	}
+	if e.Server != nil {
+		e.Server.Close()
+	}
+}
+
+// Authenticate grants reader access until the configured expiry
 func (a expiringAuth) Authenticate(*http.Request) (*auth.Principal, error) {
 	return &auth.Principal{
 		Expires: a.expires,

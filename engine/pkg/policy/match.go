@@ -73,33 +73,12 @@ func MatchGateNames(st *api.Step) []api.Name {
 // RequiredMatchStepGate combines a step's required match gates, evaluated once each in name order.
 // An error outranks every decision, then UNMATCHED, then UNKNOWN, then MATCHED
 func RequiredMatchStepGate(facts RequiredMatchStep) (MatchGate, error) {
-	res := MatchGate{Status: MatchNotGated}
-	for _, name := range MatchGateNames(facts.Step) {
-		attr := facts.Step.Attributes[name]
-		decision, err := RequiredMatchStatus(RequiredMatchSpec{
-			Attr:     attr,
-			Values:   facts.Values(name),
-			Provider: facts.Providers(name),
-			Match:    facts.Match,
-		})
-		if err != nil {
-			return MatchGate{Status: MatchUnknown}, fmt.Errorf("%w: input %s", err, name)
-		}
-		switch decision {
-		case MatchUnmatched:
-			res.Unmatched = append(res.Unmatched, name)
-		case MatchUnknown:
-			res.Status = MatchUnknown
-		case MatchMatched:
-			if res.Status == MatchNotGated {
-				res.Status = MatchMatched
-			}
-		}
-	}
-	if len(res.Unmatched) > 0 {
-		res.Status = MatchUnmatched
-	}
-	return res, nil
+	return matchStepGate(facts, false)
+}
+
+// RuntimeMatchStepGate waits for terminal providers before testing each input for a skip
+func RuntimeMatchStepGate(facts RequiredMatchStep) (MatchGate, error) {
+	return matchStepGate(facts, true)
 }
 
 // RequiredInputHasMatch reports whether a required or feed input has a match predicate that gates
@@ -121,44 +100,24 @@ func RequiredMatchStatus(facts RequiredMatchSpec) (MatchStatus, error) {
 		return MatchUnknown, err
 	}
 
-	switch facts.Attr.Collect() {
-	case api.InputCollectNone:
-		if len(matched) > 0 {
-			return MatchUnmatched, nil
-		}
-		if facts.Provider.Terminal {
-			return MatchMatched, nil
-		}
-		return MatchUnknown, nil
-	case api.InputCollectLast:
-		if len(matched) > 0 && facts.Provider.Terminal {
-			return MatchMatched, nil
-		}
-		if facts.Provider.Terminal {
-			return MatchUnmatched, nil
-		}
-		return MatchUnknown, nil
-	case api.InputCollectAll:
-		if unmatched > 0 {
-			return MatchUnmatched, nil
-		}
-		if len(matched) > 0 && facts.Provider.Terminal &&
-			facts.Provider.AllSucceeded {
-			return MatchMatched, nil
-		}
-		if facts.Provider.Terminal {
-			return MatchUnmatched, nil
-		}
-		return MatchUnknown, nil
-	default:
-		if len(matched) > 0 {
-			return MatchMatched, nil
-		}
-		if facts.Provider.Terminal {
-			return MatchUnmatched, nil
-		}
-		return MatchUnknown, nil
+	collect := facts.Attr.Collect()
+	if collect == api.InputCollectNone && len(matched) > 0 {
+		return MatchUnmatched, nil
 	}
+	if collect == api.InputCollectAll && unmatched > 0 {
+		return MatchUnmatched, nil
+	}
+	// A collect:some gate opens on the first match, before the full list is ready
+	if collect == api.InputCollectSome {
+		collect = api.InputCollectFirst
+	}
+	if InputFulfilled(collect, len(matched), facts.Provider, false) {
+		return MatchMatched, nil
+	}
+	if facts.Provider.Terminal {
+		return MatchUnmatched, nil
+	}
+	return MatchUnknown, nil
 }
 
 // MatchAllowsNormalDemand reports whether a gate status allows non-gate required inputs to demand
@@ -204,4 +163,39 @@ func MatchCandidateValues(
 		unmatched++
 	}
 	return matched, unmatched, nil
+}
+
+func matchStepGate(facts RequiredMatchStep, terminalOnly bool) (MatchGate, error) {
+	res := MatchGate{Status: MatchNotGated}
+	for _, name := range MatchGateNames(facts.Step) {
+		providers := facts.Providers(name)
+		if terminalOnly && !providers.Terminal {
+			res.Status = MatchUnknown
+			continue
+		}
+		attr := facts.Step.Attributes[name]
+		decision, err := RequiredMatchStatus(RequiredMatchSpec{
+			Attr:     attr,
+			Values:   facts.Values(name),
+			Provider: providers,
+			Match:    facts.Match,
+		})
+		if err != nil {
+			return MatchGate{Status: MatchUnknown}, fmt.Errorf("%w: input %s", err, name)
+		}
+		switch decision {
+		case MatchUnmatched:
+			res.Unmatched = append(res.Unmatched, name)
+		case MatchUnknown:
+			res.Status = MatchUnknown
+		case MatchMatched:
+			if res.Status == MatchNotGated {
+				res.Status = MatchMatched
+			}
+		}
+	}
+	if len(res.Unmatched) > 0 {
+		res.Status = MatchUnmatched
+	}
+	return res, nil
 }

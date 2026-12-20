@@ -306,13 +306,17 @@ func (b *builder) computeSatisfiable(reachable []*api.Step) {
 				continue
 			}
 
-			b.satisfiable.Add(st.ID)
+			b.markSatisfiable(st)
 			progress = true
-			for name, attr := range st.Attributes {
-				if attr.IsProducer() {
-					b.available.Add(name)
-				}
-			}
+		}
+	}
+}
+
+func (b *builder) markSatisfiable(st *api.Step) {
+	b.satisfiable.Add(st.ID)
+	for name, attr := range st.Attributes {
+		if attr.IsProducer() {
+			b.available.Add(name)
 		}
 	}
 }
@@ -347,27 +351,18 @@ func (b *builder) collectStep(sid api.StepID) {
 
 	b.included.Add(sid)
 	gate := b.gate(st)
-	if policy.MatchAllowsStepSkip(gate.Status) {
-		for name, attr := range st.Attributes {
-			if attr.IsRequired() && policy.InputHasMatch(attr) && b.hasInit(name) {
-				b.missing.Add(name)
-			}
-		}
-		return
-	}
-	gateOpen := policy.MatchAllowsNormalDemand(gate.Status)
+	open := !policy.MatchAllowsStepSkip(gate.Status)
 	for _, name := range st.GetAllInputArgs() {
 		attr := st.Attributes[name]
-		external := attr.IsRequired() && (gateOpen || policy.RequiredInputHasMatch(attr))
-		if b.hasInit(name) {
+		declared := b.hasInit(name)
+		if open && declared {
 			b.markSatisfied(name)
-			if external {
-				b.missing.Add(name)
-			}
+		}
+		needsProviders := open && !declared
+		if needsProviders && b.includeProviders(name, attr) {
 			continue
 		}
-		provided := b.includeProviders(name, attr)
-		if external && policy.RequiredInputMissing(attr, provided) {
+		if policy.ExternalInput(attr, gate.Status, declared) {
 			b.missing.Add(name)
 		}
 	}

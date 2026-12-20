@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/events"
 	"github.com/argyll-systems/argyll/engine/pkg/flow"
 	"github.com/argyll-systems/argyll/engine/pkg/plan"
+	"github.com/argyll-systems/argyll/engine/pkg/policy"
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 	"github.com/argyll-systems/argyll/engine/pkg/util/call"
 )
@@ -33,7 +33,7 @@ func (e *Engine) StartFlow(req api.CreateFlowRequest) error {
 	}
 	fl, err := e.GetFlowState(req.ID)
 	if err == nil {
-		return startedFrom(fl.Plan, req.ExecutionPlanRequest)
+		return policy.CheckFlowRetry(fl.Plan, req.ExecutionPlanRequest)
 	}
 	if !errors.Is(err, api.ErrFlowNotFound) {
 		return err
@@ -45,7 +45,7 @@ func (e *Engine) StartFlow(req api.CreateFlowRequest) error {
 	opts := flow.Defaults(flow.WithTags(req.Tags))
 	return e.flowTx(req.ID, func(tx *flowTx) error {
 		if fl := tx.Value(); fl.ID != "" {
-			return startedFrom(fl.Plan, req.ExecutionPlanRequest)
+			return policy.CheckFlowRetry(fl.Plan, req.ExecutionPlanRequest)
 		}
 		return tx.startPlan(pl, opts)
 	})
@@ -133,7 +133,6 @@ func (e *Engine) validatePlan(
 	return plan.ValidateDependencies(pl, deferred, e.Matcher)
 }
 
-// planRequest builds a planning request over the current catalog, narrowed to a space when given
 func (e *Engine) planRequest(req api.ExecutionPlanRequest) (*plan.Request, error) {
 	cat, err := e.GetCatalogState()
 	if err != nil {
@@ -161,11 +160,11 @@ func (e *Engine) planRequest(req api.ExecutionPlanRequest) (*plan.Request, error
 
 func (tx *flowTx) startPlan(pl *api.ExecutionPlan, opts *flow.Options) error {
 	fl := tx.Value()
-	if fl.ID != "" && fl.Plan.Equal(pl) {
-		return nil
-	}
 	if fl.ID != "" {
-		return api.ErrFlowExists
+		return policy.CheckPlanRetry(policy.PlanRetryArgs{
+			Existing: fl.Plan,
+			Proposed: pl,
+		})
 	}
 	if err := call.Perform(
 		call.WithArg(validateParentMetadata, opts.Metadata),
@@ -220,9 +219,7 @@ func (e *Engine) flowTx(fid api.FlowID, fn func(*flowTx) error) error {
 	)
 }
 
-func (tx storeTx) flowTx(
-	fid api.FlowID, fn func(*flowTx) error,
-) (api.FlowState, error) {
+func (tx storeTx) flowTx(fid api.FlowID, fn func(*flowTx) error) (api.FlowState, error) {
 	return tx.Exec(tx.flowExec, events.FlowKey(fid),
 		func(_ api.FlowState, ag *FlowAggregator) error {
 			return fn(&flowTx{
@@ -234,34 +231,6 @@ func (tx storeTx) flowTx(
 	)
 }
 
-func startedFrom(pl *api.ExecutionPlan, req api.ExecutionPlanRequest) error {
-	same := pl.Goals.Equal(&req.Goals) && initArgsEqual(initArgsEqualArgs{
-		existing: pl.Init,
-		proposed: req.Init,
-	})
-	if same {
-		return nil
-	}
-	return api.ErrFlowExists
-}
-
 func childFlowID(parent api.FlowStep, tkn api.Token) api.FlowID {
 	return api.FlowID(fmt.Sprintf("%s:%s:%s", parent.FlowID, parent.StepID, tkn))
-}
-
-type initArgsEqualArgs struct {
-	existing api.InitArgs
-	proposed api.InitArgs
-}
-
-func initArgsEqual(args initArgsEqualArgs) bool {
-	existingJSON, err := json.Marshal(args.existing)
-	if err != nil {
-		return false
-	}
-	proposedJSON, err := json.Marshal(args.proposed)
-	if err != nil {
-		return false
-	}
-	return string(existingJSON) == string(proposedJSON)
 }

@@ -14,10 +14,8 @@ func TestMixedStepTypes(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// Step A (Sync HTTP): No inputs, produces "valueA"
 		stepA := helpers.NewStepWithOutputs("step-a", "valueA")
 
-		// Step B (Script): Require "valueA", produce "valueB" by mapping input
 		stepB := helpers.NewScriptStep(
 			"step-b", api.ScriptLangLua, `return {valueB = "transformed-" .. valueA}`, "valueB",
 		)
@@ -25,7 +23,6 @@ func TestMixedStepTypes(t *testing.T) {
 			Role: api.RoleRequired,
 		}
 
-		// Step C (Sync HTTP): Requires "valueB", produces "result"
 		stepC := helpers.NewTestStepWithArgs([]api.Name{"valueB"}, nil)
 		stepC.ID = "step-c"
 		stepC.Attributes["result"] = &api.AttributeSpec{
@@ -36,11 +33,9 @@ func TestMixedStepTypes(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(stepB))
 		assert.NoError(t, env.Engine.RegisterStep(stepC))
 
-		// Set mock responses (only for HTTP steps - script executes inline)
 		env.MockClient.SetResponse("step-a", api.Args{"valueA": "data"})
 		env.MockClient.SetResponse("step-c", api.Args{"result": "done"})
 
-		// Create execution plan with step-c as goal
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{"step-c"}},
 			Steps: api.Steps{
@@ -67,17 +62,14 @@ func TestMixedStepTypes(t *testing.T) {
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 
-		// Verify all steps completed
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-a"].Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-b"].Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-c"].Status)
 
-		// Verify attribute propagation and transformation
 		assert.Equal(t, "data", fl.Attributes["valueA"][0].Value)
 		assert.Equal(t, "transformed-data", fl.Attributes["valueB"][0].Value)
 		assert.Equal(t, "done", fl.Attributes["result"][0].Value)
 
-		// Verify HTTP steps invoked (script step executes inline, not via HTTP)
 		invocations := env.MockClient.GetInvocations()
 		assert.Len(t, invocations, 2)
 		assert.Contains(t, invocations, api.StepID("step-a"))

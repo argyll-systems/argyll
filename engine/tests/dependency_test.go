@@ -15,17 +15,14 @@ func TestDependencyChain(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// Step A: No inputs, produces "valueA"
 		stepA := helpers.NewStepWithOutputs("step-a", "valueA")
 
-		// Step B: Requires "valueA", produces "valueB"
 		stepB := helpers.NewTestStepWithArgs([]api.Name{"valueA"}, nil)
 		stepB.ID = "step-b"
 		stepB.Attributes["valueB"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		// Step C (Goal): Requires "valueB", produces "result"
 		stepC := helpers.NewTestStepWithArgs([]api.Name{"valueB"}, nil)
 		stepC.ID = "step-c"
 		stepC.Attributes["result"] = &api.AttributeSpec{
@@ -36,12 +33,10 @@ func TestDependencyChain(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(stepB))
 		assert.NoError(t, env.Engine.RegisterStep(stepC))
 
-		// Set mock responses
 		env.MockClient.SetResponse("step-a", api.Args{"valueA": "from-A"})
 		env.MockClient.SetResponse("step-b", api.Args{"valueB": "from-B"})
 		env.MockClient.SetResponse("step-c", api.Args{"result": "done"})
 
-		// Create execution plan with step-c as goal
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{"step-c"}},
 			Steps: api.Steps{
@@ -68,17 +63,14 @@ func TestDependencyChain(t *testing.T) {
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 
-		// Verify all steps completed
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-a"].Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-b"].Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-c"].Status)
 
-		// Verify attribute propagation
 		assert.Equal(t, "from-A", fl.Attributes["valueA"][0].Value)
 		assert.Equal(t, "from-B", fl.Attributes["valueB"][0].Value)
 		assert.Equal(t, "done", fl.Attributes["result"][0].Value)
 
-		// Verify invocation order (all should be invoked)
 		invocations := env.MockClient.GetInvocations()
 		assert.Len(t, invocations, 3)
 		assert.Contains(t, invocations, api.StepID("step-a"))
@@ -93,24 +85,20 @@ func TestDiamondDependencies(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// Step A: Produces both "valueB" and "valueC"
 		stepA := helpers.NewStepWithOutputs("step-a", "valueB", "valueC")
 
-		// Step B: Requires "valueB", produces "outputB"
 		stepB := helpers.NewTestStepWithArgs([]api.Name{"valueB"}, nil)
 		stepB.ID = "step-b"
 		stepB.Attributes["outputB"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		// Step C: Requires "valueC", produces "outputC"
 		stepC := helpers.NewTestStepWithArgs([]api.Name{"valueC"}, nil)
 		stepC.ID = "step-c"
 		stepC.Attributes["outputC"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		// Step D (Goal): Requires both "outputB" and "outputC"
 		stepD := helpers.NewTestStepWithArgs([]api.Name{"outputB", "outputC"}, nil)
 		stepD.ID = "step-d"
 		stepD.Attributes["final"] = &api.AttributeSpec{
@@ -122,7 +110,6 @@ func TestDiamondDependencies(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(stepC))
 		assert.NoError(t, env.Engine.RegisterStep(stepD))
 
-		// Set mock responses
 		env.MockClient.SetResponse("step-a", api.Args{
 			"valueB": "b-val",
 			"valueC": "c-val",
@@ -131,7 +118,6 @@ func TestDiamondDependencies(t *testing.T) {
 		env.MockClient.SetResponse("step-c", api.Args{"outputC": "C-result"})
 		env.MockClient.SetResponse("step-d", api.Args{"final": "done"})
 
-		// Create execution plan with step-d as goal
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{"step-d"}},
 			Steps: api.Steps{
@@ -167,20 +153,17 @@ func TestDiamondDependencies(t *testing.T) {
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 
-		// Verify all steps completed
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-a"].Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-b"].Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-c"].Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-d"].Status)
 
-		// Verify attribute propagation
 		assert.Equal(t, "b-val", fl.Attributes["valueB"][0].Value)
 		assert.Equal(t, "c-val", fl.Attributes["valueC"][0].Value)
 		assert.Equal(t, "B-result", fl.Attributes["outputB"][0].Value)
 		assert.Equal(t, "C-result", fl.Attributes["outputC"][0].Value)
 		assert.Equal(t, "done", fl.Attributes["final"][0].Value)
 
-		// Verify all steps were invoked
 		invocations := env.MockClient.GetInvocations()
 		assert.Len(t, invocations, 4)
 		assert.Contains(t, invocations, api.StepID("step-a"))

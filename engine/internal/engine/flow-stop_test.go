@@ -42,7 +42,6 @@ func TestCompleteFlow(t *testing.T) {
 		err := env.Engine.RegisterStep(st)
 		testify.NoError(t, err)
 
-		// Configure mock to return a result
 		env.MockClient.SetResponse("complete-step", api.Args{"result": "final"})
 
 		pl := &api.ExecutionPlan{
@@ -76,7 +75,6 @@ func TestFailFlow(t *testing.T) {
 			Steps: api.Steps{st.ID: st},
 		}
 
-		// Wait for flow to fail automatically
 		env.WaitFor(wait.FlowFailed("wf-fail"), func() {
 			err = env.Engine.StartPlan("wf-fail", pl)
 			testify.NoError(t, err)
@@ -556,48 +554,6 @@ func TestParentNotificationRetries(t *testing.T) {
 	)
 }
 
-func (b *parentWriteBackend) Append(reqs ...timebox.AppendRequest) error {
-	for _, req := range reqs {
-		if err := b.beforeAppend(req); err != nil {
-			return err
-		}
-	}
-	return b.Backend.Append(reqs...)
-}
-
-func metaFlowID(meta api.Metadata) api.FlowID {
-	switch val := meta[api.MetaParentFlowID].(type) {
-	case api.FlowID:
-		return val
-	case string:
-		return api.FlowID(val)
-	default:
-		return ""
-	}
-}
-
-func metaStepID(meta api.Metadata) api.StepID {
-	switch val := meta[api.MetaParentStepID].(type) {
-	case api.StepID:
-		return val
-	case string:
-		return api.StepID(val)
-	default:
-		return ""
-	}
-}
-
-func metaToken(meta api.Metadata) api.Token {
-	switch val := meta[api.MetaParentWorkToken].(type) {
-	case api.Token:
-		return val
-	case string:
-		return api.Token(val)
-	default:
-		return ""
-	}
-}
-
 // TestParentSettledAtomically proves the child's outcome and the parent's work item now commit
 // together. A failing parent write must leave the child unchanged, rather than committing the child
 // and losing the notification
@@ -829,6 +785,49 @@ func TestFlowStepMetricsFoldAfterChildDeactivates(t *testing.T) {
 		})
 		testify.EqualValues(t, map[string]any{"input_tokens": 10.0}, feedTotal(t, env))
 	})
+}
+
+// Append runs the parent write check before committing the batch
+func (b *parentWriteBackend) Append(reqs ...timebox.AppendRequest) error {
+	for _, req := range reqs {
+		if err := b.beforeAppend(req); err != nil {
+			return err
+		}
+	}
+	return b.Backend.Append(reqs...)
+}
+
+func metaFlowID(meta api.Metadata) api.FlowID {
+	switch val := meta[api.MetaParentFlowID].(type) {
+	case api.FlowID:
+		return val
+	case string:
+		return api.FlowID(val)
+	default:
+		return ""
+	}
+}
+
+func metaStepID(meta api.Metadata) api.StepID {
+	switch val := meta[api.MetaParentStepID].(type) {
+	case api.StepID:
+		return val
+	case string:
+		return api.StepID(val)
+	default:
+		return ""
+	}
+}
+
+func metaToken(meta api.Metadata) api.Token {
+	switch val := meta[api.MetaParentWorkToken].(type) {
+	case api.Token:
+		return val
+	case string:
+		return api.Token(val)
+	default:
+		return ""
+	}
 }
 
 // startLeafWork starts a flow reaching its async leaves through sub-flows and returns each leaf's

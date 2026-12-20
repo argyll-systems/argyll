@@ -8,7 +8,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/log"
 )
 
-// stepOutcome is how a measured Step finished
 type stepOutcome int
 
 const (
@@ -88,7 +87,6 @@ func workMetric(items api.WorkItems) map[string]any {
 	return res
 }
 
-// workUsage is the usage metric of a Step's work items, nil when none reported any
 func workUsage(items api.WorkItems) map[string]any {
 	sum := sumUsage(items)
 	if sum == nil {
@@ -101,7 +99,6 @@ func workUsage(items api.WorkItems) map[string]any {
 	return res
 }
 
-// sumUsage sums the usage work items reported, nil when none reported any
 func sumUsage(items api.WorkItems) api.Usage {
 	var res api.Usage
 	for _, work := range items {
@@ -110,7 +107,6 @@ func sumUsage(items api.WorkItems) api.Usage {
 	return res
 }
 
-// attemptsMetric counts every invocation across a Step's work items, retries included
 func attemptsMetric(items api.WorkItems) map[string]any {
 	total := 0
 	lo := 0

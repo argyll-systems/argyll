@@ -13,8 +13,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/events"
 )
 
-// lookupMemoized returns the outputs of an earlier successful work item for a memoized Step
-// definition and inputs
 func (tx *flowTx) lookupMemoized(st *api.Step, inputs api.Args) (api.Args, bool, error) {
 	if st.DefaultedHandling() != api.HandlingMemoized {
 		return nil, false, nil
@@ -34,7 +32,6 @@ func (tx *flowTx) lookupMemoized(st *api.Step, inputs api.Args) (api.Args, bool,
 	return outputs, true, nil
 }
 
-// applyMemoized succeeds a work item with memoized outputs
 func (tx *flowTx) applyMemoized(sid api.StepID, tkn api.Token, outputs api.Args) error {
 	if err := tx.checkWorkTransition(sid, tkn, api.WorkSucceeded); err != nil {
 		return err

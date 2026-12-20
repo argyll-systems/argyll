@@ -177,7 +177,6 @@ func (e *Engine) openStores(open OpenBackend) error {
 	return nil
 }
 
-// publish hands committed events to the engine and then to subscribers
 func (e *Engine) publish(evs ...*timebox.Event) {
 	e.HandleCommitted(evs...)
 	e.eventHub.Publish(evs...)

@@ -71,7 +71,6 @@ func lookupWork(eng CallbackEngine, req *CallbackRequest) (api.WorkState, error)
 	if !ok {
 		return api.WorkState{}, fmt.Errorf("%w: %s", ErrCallbackExecutionNotFound, sid)
 	}
-	// Check if token matches a work item
 	work, ok := ex.WorkItems[req.Token]
 	if !ok {
 		return api.WorkState{}, fmt.Errorf("%w: %s", api.ErrWorkItemNotFound, req.Token)
@@ -88,13 +87,11 @@ func hasCallbackHash(work *api.WorkState, hash string) bool {
 	})
 }
 
-// invokeCallback settles the work item: a problem retries when its status is retryable and fails
-// otherwise
 func invokeCallback(eng CallbackEngine, req *CallbackRequest) error {
 	switch {
 	case req.Problem == nil:
 		return eng.CompleteWork(req.FlowStep, req.Token, req.Outputs, req.Usage)
-	case retryableHTTPStatus(req.Problem.Status):
+	case policy.RetryableHTTPStatus(req.Problem.Status):
 		return eng.RetryWork(req.FlowStep, req.Token, req.Problem, req.Usage)
 	default:
 		return eng.FailWork(req.FlowStep, req.Token, req.Problem, req.Usage)
@@ -102,9 +99,7 @@ func invokeCallback(eng CallbackEngine, req *CallbackRequest) error {
 }
 
 func compensateCallback(eng CallbackEngine, req *CallbackRequest, status api.WorkStatus) error {
-	if !policy.WorkCompUnsettled(status) &&
-		status != api.WorkCompensated &&
-		status != api.WorkCompFailed {
+	if !policy.WorkAcceptsCompCallback(status) {
 		return fmt.Errorf("%w: %s", ErrCallbackNotCompensating, status)
 	}
 	if req.Problem == nil {
@@ -113,7 +108,6 @@ func compensateCallback(eng CallbackEngine, req *CallbackRequest, status api.Wor
 	return eng.FailCompensation(req.FlowStep, req.Token, req.Problem.Error())
 }
 
-// ignoreDuplicate accepts an outcome for a work item that has already settled
 func ignoreDuplicate(err error) error {
 	if errors.Is(err, api.ErrInvalidWorkTransition) {
 		return nil

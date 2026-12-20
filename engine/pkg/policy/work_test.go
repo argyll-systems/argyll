@@ -12,6 +12,41 @@ import (
 
 const deadlineFallback = 30 * time.Second
 
+func TestCanDispatchLocally(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		kind   api.StepType
+		health api.HealthStatus
+		local  bool
+	}{
+		{name: "preview", kind: api.StepTypeFlow, health: api.HealthUnhealthy, local: true},
+		{name: "unknown", kind: api.StepTypeService, health: api.HealthUnknown, local: true},
+		{name: "unhealthy", kind: api.StepTypeService, health: api.HealthUnhealthy},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.local, policy.CanDispatchLocally(tt.kind, tt.health))
+		})
+	}
+}
+
+func TestPredicateRejectedAll(t *testing.T) {
+	items := []api.Args{{}}
+	for _, tt := range []struct {
+		name       string
+		candidates []api.Args
+		accepted   map[api.Token]api.Args
+		rejected   bool
+	}{
+		{name: "empty expansion"},
+		{name: "all rejected", candidates: items, rejected: true},
+		{name: "accepted", candidates: items, accepted: map[api.Token]api.Args{"ok": {}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.rejected, policy.PredicateRejectedAll(tt.candidates, tt.accepted))
+		})
+	}
+}
+
 func TestStepParallelism(t *testing.T) {
 	assert.Equal(t, 1, policy.StepParallelism(&api.Step{}))
 	assert.Equal(t, 1, policy.StepParallelism(&api.Step{
@@ -87,7 +122,6 @@ func TestWorkDeadline(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, started.Add(5*time.Second), at)
 
-	// Async uses the same value, where it bounds the callback
 	async := &api.Step{
 		ID:   "async-step",
 		Type: api.StepTypeService,
@@ -105,7 +139,6 @@ func TestWorkDeadline(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, started.Add(5*time.Second), at)
 
-	// An unset timeout falls back the way the client does
 	bare := &api.Step{
 		ID:   "bare-step",
 		Type: api.StepTypeService,
@@ -194,7 +227,6 @@ func TestNoWorkDeadline(t *testing.T) {
 		HTTP: &api.HTTPConfig{Invoke: api.HTTPAction{Timeout: 5000}},
 	}
 
-	// Without a fallback there is nothing to derive a deadline from
 	script := &api.Step{
 		ID:   "script-step",
 		Type: api.StepTypeScript,
@@ -205,7 +237,6 @@ func TestNoWorkDeadline(t *testing.T) {
 	_, ok = policy.WorkDeadline(nil, active, deadlineFallback)
 	assert.False(t, ok)
 
-	// Nothing is in flight, so nothing is awaited
 	_, ok = policy.WorkDeadline(http, &api.WorkState{
 		Status:    api.WorkPending,
 		StartedAt: started,
@@ -232,7 +263,6 @@ func TestWorkReadyToDispatch(t *testing.T) {
 		WorkItems: api.WorkItems{"a": {Status: api.WorkPending}},
 	}, now))
 
-	// Parallelism is already spent on an active item
 	assert.False(t, policy.WorkReadyToDispatch(st, &api.ExecutionState{
 		WorkItems: api.WorkItems{
 			"a": {Status: api.WorkActive},
@@ -240,7 +270,6 @@ func TestWorkReadyToDispatch(t *testing.T) {
 		},
 	}, now))
 
-	// Pending, but not until its retry time arrives
 	assert.False(t, policy.WorkReadyToDispatch(st, &api.ExecutionState{
 		WorkItems: api.WorkItems{
 			"a": {

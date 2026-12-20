@@ -63,7 +63,6 @@ func (s *Server) lookupIsFinal() bool {
 	return state == string(raft.StateLeader) || state == roleUnknown
 }
 
-// callbackRequest reads an Agent outcome or an HTTP step's callback
 func callbackRequest(c *gin.Context) (builtins.CallbackRequest, error) {
 	req := builtins.CallbackRequest{
 		FlowStep: api.FlowStep{

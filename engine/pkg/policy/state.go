@@ -39,6 +39,14 @@ func StepFailed(status api.StepStatus) bool {
 	return status == api.StepFailed
 }
 
+// MetricsAwaitChildren reports whether a Step's Feed metrics must wait for final child usage
+func MetricsAwaitChildren(kind api.StepType, status api.StepStatus) bool {
+	if kind != api.StepTypeFlow {
+		return false
+	}
+	return StepSucceeded(status) || StepFailed(status)
+}
+
 // WorkCanTransition reports whether a work item status change is valid
 func WorkCanTransition(args TransitionArgs[api.WorkStatus]) bool {
 	return WorkTransitions.CanTransition(args)
@@ -94,6 +102,11 @@ func WorkCompUnsettled(status api.WorkStatus) bool {
 	return WorkCompPending(status) || WorkCompActive(status)
 }
 
+// WorkAcceptsCompCallback includes settled compensation attempts so duplicate callbacks succeed
+func WorkAcceptsCompCallback(status api.WorkStatus) bool {
+	return WorkCompUnsettled(status) || workCompSettled(status)
+}
+
 // WorkAcceptsResult reports whether a work item can still take an outcome
 func WorkAcceptsResult(status api.WorkStatus) bool {
 	return status == api.WorkPending ||
@@ -103,13 +116,15 @@ func WorkAcceptsResult(status api.WorkStatus) bool {
 
 // WorkRollbackSettled reports whether a rollback can no longer be requested
 func WorkRollbackSettled(status api.WorkStatus) bool {
-	return status == api.WorkFailed ||
-		status == api.WorkCompensated ||
-		status == api.WorkCompFailed
+	return status == api.WorkFailed || workCompSettled(status)
 }
 
 // WorkEffectStands reports whether a work item's effect remains in place, which includes work whose
 // compensation failed
 func WorkEffectStands(status api.WorkStatus) bool {
 	return WorkSucceeded(status) || status == api.WorkCompFailed
+}
+
+func workCompSettled(status api.WorkStatus) bool {
+	return status == api.WorkCompensated || status == api.WorkCompFailed
 }

@@ -10,12 +10,102 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
+func TestExternalInput(t *testing.T) {
+	plain := &api.AttributeSpec{Role: api.RoleRequired}
+	optional := &api.AttributeSpec{Role: api.RoleOptional}
+	cfg := &api.ScriptConfig{Source: "true"}
+	gated := requiredMatch(cfg, api.InputCollectFirst)
+	none := requiredMatch(cfg, api.InputCollectNone)
+
+	for _, tt := range []struct {
+		name     string
+		input    *api.AttributeSpec
+		gate     policy.MatchStatus
+		declared bool
+		external bool
+	}{
+		{name: "optional", input: optional, gate: policy.MatchMatched, declared: true},
+		{name: "required", input: plain, gate: policy.MatchNotGated, external: true},
+		{name: "deferred", input: plain, gate: policy.MatchUnknown, declared: true},
+		{name: "gate input", input: gated, gate: policy.MatchUnknown, external: true},
+		{name: "closed", input: gated, gate: policy.MatchUnmatched},
+		{name: "init", input: gated, gate: policy.MatchUnmatched, declared: true, external: true},
+		{name: "none", input: none, gate: policy.MatchMatched},
+		{name: "none init", input: none, gate: policy.MatchMatched, declared: true, external: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.external, policy.ExternalInput(tt.input, tt.gate, tt.declared))
+		})
+	}
+}
+
+func TestCollectsList(t *testing.T) {
+	for collect, list := range map[api.InputCollect]bool{
+		api.InputCollectSome:  true,
+		api.InputCollectAll:   true,
+		api.InputCollectFirst: false,
+		api.InputCollectLast:  false,
+		api.InputCollectNone:  false,
+	} {
+		t.Run(string(collect), func(t *testing.T) {
+			assert.Equal(t, list, policy.CollectsList(collect))
+		})
+	}
+}
+
+func TestOptionalFallback(t *testing.T) {
+	open := policy.ProviderSummary{AllCollectable: true}
+	done := terminalProvider()
+	for _, tt := range []struct {
+		name     string
+		collect  api.InputCollect
+		state    policy.ProviderSummary
+		count    int
+		expired  bool
+		fallback bool
+	}{
+		{name: "expired", collect: api.InputCollectAll, state: open, expired: true, fallback: true},
+		{name: "pending", collect: api.InputCollectAll, state: open},
+		{name: "impossible", collect: api.InputCollectAll, fallback: true},
+		{name: "present", collect: api.InputCollectNone, count: 1, fallback: true},
+		{name: "absent", collect: api.InputCollectNone},
+		{name: "more possible", collect: api.InputCollectLast, count: 1},
+		{name: "done", collect: api.InputCollectLast, state: done, fallback: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := policy.OptionalFallback(tt.collect, tt.expired, tt.count, tt.state)
+			assert.Equal(t, tt.fallback, got)
+		})
+	}
+}
+
+func TestRequiredCompletion(t *testing.T) {
+	first := api.Completion{Seq: 1}
+	last := api.Completion{Seq: 2}
+	ex := api.Executions{"a": {Completion: first}}
+	values := []*api.AttributeValue{{Step: "a"}}
+	for collect, want := range map[api.InputCollect]api.Completion{
+		api.InputCollectFirst: first,
+		api.InputCollectAll:   last,
+	} {
+		t.Run(string(collect), func(t *testing.T) {
+			assert.Equal(t, want, policy.RequiredCompletion(collect, values, last, ex))
+		})
+	}
+}
+
 func TestRequiresAllProviders(t *testing.T) {
-	assert.True(t, policy.RequiresAllProviders(api.InputCollectAll))
-	assert.False(t, policy.RequiresAllProviders(api.InputCollectFirst))
-	assert.False(t, policy.RequiresAllProviders(api.InputCollectLast))
-	assert.False(t, policy.RequiresAllProviders(api.InputCollectSome))
-	assert.False(t, policy.RequiresAllProviders(api.InputCollectNone))
+	for collect, all := range map[api.InputCollect]bool{
+		api.InputCollectAll:   true,
+		api.InputCollectFirst: false,
+		api.InputCollectLast:  false,
+		api.InputCollectSome:  false,
+		api.InputCollectNone:  false,
+	} {
+		t.Run(string(collect), func(t *testing.T) {
+			assert.Equal(t, all, policy.RequiresAllProviders(collect))
+		})
+	}
 }
 
 func TestCollectWindow(t *testing.T) {
@@ -124,15 +214,19 @@ func TestInitBlocksRuntime(t *testing.T) {
 }
 
 func TestRequiredInputMissing(t *testing.T) {
-	attr := func(collect api.InputCollect) *api.AttributeSpec {
-		return &api.AttributeSpec{
-			Role:     api.RoleRequired,
-			Required: &api.RequiredConfig{Collect: collect},
-		}
+	for _, tt := range []struct {
+		name    string
+		input   *api.AttributeSpec
+		missing bool
+	}{
+		{name: "first", input: requiredMatch(nil, api.InputCollectFirst), missing: true},
+		{name: "none", input: requiredMatch(nil, api.InputCollectNone)},
+		{name: "optional", input: &api.AttributeSpec{Role: api.RoleOptional}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.missing, policy.RequiredInputMissing(tt.input))
+		})
 	}
-	assert.False(t, policy.RequiredInputMissing(attr(api.InputCollectFirst), true))
-	assert.False(t, policy.RequiredInputMissing(attr(api.InputCollectNone), false))
-	assert.True(t, policy.RequiredInputMissing(attr(api.InputCollectFirst), false))
 }
 
 func TestProviderOutputNeeded(t *testing.T) {

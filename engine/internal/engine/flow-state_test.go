@@ -125,8 +125,7 @@ func TestGoalBlocked(t *testing.T) {
 			},
 		},
 		Executions: api.Executions{
-			"goal": {Status: api.StepPending},
-			// provider failed, so required input cannot be satisfied
+			"goal":     {Status: api.StepPending},
 			"provider": {Status: api.StepFailed},
 		},
 	}
@@ -385,13 +384,11 @@ func TestGetAttributes(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// Create a step that produces multiple output attributes
 		st := helpers.NewStepWithOutputs("step-attrs", "key1", "key2")
 
 		err := env.Engine.RegisterStep(st)
 		assert.NoError(t, err)
 
-		// Configure mock to return multiple output values
 		env.MockClient.SetResponse("step-attrs", api.Args{
 			"key1": "value1",
 			"key2": float64(42),

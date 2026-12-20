@@ -120,7 +120,6 @@ func bindJSON[T api.Sanitizer[T]](c *gin.Context, limit int64) (T, bool) {
 	return v.Sanitized(), true
 }
 
-// sanitizedParam reads a path parameter as a sanitized ID
 func sanitizedParam[T ~string](c *gin.Context, name string) T {
 	return api.SanitizeID(T(c.Param(name)))
 }

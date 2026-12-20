@@ -278,124 +278,6 @@ func TestServiceCallbackKeepsRawOutputs(t *testing.T) {
 	})
 }
 
-// dispatchedSecret returns the callback secret the engine handed the step's last invocation
-func dispatchedSecret(t *testing.T, env *testServerEnv, sid api.StepID) string {
-	t.Helper()
-	assert.True(t, env.MockClient.WaitForInvocation(sid, time.Second))
-	url, _ := env.MockClient.LastMetadata(sid)[api.MetaWebhookURL].(string)
-	return url[strings.LastIndexByte(url, '/')+1:]
-}
-
-func postCallback(env *testServerEnv, path string, body io.Reader) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, path, body)
-	req.Header.Set("Content-Type", api.JSONContentType)
-	w := httptest.NewRecorder()
-	env.Server.SetupRoutes().ServeHTTP(w, req)
-	return w
-}
-
-func seedActiveWebhook(
-	t *testing.T, env *testServerEnv, stepType api.StepType,
-) (api.FlowStep, api.Token) {
-	t.Helper()
-	st := &api.Step{
-		ID:   "active-step",
-		Type: stepType,
-	}
-	fs := api.FlowStep{
-		FlowID: "active-flow",
-		StepID: st.ID,
-	}
-	tkn := api.Token("work")
-	assert.NoError(t, env.SeedStartedWork(fs, &api.ExecutionPlan{
-		Goals: api.Goals{Steps: []api.StepID{st.ID}},
-		Steps: api.Steps{st.ID: st},
-	}, tkn))
-	return fs, tkn
-}
-
-func seedCompensatingWebhook(
-	t *testing.T, env *testServerEnv, name string,
-) (api.FlowStep, api.Token) {
-	t.Helper()
-	id := api.FlowID(name + "-flow")
-	tkn := api.Token("work")
-	st := &api.Step{
-		ID:   api.StepID(name + "-step"),
-		Type: api.StepTypeService,
-	}
-	pl := &api.ExecutionPlan{
-		Goals: api.Goals{Steps: []api.StepID{st.ID}},
-		Steps: api.Steps{st.ID: st},
-	}
-	events := []helpers.FlowEvent{
-		{
-			Type: api.EventTypeFlowStarted,
-			Data: api.FlowStartedEvent{
-				FlowID: id,
-				Plan:   pl,
-			},
-		},
-		{
-			Type: api.EventTypeStepStarted,
-			Data: api.StepStartedEvent{
-				FlowID:    id,
-				StepID:    st.ID,
-				Inputs:    api.Args{},
-				WorkItems: map[api.Token]api.Args{tkn: {}},
-			},
-		},
-		{
-			Type: api.EventTypeWorkStarted,
-			Data: api.WorkStartedEvent{
-				FlowID:   id,
-				StepID:   st.ID,
-				Token:    tkn,
-				Inputs:   api.Args{},
-				Callback: api.CallbackHash(api.ActionInvoke, helpers.CallbackSecret),
-			},
-		},
-		{
-			Type: api.EventTypeWorkSucceeded,
-			Data: api.WorkSucceededEvent{
-				FlowID:  id,
-				StepID:  st.ID,
-				Token:   tkn,
-				Outputs: api.Args{},
-			},
-		},
-		{
-			Type: api.EventTypeStepFailed,
-			Data: api.StepFailedEvent{
-				FlowID: id,
-				StepID: st.ID,
-				Error:  "forced failure",
-			},
-		},
-		{
-			Type: api.EventTypeFlowFailed,
-			Data: api.FlowFailedEvent{
-				FlowID: id,
-				Error:  "forced failure",
-			},
-		},
-		{
-			Type: api.EventTypeCompStarted,
-			Data: api.CompStartedEvent{
-				FlowID:   id,
-				StepID:   st.ID,
-				Token:    tkn,
-				Callback: api.CallbackHash(api.ActionCompensate, helpers.CallbackSecret),
-			},
-		},
-	}
-	assert.NoError(t, env.RaiseFlowEvents(id, events...))
-	return api.FlowStep{
-		FlowID: id,
-		StepID: st.ID,
-	}, tkn
-}
-
 func TestHookInvalidWorkItem(t *testing.T) {
 	withTestServerEnv(t, func(env *testServerEnv) {
 		assert.NoError(t, env.Engine.Start())
@@ -558,7 +440,6 @@ func TestHookCompleteTwice(t *testing.T) {
 		assert.Equal(t, 200, w.Code)
 		assert.Equal(t, api.StepCompleted, ex.Status)
 
-		// Second webhook call with same token is a duplicate terminal callback
 		body, _ = json.Marshal(api.Args{"output": "value2"})
 		req = httptest.NewRequest("POST",
 			"/callbacks/double-complete-flow/"+string(st.ID)+"/"+
@@ -621,7 +502,6 @@ func TestHookFailTwice(t *testing.T) {
 			break
 		}
 
-		// First FailWork should succeed
 		body, _ := json.Marshal(api.NewProblem(http.StatusUnprocessableEntity, "error1"))
 		req := httptest.NewRequest("POST",
 			"/callbacks/double-fail-flow/"+string(st.ID)+"/"+
@@ -635,7 +515,6 @@ func TestHookFailTwice(t *testing.T) {
 
 		assert.Equal(t, 200, w.Code)
 
-		// Second FailWork with same token should be rejected (400)
 		body, _ = json.Marshal(api.NewProblem(http.StatusUnprocessableEntity, "error2"))
 		req = httptest.NewRequest("POST",
 			"/callbacks/double-fail-flow/"+string(st.ID)+"/"+
@@ -857,4 +736,122 @@ func TestHookInvalidJSON(t *testing.T) {
 
 		assert.Equal(t, 400, w.Code)
 	})
+}
+
+// dispatchedSecret returns the callback secret the engine handed the step's last invocation
+func dispatchedSecret(t *testing.T, env *testServerEnv, sid api.StepID) string {
+	t.Helper()
+	assert.True(t, env.MockClient.WaitForInvocation(sid, time.Second))
+	url, _ := env.MockClient.LastMetadata(sid)[api.MetaWebhookURL].(string)
+	return url[strings.LastIndexByte(url, '/')+1:]
+}
+
+func postCallback(env *testServerEnv, path string, body io.Reader) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, path, body)
+	req.Header.Set("Content-Type", api.JSONContentType)
+	w := httptest.NewRecorder()
+	env.Server.SetupRoutes().ServeHTTP(w, req)
+	return w
+}
+
+func seedActiveWebhook(
+	t *testing.T, env *testServerEnv, stepType api.StepType,
+) (api.FlowStep, api.Token) {
+	t.Helper()
+	st := &api.Step{
+		ID:   "active-step",
+		Type: stepType,
+	}
+	fs := api.FlowStep{
+		FlowID: "active-flow",
+		StepID: st.ID,
+	}
+	tkn := api.Token("work")
+	assert.NoError(t, env.SeedStartedWork(fs, &api.ExecutionPlan{
+		Goals: api.Goals{Steps: []api.StepID{st.ID}},
+		Steps: api.Steps{st.ID: st},
+	}, tkn))
+	return fs, tkn
+}
+
+func seedCompensatingWebhook(
+	t *testing.T, env *testServerEnv, name string,
+) (api.FlowStep, api.Token) {
+	t.Helper()
+	id := api.FlowID(name + "-flow")
+	tkn := api.Token("work")
+	st := &api.Step{
+		ID:   api.StepID(name + "-step"),
+		Type: api.StepTypeService,
+	}
+	pl := &api.ExecutionPlan{
+		Goals: api.Goals{Steps: []api.StepID{st.ID}},
+		Steps: api.Steps{st.ID: st},
+	}
+	events := []helpers.FlowEvent{
+		{
+			Type: api.EventTypeFlowStarted,
+			Data: api.FlowStartedEvent{
+				FlowID: id,
+				Plan:   pl,
+			},
+		},
+		{
+			Type: api.EventTypeStepStarted,
+			Data: api.StepStartedEvent{
+				FlowID:    id,
+				StepID:    st.ID,
+				Inputs:    api.Args{},
+				WorkItems: map[api.Token]api.Args{tkn: {}},
+			},
+		},
+		{
+			Type: api.EventTypeWorkStarted,
+			Data: api.WorkStartedEvent{
+				FlowID:   id,
+				StepID:   st.ID,
+				Token:    tkn,
+				Inputs:   api.Args{},
+				Callback: api.CallbackHash(api.ActionInvoke, helpers.CallbackSecret),
+			},
+		},
+		{
+			Type: api.EventTypeWorkSucceeded,
+			Data: api.WorkSucceededEvent{
+				FlowID:  id,
+				StepID:  st.ID,
+				Token:   tkn,
+				Outputs: api.Args{},
+			},
+		},
+		{
+			Type: api.EventTypeStepFailed,
+			Data: api.StepFailedEvent{
+				FlowID: id,
+				StepID: st.ID,
+				Error:  "forced failure",
+			},
+		},
+		{
+			Type: api.EventTypeFlowFailed,
+			Data: api.FlowFailedEvent{
+				FlowID: id,
+				Error:  "forced failure",
+			},
+		},
+		{
+			Type: api.EventTypeCompStarted,
+			Data: api.CompStartedEvent{
+				FlowID:   id,
+				StepID:   st.ID,
+				Token:    tkn,
+				Callback: api.CallbackHash(api.ActionCompensate, helpers.CallbackSecret),
+			},
+		},
+	}
+	assert.NoError(t, env.RaiseFlowEvents(id, events...))
+	return api.FlowStep{
+		FlowID: id,
+		StepID: st.ID,
+	}, tkn
 }

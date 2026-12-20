@@ -157,13 +157,11 @@ func (e *Engine) feedState(f *api.Feed) (api.FeedState, error) {
 		SetValue(seed), nil
 }
 
-// feedValue returns the value of a Feed's current version, or its seed when it has never folded
 func (e *Engine) feedValue(f *api.Feed) (any, error) {
 	state, err := e.feedState(f)
 	return state.Value, err
 }
 
-// validateStepFeeds requires every Feed a Step reads to be registered
 func validateStepFeeds(cat *api.CatalogState, st *api.Step) error {
 	for name, attr := range st.Attributes {
 		if attr != nil && attr.IsFeed() && cat.Feeds[attr.FeedID()] == nil {

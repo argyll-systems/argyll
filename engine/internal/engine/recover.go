@@ -12,14 +12,13 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
+const recoverPageSize = 500
+
 var (
 	ErrListActiveFlows        = errors.New("failed to list active flows")
 	ErrGetFlowState           = errors.New("failed to get flow state")
 	ErrInvalidFlowStatusEntry = errors.New("invalid flow status entry")
 )
-
-// recoverPageSize bounds each read of the active flow index during recovery
-const recoverPageSize = 500
 
 // RecoverFlows initiates recovery for all active root and child flows during engine startup,
 // reading each active index a page at a time

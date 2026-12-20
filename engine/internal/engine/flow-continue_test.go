@@ -293,7 +293,6 @@ func TestSkipStep(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// Create a step with a predicate that returns false, causing a skip
 		st := helpers.NewStepWithPredicate("step-skip", api.ScriptLangLua, "return false")
 
 		err := env.Engine.RegisterStep(st)
@@ -304,7 +303,6 @@ func TestSkipStep(t *testing.T) {
 			Steps: api.Steps{st.ID: st},
 		}
 
-		// Wait for step to be skipped
 		env.WaitFor(wait.StepTerminal(api.FlowStep{
 			FlowID: "wf-skip",
 			StepID: "step-skip",

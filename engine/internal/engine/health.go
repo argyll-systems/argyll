@@ -12,6 +12,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/events"
 	"github.com/argyll-systems/argyll/engine/pkg/plan"
+	"github.com/argyll-systems/argyll/engine/pkg/policy"
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
@@ -29,6 +30,40 @@ type (
 		space api.SpaceID
 	}
 )
+
+// MergeNodeHealth reduces per-node step health into a cluster-wide worst-case view while preserving
+// stable results
+func MergeNodeHealth(cluster *api.ClusterState) map[api.StepID]api.HealthState {
+	res := map[api.StepID]api.HealthState{}
+	nodes := make([]string, 0, len(cluster.Nodes))
+	for id := range cluster.Nodes {
+		nodes = append(nodes, string(id))
+	}
+	sort.Strings(nodes)
+
+	for _, rawNodeID := range nodes {
+		nid := api.NodeID(rawNodeID)
+		node := cluster.Nodes[nid]
+		steps := make([]string, 0, len(node.Health))
+		for sid := range node.Health {
+			steps = append(steps, string(sid))
+		}
+		sort.Strings(steps)
+
+		for _, rawStepID := range steps {
+			sid := api.StepID(rawStepID)
+			curr, seen := res[sid]
+			res[sid] = mergeHealthState(mergeHealthStateArgs{
+				nodeID: nid,
+				curr:   curr,
+				seen:   seen,
+				next:   node.Health[sid],
+			})
+		}
+	}
+
+	return res
+}
 
 // RefreshStepHealth records externally probed step health, derives script and flow step health from
 // it, and persists whatever the engine can determine
@@ -126,48 +161,9 @@ func (e *Engine) ResolveHealth(
 	return resolved
 }
 
-// MergeNodeHealth reduces per-node step health into a cluster-wide worst-case view while preserving
-// stable results
-func MergeNodeHealth(cluster *api.ClusterState) map[api.StepID]api.HealthState {
-	res := map[api.StepID]api.HealthState{}
-	nodes := make([]string, 0, len(cluster.Nodes))
-	for id := range cluster.Nodes {
-		nodes = append(nodes, string(id))
-	}
-	sort.Strings(nodes)
-
-	for _, rawNodeID := range nodes {
-		nid := api.NodeID(rawNodeID)
-		node := cluster.Nodes[nid]
-		steps := make([]string, 0, len(node.Health))
-		for sid := range node.Health {
-			steps = append(steps, string(sid))
-		}
-		sort.Strings(steps)
-
-		for _, rawStepID := range steps {
-			sid := api.StepID(rawStepID)
-			curr, seen := res[sid]
-			res[sid] = mergeHealthState(mergeHealthStateArgs{
-				nodeID: nid,
-				curr:   curr,
-				seen:   seen,
-				next:   node.Health[sid],
-			})
-		}
-	}
-
-	return res
-}
-
 func (e *Engine) canDispatchLocally(st *api.Step) bool {
-	if st.Type == api.StepTypeFlow {
-		return true
-	}
-	if h, ok := e.getLocalHealth(st.ID); ok {
-		return h.Status != api.HealthUnhealthy
-	}
-	return true
+	h, _ := e.getLocalHealth(st.ID)
+	return policy.CanDispatchLocally(st.Type, h.Status)
 }
 
 func (e *Engine) loadLocalHealth() error {

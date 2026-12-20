@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"time"
 	"uuid"
 
@@ -61,8 +60,6 @@ func (e *Engine) Matcher(cfg *api.ScriptConfig, value any) (bool, error) {
 	return matched, nil
 }
 
-// prepareStep validates a step and raises its StepStarted event with the work items to run, leaving
-// dispatch to the work start path
 func (tx *flowTx) prepareStep(sid api.StepID) error {
 	fl := tx.Value()
 
@@ -72,7 +69,7 @@ func (tx *flowTx) prepareStep(sid api.StepID) error {
 	}
 
 	st := fl.Plan.Steps[sid]
-	unsatisfied, err := tx.matchGateUnsatisfiedInputs(st, &fl)
+	gate, err := tx.matchGate(st, &fl)
 	if err != nil {
 		return tx.handlePredicateFailure(sid, ex.Inputs, err)
 	}
@@ -80,8 +77,8 @@ func (tx *flowTx) prepareStep(sid api.StepID) error {
 	if err != nil {
 		return tx.handlePredicateFailure(sid, ex.Inputs, err)
 	}
-	if len(unsatisfied) > 0 {
-		return tx.performSkip(sid, policy.RequiredMatchSkipReason, inputs, unsatisfied)
+	if policy.MatchAllowsStepSkip(gate.Status) {
+		return tx.performSkip(sid, policy.RequiredMatchSkipReason, inputs, gate.Unmatched)
 	}
 
 	items, err := computeWorkItems(st, inputs)
@@ -100,7 +97,7 @@ func (tx *flowTx) prepareStep(sid api.StepID) error {
 		tkn := api.Token(uuid.New().String())
 		work[tkn] = args
 	}
-	if len(items) > 0 && len(work) == 0 {
+	if policy.PredicateRejectedAll(items, work) {
 		return tx.performSkip(sid, ErrPredicateFalse.Error(), inputs, nil)
 	}
 
@@ -260,12 +257,13 @@ func (s *stepEval) canStart() (bool, time.Time) {
 	if !policy.StepPending(ex.Status) {
 		return false, time.Time{}
 	}
-	if !s.engine.areOutputsNeeded(s.stepID, s.flow, startGoals(s.flow), s.when) {
+	if !s.engine.areOutputsNeeded(s.stepID, s.flow, policy.StartGoals(s.flow), s.when) {
 		return false, time.Time{}
 	}
 
 	// Let preparation record a closed or broken match gate's outcome
-	if willSkip, err := s.engine.matchGateWillSkip(s.step, s.flow); willSkip || err != nil {
+	gate, err := s.engine.matchGate(s.step, s.flow)
+	if err != nil || policy.MatchAllowsStepSkip(gate.Status) {
 		return true, time.Time{}
 	}
 
@@ -330,7 +328,7 @@ func (s *stepEval) optionalDecisionAt(
 		return s.resolveImmediateOptional(name, attr, values, anchor)
 	}
 	values, at := policy.CollectWindow(anchor.At, attr.OptionalDeadline(), values)
-	providers, last := providerSummaryFor(s.flow, name)
+	providers, last := policy.Providers(s.flow, name)
 	fulfilled := policy.InputFulfilled(attr.Collect(), len(values), providers, s.flow.HasInit(name))
 	if fulfilled && policy.FulfilledAt(attr.Collect(), values, last.At).Before(at) {
 		return optionalDecision{
@@ -338,10 +336,7 @@ func (s *stepEval) optionalDecisionAt(
 			values: values,
 		}
 	}
-	fallback := providers.Terminal || !at.After(s.when) ||
-		attr.Collect() == api.InputCollectNone && len(values) > 0 ||
-		attr.Collect() == api.InputCollectAll && !canCollectAll(name, s.flow)
-	if fallback {
+	if policy.OptionalFallback(attr.Collect(), !at.After(s.when), len(values), providers) {
 		return optionalDecision{
 			ready:    true,
 			fallback: true,
@@ -360,7 +355,7 @@ func (s *stepEval) resolveImmediateOptional(
 			accepted = append(accepted, value)
 		}
 	}
-	providers, _ := providerSummaryAt(s.flow, name, anchor.Seq)
+	providers, _ := policy.ProvidersAt(s.flow, name, anchor.Seq)
 	if policy.InputFulfilled(attr.Collect(), len(accepted), providers, s.flow.HasInit(name)) {
 		return optionalDecision{
 			ready:  true,
@@ -385,14 +380,12 @@ func (s *stepEval) requiredReadyAt() (api.Completion, error) {
 		if err != nil {
 			return api.Completion{}, err
 		}
-		providers, last := providerSummaryFor(s.flow, name)
+		providers, last := policy.Providers(s.flow, name)
 		if !policy.InputFulfilled(attr.Collect(), len(values), providers, s.flow.HasInit(name)) {
 			return api.Completion{}, nil
 		}
-		if attr.Collect() == api.InputCollectFirst {
-			last = s.flow.Executions[values[0].Step].Completion
-		}
-		res = res.Latest(last)
+		at := policy.RequiredCompletion(attr.Collect(), values, last, s.flow.Executions)
+		res = res.Latest(at)
 	}
 	return res, nil
 }
@@ -411,57 +404,4 @@ func parseDefaultValue(value string) any {
 		return nil
 	}
 	return result
-}
-
-func providerSummaryFor(fl *api.FlowState, name api.Name) (policy.ProviderSummary, api.Completion) {
-	return providerSummaryAt(fl, name, math.MaxInt64)
-}
-
-// providerSummaryAt summarizes the providers that had finished by sequence, returning the latest of
-// their completions
-func providerSummaryAt(
-	fl *api.FlowState, name api.Name, seq int64,
-) (policy.ProviderSummary, api.Completion) {
-	deps, ok := fl.Plan.Attributes[name]
-	if !ok || len(deps.Providers) == 0 {
-		return policy.ProviderSummary{
-			Terminal:     true,
-			AllSucceeded: true,
-		}, api.Completion{At: fl.CreatedAt}
-	}
-
-	res := policy.ProviderSummary{
-		Terminal:     true,
-		AllSucceeded: true,
-	}
-	var last api.Completion
-	for _, sid := range deps.Providers {
-		ex, ok := fl.Executions[sid]
-		if !ok {
-			res.Terminal = false
-			res.AllSucceeded = false
-			continue
-		}
-		terminal := policy.StepTerminal(ex.Status) && ex.Completion.Within(seq)
-		if !terminal {
-			res.Terminal = false
-		}
-		if !terminal || !policy.StepSucceeded(ex.Status) ||
-			!hasValueFrom(fl, name, sid) {
-			res.AllSucceeded = false
-		}
-		if terminal {
-			last = last.Latest(ex.Completion)
-		}
-	}
-	return res, last
-}
-
-func hasValueFrom(fl *api.FlowState, name api.Name, sid api.StepID) bool {
-	for _, v := range fl.AttributeValues(name) {
-		if v.Step == sid {
-			return true
-		}
-	}
-	return false
 }

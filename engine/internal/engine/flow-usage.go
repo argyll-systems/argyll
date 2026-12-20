@@ -8,8 +8,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
-// forwardUsage carries a settlement's reported usage to the parent chain when this flow already
-// reached its outcome
 func (tx *flowTx) forwardUsage(usage api.Usage) error {
 	if usage == nil {
 		return nil
@@ -36,8 +34,6 @@ func (tx *flowTx) reportParentUsage() error {
 	return err
 }
 
-// reportUsage replaces a settled work item's usage with its child flow's latest total, and carries
-// the change on up the chain
 func (tx *flowTx) reportUsage(target *parentWork, usage api.Usage) error {
 	work, ok := tx.Value().Executions[target.fs.StepID].WorkItems[target.token]
 	if !ok || policy.WorkAcceptsResult(work.Status) || maps.Equal(work.Usage, usage) {

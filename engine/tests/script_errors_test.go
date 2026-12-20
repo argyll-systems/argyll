@@ -15,10 +15,8 @@ func TestScriptStepError(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// Step A: Produces "valueA"
 		stepA := helpers.NewStepWithOutputs("step-a", "valueA")
 
-		// Step B consumes "valueA" and causes a runtime error
 		stepB := helpers.NewScriptStep(
 			"step-b", api.ScriptLangLua, `error("Lua error message")`, "valueB",
 		)
@@ -26,7 +24,6 @@ func TestScriptStepError(t *testing.T) {
 			Role: api.RoleRequired,
 		}
 
-		// Step C: Depends on step B's output (won't execute)
 		stepC := helpers.NewTestStepWithArgs([]api.Name{"valueB"}, nil)
 		stepC.ID = "step-c"
 		stepC.Attributes["result"] = &api.AttributeSpec{
@@ -69,20 +66,15 @@ func TestScriptStepError(t *testing.T) {
 			assert.NoError(t, err)
 		})
 
-		// Verify flow failed
 		assert.Equal(t, api.FlowFailed, fl.Status)
 
-		// Verify step A completed
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-a"].Status)
 
-		// Verify step B failed
 		assert.Equal(t, api.StepFailed, fl.Executions["step-b"].Status)
 		assert.NotEmpty(t, fl.Executions["step-b"].Error)
 
-		// Verify step C failed (dependency not satisfied)
 		assert.Equal(t, api.StepFailed, fl.Executions["step-c"].Status)
 
-		// Verify only step A was invoked (B is script, C never starts)
 		invocations := env.MockClient.GetInvocations()
 		assert.Len(t, invocations, 1)
 		assert.Contains(t, invocations, api.StepID("step-a"))
@@ -95,10 +87,8 @@ func TestScriptStepErrorLua(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// Step A: Produces "valueA"
 		stepA := helpers.NewStepWithOutputs("step-a", "valueA")
 
-		// Step B (Script - Lua): Consumes "valueA", throws error
 		stepB := helpers.NewScriptStep(
 			"step-b", api.ScriptLangLua, `error("Lua error message")`, "valueB",
 		)
@@ -106,7 +96,6 @@ func TestScriptStepErrorLua(t *testing.T) {
 			Role: api.RoleRequired,
 		}
 
-		// Step C: Depends on step B's output (won't execute)
 		stepC := helpers.NewTestStepWithArgs([]api.Name{"valueB"}, nil)
 		stepC.ID = "step-c"
 		stepC.Attributes["result"] = &api.AttributeSpec{
@@ -149,20 +138,15 @@ func TestScriptStepErrorLua(t *testing.T) {
 			assert.NoError(t, err)
 		})
 
-		// Verify flow failed
 		assert.Equal(t, api.FlowFailed, fl.Status)
 
-		// Verify step A completed
 		assert.Equal(t, api.StepCompleted, fl.Executions["step-a"].Status)
 
-		// Verify step B failed
 		assert.Equal(t, api.StepFailed, fl.Executions["step-b"].Status)
 		assert.Contains(t, fl.Executions["step-b"].Error, "error message")
 
-		// Verify step C failed (dependency not satisfied)
 		assert.Equal(t, api.StepFailed, fl.Executions["step-c"].Status)
 
-		// Verify only step A was invoked (B is script, C never starts)
 		invocations := env.MockClient.GetInvocations()
 		assert.Len(t, invocations, 1)
 		assert.Contains(t, invocations, api.StepID("step-a"))

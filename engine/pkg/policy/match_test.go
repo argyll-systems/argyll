@@ -214,6 +214,39 @@ func TestMatchGateNames(t *testing.T) {
 	assert.Equal(t, []api.Name{"a", "z"}, policy.MatchGateNames(st))
 }
 
+func TestRuntimeMatchStepGate(t *testing.T) {
+	attr := requiredMatch(&api.ScriptConfig{Source: "true"}, api.InputCollectNone)
+	for _, tc := range []struct {
+		name      string
+		providers policy.ProviderSummary
+		status    policy.MatchStatus
+		unmatched []api.Name
+	}{
+		{
+			name:   "pending",
+			status: policy.MatchUnknown,
+		},
+		{
+			name:      "terminal",
+			providers: terminalProvider(),
+			status:    policy.MatchUnmatched,
+			unmatched: []api.Name{"key"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gate, err := policy.RuntimeMatchStepGate(policy.RequiredMatchStep{
+				Step:      &api.Step{Attributes: api.AttributeSpecs{"key": attr}},
+				Values:    func(api.Name) []*api.AttributeValue { return matchValues("value") },
+				Providers: func(api.Name) policy.ProviderSummary { return tc.providers },
+				Match:     matchString("value"),
+			})
+			assert.NoError(t, err)
+			assert.Equal(t, tc.status, gate.Status)
+			assert.Equal(t, tc.unmatched, gate.Unmatched)
+		})
+	}
+}
+
 func TestRequiredMatchStepGate(t *testing.T) {
 	cfg := &api.ScriptConfig{
 		Language: api.ScriptLangArgyll,

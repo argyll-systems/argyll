@@ -10,6 +10,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
+	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
 type (
@@ -288,10 +289,8 @@ func shapeKind(s *argex.Shape) argex.Kind {
 	return s.Kind
 }
 
-// collectedShape wraps a value shape in an array for collect all and some
 func collectedShape(attr *api.AttributeSpec, value *argex.Shape) *argex.Shape {
-	collect := attr.Collect()
-	if attr.IsConsumer() && (collect == api.InputCollectAll || collect == api.InputCollectSome) {
+	if attr.IsConsumer() && policy.CollectsList(attr.Collect()) {
 		return &argex.Shape{
 			Kind: argex.KindArray,
 			Elem: value,

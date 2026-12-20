@@ -577,7 +577,6 @@ func TestSuccess(t *testing.T) {
 		err := testEnv.Engine.RegisterStep(st)
 		assert.NoError(t, err)
 
-		// Configure mock to return immediately for async steps
 		testEnv.MockClient.SetResponse("async-step", api.Args{})
 
 		testEnv.WaitForStepStarted(
@@ -595,7 +594,6 @@ func TestSuccess(t *testing.T) {
 				assert.NoError(t, err)
 			})
 
-		// Get the actual token from the created work item
 		fl, err := testEnv.Engine.GetFlowState("webhook-wf")
 		assert.NoError(t, err)
 
@@ -610,7 +608,6 @@ func TestSuccess(t *testing.T) {
 			break
 		}
 
-		// Now call webhook with the real token
 		body, _ := json.Marshal(api.Args{"result": "completed"})
 		req := httptest.NewRequest("POST",
 			"/callbacks/webhook-wf/async-step/"+string(tkn)+"/invoke/"+
@@ -709,7 +706,6 @@ func TestHookInvalidToken(t *testing.T) {
 		err := testEnv.Engine.RegisterStep(st)
 		assert.NoError(t, err)
 
-		// Configure mock to return immediately for async steps
 		testEnv.MockClient.SetResponse("async-step", api.Args{})
 
 		testEnv.WaitForStepStarted(
@@ -727,7 +723,6 @@ func TestHookInvalidToken(t *testing.T) {
 				assert.NoError(t, err)
 			})
 
-		// Try with wrong token
 		body, _ := json.Marshal(api.Args{})
 		req := httptest.NewRequest("POST",
 			"/callbacks/webhook-wf/async-step/wrong-token/invoke/secret",
@@ -762,7 +757,6 @@ func TestHookInvalidJSONRoute(t *testing.T) {
 		err := testEnv.Engine.RegisterStep(st)
 		assert.NoError(t, err)
 
-		// Configure mock to return immediately for async steps
 		testEnv.MockClient.SetResponse("async-step", api.Args{})
 
 		testEnv.WaitForStepStarted(
@@ -780,7 +774,6 @@ func TestHookInvalidJSONRoute(t *testing.T) {
 				assert.NoError(t, err)
 			})
 
-		// Get the real token
 		fl, err := testEnv.Engine.GetFlowState("webhook-wf")
 		assert.NoError(t, err)
 
@@ -794,7 +787,6 @@ func TestHookInvalidJSONRoute(t *testing.T) {
 			break
 		}
 
-		// Send invalid JSON with real token
 		req := httptest.NewRequest("POST",
 			"/callbacks/webhook-wf/async-step/"+string(tkn)+"/invoke/"+
 				dispatchedSecret(t, testEnv, "async-step"),

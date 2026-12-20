@@ -15,7 +15,6 @@ import (
 )
 
 type (
-	// compRuntime is the Runtime a compensator receives, settling compensation
 	compRuntime struct {
 		*ExecContext
 	}
@@ -47,6 +46,21 @@ func (e *Engine) NotCompleteCompensation(fs api.FlowStep, tkn api.Token, errMsg 
 	})
 }
 
+// CompleteWork records compensation success, so a compensator settles as an invocation does
+func (r compRuntime) CompleteWork(tkn api.Token, _ api.Args) error {
+	return r.engine.CompleteCompensation(r.flowStep(), tkn)
+}
+
+// RetryWork requests another compensation attempt within the retry limit
+func (r compRuntime) RetryWork(tkn api.Token, cause error) error {
+	return r.engine.NotCompleteCompensation(r.flowStep(), tkn, errorText(cause))
+}
+
+// FailWork records a permanent compensation failure
+func (r compRuntime) FailWork(tkn api.Token, cause error) error {
+	return r.engine.FailCompensation(r.flowStep(), tkn, errorText(cause))
+}
+
 // compensateFlow unwinds one wave in reverse dependency order, re-entered after every flow advance
 // and compensation outcome to drive the next
 func (tx *flowTx) compensateFlow() error {
@@ -72,9 +86,10 @@ func (tx *flowTx) compensateFlow() error {
 func (tx *flowTx) nextCompensationWave(fl *api.FlowState) ([]api.StepID, error) {
 	pending := util.Set[api.StepID]{}
 	blocking := util.Set[api.StepID]{}
+	rollsBack := policy.RollbackFilter(fl)
 	for sid, ex := range fl.Executions {
 		st, ok := fl.Plan.Steps[sid]
-		if !ok || !flowRollsBack(fl, sid) {
+		if !ok || !rollsBack(sid) {
 			continue
 		}
 		// A step still running may yet succeed or read upstream values, so it holds back its own
@@ -136,10 +151,6 @@ func (tx *flowTx) startPendingCompensations(st *api.Step, ex api.ExecutionState)
 		toCompensate[tkn] = compensationArgs(st, &ex, &work)
 	}
 
-	if len(toCompensate) == 0 {
-		return nil
-	}
-
 	exec := tx.compensationContext(st)
 	tx.OnSuccess(func(_ api.FlowState, _ []*timebox.Event) {
 		for tkn, args := range toCompensate {
@@ -178,8 +189,7 @@ func (tx *flowTx) scheduleCompensationRetry(sid api.StepID, tkn api.Token, errMs
 	}
 
 	st := tx.Value().Plan.Steps[sid]
-	if tx.ShouldRetry(st, &work) {
-		nextRetryAt := tx.calculateNextRetryAt(tx.Now(), st.WorkConfig, work.RetryCount)
+	if nextRetryAt, ok := tx.nextRetry(st, work.RetryCount); ok {
 		err := tx.raiseCompRetryScheduled(raiseCompRetryScheduledArgs{
 			stepID:      sid,
 			token:       tkn,
@@ -194,19 +204,6 @@ func (tx *flowTx) scheduleCompensationRetry(sid api.StepID, tkn api.Token, errMs
 	}
 
 	return tx.failCompensation(sid, tkn, errMsg)
-}
-
-// CompleteWork records compensation success, so a compensator settles as an invocation does
-func (r compRuntime) CompleteWork(tkn api.Token, _ api.Args) error {
-	return r.engine.CompleteCompensation(r.flowStep(), tkn)
-}
-
-func (r compRuntime) RetryWork(tkn api.Token, cause error) error {
-	return r.engine.NotCompleteCompensation(r.flowStep(), tkn, errorText(cause))
-}
-
-func (r compRuntime) FailWork(tkn api.Token, cause error) error {
-	return r.engine.FailCompensation(r.flowStep(), tkn, errorText(cause))
 }
 
 func (e *ExecContext) performCompensation(args api.Args, tkn api.Token) {
@@ -257,11 +254,16 @@ func (tx *flowTx) handleCompensationRetry(sid api.StepID, tkn api.Token) error {
 
 	ex := fl.Executions[sid]
 	work, ok := ex.WorkItems[tkn]
-	if !ok || !policy.WorkCompPending(work.Status) {
+	if !ok {
 		return nil
 	}
-	if work.NextRetryAt.After(tx.Now()) {
-		return tx.scheduleCompensationTask(sid, tkn, work.NextRetryAt)
+	now := tx.Now()
+	retryAt, pending := policy.CompRetryAt(&work, now)
+	if !pending {
+		return nil
+	}
+	if retryAt.After(now) {
+		return tx.scheduleCompensationTask(sid, tkn, retryAt)
 	}
 
 	st := fl.Plan.Steps[sid]
@@ -282,6 +284,8 @@ func (tx *flowTx) handleCompensationRetry(sid api.StepID, tkn api.Token) error {
 }
 
 func (tx *flowTx) recoverCompensations() error {
+	var rollsBack func(api.StepID) bool
+	var seq int64
 	for sid := range tx.Value().Executions {
 		st, ok := tx.Value().Plan.Steps[sid]
 		if !ok {
@@ -295,14 +299,19 @@ func (tx *flowTx) recoverCompensations() error {
 		if comp == nil {
 			continue
 		}
-		if err := tx.recoverStepCompensations(sid); err != nil {
+		if rollsBack == nil || seq != tx.NextSequence() {
+			fl := tx.Value()
+			rollsBack = policy.RollbackFilter(&fl)
+			seq = tx.NextSequence()
+		}
+		if err := tx.recoverStepCompensations(sid, rollsBack(sid)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (tx *flowTx) recoverStepCompensations(sid api.StepID) error {
+func (tx *flowTx) recoverStepCompensations(sid api.StepID, rollback bool) error {
 	fl := tx.Value()
 	ex := fl.Executions[sid]
 	now := tx.Now()
@@ -313,14 +322,13 @@ func (tx *flowTx) recoverStepCompensations(sid api.StepID) error {
 			}
 			continue
 		}
-		if policy.WorkSucceeded(work.Status) &&
-			(policy.StepFailed(ex.Status) || flowRollsBack(&fl, sid)) {
-			// Compensation never started, so it joins this transaction rather than a task rereading
-			// the state
-			if flowRollsBack(&fl, sid) {
-				// Covers the whole flow, so sibling steps are redundant
-				return tx.compensateFlow()
-			}
+		if !policy.WorkSucceeded(work.Status) {
+			continue
+		}
+		if rollback {
+			return tx.compensateFlow()
+		}
+		if policy.StepFailed(ex.Status) {
 			return tx.settleStep(sid)
 		}
 	}
@@ -407,12 +415,13 @@ func (tx *flowTx) raiseCompRetryScheduled(args raiseCompRetryScheduledArgs) erro
 // compensationPending reports whether succeeded work still owes an unstarted compensation, which a
 // terminal flow must not deactivate out from under
 func (e *Engine) compensationPending(fl *api.FlowState) bool {
+	rollsBack := policy.RollbackFilter(fl)
 	for sid, ex := range fl.Executions {
 		st, ok := fl.Plan.Steps[sid]
 		if !ok || !hasSucceededWork(&ex) {
 			continue
 		}
-		if !policy.StepFailed(ex.Status) && !flowRollsBack(fl, sid) {
+		if !policy.StepFailed(ex.Status) && !rollsBack(sid) {
 			continue
 		}
 		if comp, err := e.steps.Compensator(st); err == nil && comp != nil {
@@ -437,15 +446,6 @@ func (w *compensationWaveWalk) dependentPending(pl *api.ExecutionPlan, sid api.S
 	return false
 }
 
-// flowRollsBack reports whether the flow undoes the step's work: every step once the flow failed,
-// otherwise steps no kept goal can still use
-func flowRollsBack(fl *api.FlowState, sid api.StepID) bool {
-	if fl.Status == api.FlowFailed {
-		return true
-	}
-	return !goalScope(fl.Plan, keptGoals(fl)).Contains(sid)
-}
-
 func compensationActive(fl *api.FlowState) bool {
 	for _, ex := range fl.Executions {
 		for _, work := range ex.WorkItems {
@@ -457,8 +457,6 @@ func compensationActive(fl *api.FlowState) bool {
 	return false
 }
 
-// compensationArgs selects the compensated attributes, from the inputs or the outputs they belong
-// to, so a compensator never receives the rest
 func compensationArgs(st *api.Step, ex *api.ExecutionState, work *api.WorkState) api.Args {
 	inputs := ex.Inputs.Apply(work.Inputs)
 	res := api.Args{}

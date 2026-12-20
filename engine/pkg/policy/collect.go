@@ -7,6 +7,7 @@ import (
 )
 
 type (
+	// ProviderSummary records whether providers have settled and supplied the input
 	ProviderSummary struct {
 		// Terminal is true when every planned provider has reached a terminal step state, whether
 		// successful, failed, or skipped
@@ -15,6 +16,9 @@ type (
 		// AllSucceeded is true when every planned provider completed successfully and produced a
 		// value for the collected attribute
 		AllSucceeded bool
+
+		// AllCollectable requires plan edges and a value from every terminal provider
+		AllCollectable bool
 	}
 
 	// InputOutlook describes what a pending step's required input has and what its providers can
@@ -37,11 +41,24 @@ func InitBlocksRuntime(attr *api.AttributeSpec, hasValues bool) bool {
 		!InputHasMatch(attr)
 }
 
-// RequiredInputMissing reports whether a required input that init leaves undeclared needs an
-// external value. Providers satisfy it speculatively, and
-// collect:none needs no value
-func RequiredInputMissing(attr *api.AttributeSpec, hasProvider bool) bool {
-	return !hasProvider && attr.Collect() != api.InputCollectNone
+// RequiredInputMissing reports whether an input needs a value when init and providers supply none
+func RequiredInputMissing(attr *api.AttributeSpec) bool {
+	return attr.IsRequired() && attr.Collect() != api.InputCollectNone
+}
+
+// ExternalInput reports whether the plan must list an input in Required. A closed gate retains only
+// the declared inputs that determine it. An unknown gate defers normal demand
+func ExternalInput(attr *api.AttributeSpec, gate MatchStatus, declared bool) bool {
+	if !attr.IsRequired() {
+		return false
+	}
+	if MatchAllowsStepSkip(gate) {
+		return declared && InputHasMatch(attr)
+	}
+	if !declared && !RequiredInputMissing(attr) {
+		return false
+	}
+	return MatchAllowsNormalDemand(gate) || InputHasMatch(attr)
 }
 
 // RequiresAllProviders reports whether planning must keep every available provider for the
@@ -52,12 +69,9 @@ func RequiresAllProviders(collect api.InputCollect) bool {
 
 // RequiredInputsAvailable reports whether required values are speculatively available. collect:none
 // waits for absence instead
-func RequiredInputsAvailable(
-	st *api.Step, available func(api.Name) bool,
-) bool {
+func RequiredInputsAvailable(st *api.Step, available func(api.Name) bool) bool {
 	for name, attr := range st.Attributes {
-		if attr.IsRequired() && attr.Collect() != api.InputCollectNone &&
-			!available(name) {
+		if RequiredInputMissing(attr) && !available(name) {
 			return false
 		}
 	}
@@ -104,6 +118,27 @@ func ProviderOutputNeeded(collect api.InputCollect, o InputOutlook) bool {
 	return !o.HasValue || collect != api.InputCollectFirst
 }
 
+// CollectsList reports whether the input resolves to a list of candidate values
+func CollectsList(collect api.InputCollect) bool {
+	return collect == api.InputCollectAll || collect == api.InputCollectSome
+}
+
+// OptionalFallback reports whether an unfulfilled optional input can stop waiting
+func OptionalFallback(
+	collect api.InputCollect, expired bool, count int, providers ProviderSummary,
+) bool {
+	if expired || providers.Terminal {
+		return true
+	}
+	switch collect {
+	case api.InputCollectNone:
+		return count > 0
+	case api.InputCollectAll:
+		return !providers.AllCollectable
+	}
+	return false
+}
+
 // InputFulfilled applies collect-mode semantics over value count and provider state. An init
 // declaration lets collect:some and collect:all resolve with zero values
 func InputFulfilled(
@@ -124,9 +159,8 @@ func InputFulfilled(
 	}
 }
 
-// InputSatisfiable reports whether a required input can still be satisfied.
-// collect:none needs absence, collect:all needs every provider to deliver, and
-// an init declaration satisfies collect:some and collect:all with zero values
+// InputSatisfiable reports whether a required input can still be satisfied. An init declaration
+// satisfies collect:some and collect:all even with zero values
 func InputSatisfiable(collect api.InputCollect, o InputOutlook) bool {
 	switch collect {
 	case api.InputCollectNone:
@@ -138,6 +172,18 @@ func InputSatisfiable(collect api.InputCollect, o InputOutlook) bool {
 	default:
 		return o.HasValue || o.Providable()
 	}
+}
+
+// RequiredCompletion anchors a fulfilled first input to its first matching value. Other collection
+// modes wait for the last provider
+func RequiredCompletion(
+	collect api.InputCollect, values []*api.AttributeValue, last api.Completion,
+	executions api.Executions,
+) api.Completion {
+	if collect == api.InputCollectFirst && len(values) > 0 {
+		return executions[values[0].Step].Completion
+	}
+	return last
 }
 
 // FulfilledAt returns when a fulfilled input became ready, which anchors its optional deadlines.
