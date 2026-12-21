@@ -36,7 +36,7 @@ const feed: Feed = {
   id: "total",
   name: "Total",
   seed: "0",
-  fold: { language: "lua", source: "return feed + amount" },
+  fold: { language: "argyll", source: "feed + amount" },
   attributes: ["amount"],
 };
 

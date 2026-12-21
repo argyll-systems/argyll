@@ -56,8 +56,6 @@ const (
 	luaEnvUpValue       = 1
 )
 
-// helper functions setupSandbox installs as globals for every evaluation
-//
 //go:embed prelude.lua
 var luaPreludeSource string
 
@@ -139,8 +137,6 @@ func (*LuaEnv) setupSandbox(L *lua.State) {
 	L.Pop(1)
 }
 
-// evaluated source's private env cannot write to the globals, so the helpers are installed once per
-// state rather than repaired on every call
 func (e *LuaEnv) installPrelude(L *lua.State) error {
 	if e.preludeErr != nil {
 		return e.preludeErr

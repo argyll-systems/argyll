@@ -113,143 +113,11 @@ func TestLuaCompilation(t *testing.T) {
 	})
 }
 
-func TestRegistryPredicateTrue(t *testing.T) {
-	helpers.WithEngine(t, func(eng *engine.Engine) {
-		registry := script.NewRegistry()
-
-		st := &api.Step{
-			ID:   "pred-step",
-			Name: "Predicate Step",
-			Type: api.StepTypeService,
-			HTTP: &api.HTTPConfig{
-				Invoke: api.HTTPAction{Endpoint: "http://test:8080"},
-			},
-			Predicate: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return x > 10",
-			},
-			Attributes: api.AttributeSpecs{
-				"x": {Role: api.RoleRequired},
-			},
-		}
-
-		env, err := registry.Get(api.ScriptLangLua)
-		assert.NoError(t, err)
-
-		comp, err := env.Compile(st, st.Predicate)
-		assert.NoError(t, err)
-
-		inputs := api.Args{"x": float64(15)}
-		result, err := evalPredicate(env, comp, st, inputs)
-		assert.NoError(t, err)
-		assert.True(t, result)
-	})
-}
-
-func TestRegistryPredicateFalse(t *testing.T) {
-	helpers.WithEngine(t, func(eng *engine.Engine) {
-		registry := script.NewRegistry()
-
-		st := &api.Step{
-			ID:   "pred-step",
-			Name: "Predicate Step",
-			Type: api.StepTypeService,
-			HTTP: &api.HTTPConfig{
-				Invoke: api.HTTPAction{Endpoint: "http://test:8080"},
-			},
-			Predicate: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return x > 10",
-			},
-			Attributes: api.AttributeSpecs{
-				"x": {Role: api.RoleRequired},
-			},
-		}
-
-		env, err := registry.Get(api.ScriptLangLua)
-		assert.NoError(t, err)
-
-		comp, err := env.Compile(st, st.Predicate)
-		assert.NoError(t, err)
-
-		inputs := api.Args{"x": float64(5)}
-		result, err := evalPredicate(env, comp, st, inputs)
-		assert.NoError(t, err)
-		assert.False(t, result)
-	})
-}
-
-func TestLuaPredicateTrue(t *testing.T) {
-	helpers.WithEngine(t, func(eng *engine.Engine) {
-		registry := script.NewRegistry()
-
-		st := &api.Step{
-			ID:   "lua-pred-step",
-			Name: "Lua Predicate Step",
-			Type: api.StepTypeService,
-			HTTP: &api.HTTPConfig{
-				Invoke: api.HTTPAction{Endpoint: "http://test:8080"},
-			},
-			Predicate: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return x > 10",
-			},
-			Attributes: api.AttributeSpecs{
-				"x": {Role: api.RoleRequired},
-			},
-		}
-
-		env, err := registry.Get(api.ScriptLangLua)
-		assert.NoError(t, err)
-
-		comp, err := env.Compile(st, st.Predicate)
-		assert.NoError(t, err)
-
-		inputs := api.Args{"x": float64(15)}
-		result, err := evalPredicate(env, comp, st, inputs)
-		assert.NoError(t, err)
-		assert.True(t, result)
-	})
-}
-
-func TestLuaPredicateFalse(t *testing.T) {
-	helpers.WithEngine(t, func(eng *engine.Engine) {
-		registry := script.NewRegistry()
-
-		st := &api.Step{
-			ID:   "lua-pred-step",
-			Name: "Lua Predicate Step",
-			Type: api.StepTypeService,
-			HTTP: &api.HTTPConfig{
-				Invoke: api.HTTPAction{Endpoint: "http://test:8080"},
-			},
-			Predicate: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return x > 10",
-			},
-			Attributes: api.AttributeSpecs{
-				"x": {Role: api.RoleRequired},
-			},
-		}
-
-		env, err := registry.Get(api.ScriptLangLua)
-		assert.NoError(t, err)
-
-		comp, err := env.Compile(st, st.Predicate)
-		assert.NoError(t, err)
-
-		inputs := api.Args{"x": float64(5)}
-		result, err := evalPredicate(env, comp, st, inputs)
-		assert.NoError(t, err)
-		assert.False(t, result)
-	})
-}
-
 func TestArgExPredicateMatches(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
 		registry := script.NewRegistry()
 
-		st := helpers.NewStepWithPredicate("argex-pred-step", api.ScriptLangArgyll, "flag == null")
+		st := helpers.NewStepWithPredicate("argex-pred-step", "flag == null")
 		st.Attributes["flag"] = &api.AttributeSpec{
 			Role: api.RoleOptional,
 		}
@@ -272,7 +140,7 @@ func TestArgExPredicateNoMatch(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
 		registry := script.NewRegistry()
 
-		st := helpers.NewStepWithPredicate("argex-pred-step", api.ScriptLangArgyll, "flag ?? false")
+		st := helpers.NewStepWithPredicate("argex-pred-step", "flag ?? false")
 
 		env, err := registry.Get(api.ScriptLangArgyll)
 		assert.NoError(t, err)
@@ -290,7 +158,7 @@ func TestArgExInvalidSyntax(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
 		registry := script.NewRegistry()
 
-		st := helpers.NewStepWithPredicate("argex-invalid", api.ScriptLangArgyll, "value[")
+		st := helpers.NewStepWithPredicate("argex-invalid", "value[")
 
 		env, err := registry.Get(api.ScriptLangArgyll)
 		assert.NoError(t, err)
@@ -308,7 +176,7 @@ func TestArgExEvaluateScript(t *testing.T) {
 		env, err := registry.Get(api.ScriptLangArgyll)
 		assert.NoError(t, err)
 
-		st := helpers.NewStepWithPredicate("argex-exec", api.ScriptLangArgyll, "input.foo")
+		st := helpers.NewStepWithPredicate("argex-exec", "input.foo")
 
 		comp, err := env.Compile(st, st.Predicate)
 		assert.NoError(t, err)
@@ -342,7 +210,7 @@ func TestCompileViaRegistry(t *testing.T) {
 			"lua-step", api.ScriptLangLua, "return {result = 99}", "result",
 		)
 
-		httpStepPred := helpers.NewStepWithPredicate("http-step", api.ScriptLangLua, "return true")
+		httpStepPred := helpers.NewStepWithPredicate("http-step", "true")
 
 		firstComp, err := registry.Compile(firstStep, firstStep.Script)
 		assert.NoError(t, err)

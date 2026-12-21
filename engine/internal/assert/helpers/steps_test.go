@@ -98,15 +98,15 @@ func TestScriptNoOutput(t *testing.T) {
 }
 
 func TestStepPredicate(t *testing.T) {
-	st := helpers.NewStepWithPredicate("pred-step", api.ScriptLangLua, "return true", "output")
+	st := helpers.NewStepWithPredicate("pred-step", "true", "output")
 
 	assert.NotNil(t, st)
 	assert.Equal(t, api.StepID("pred-step"), st.ID)
 	assert.Equal(t, api.StepTypeService, st.Type)
 	assert.NotNil(t, st.HTTP)
 	assert.NotNil(t, st.Predicate)
-	assert.Equal(t, api.ScriptLangLua, st.Predicate.Language)
-	assert.Equal(t, "return true", st.Predicate.Source)
+	assert.Equal(t, api.ScriptLangArgyll, st.Predicate.Language)
+	assert.Equal(t, "true", st.Predicate.Source)
 	assert.Len(t, st.GetOutputArgs(), 1)
 	assert.Contains(t, st.GetOutputArgs(), api.Name("output"))
 
@@ -115,7 +115,7 @@ func TestStepPredicate(t *testing.T) {
 }
 
 func TestStepPredicateNoOutput(t *testing.T) {
-	st := helpers.NewStepWithPredicate("pred-step", api.ScriptLangLua, "return false")
+	st := helpers.NewStepWithPredicate("pred-step", "false")
 
 	assert.NotNil(t, st)
 	assert.NotNil(t, st.Predicate)

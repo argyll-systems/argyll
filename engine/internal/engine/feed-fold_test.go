@@ -78,7 +78,7 @@ func TestFeedFoldsEachAttribute(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterSteps(charge, refund))
 		f := newTestFeed()
 		f.Attributes = api.Slice[api.Name]{"amount", "refunded"}
-		f.Fold.Source = "return feed + (amount or 0) - (refunded or 0)"
+		f.Fold.Source = "feed + (amount ?? 0) - (refunded ?? 0)"
 		assert.NoError(t, env.Engine.RegisterFeed(f))
 		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
 		env.MockClient.SetResponse(refund.ID, api.Args{"refunded": 2.0})
@@ -218,11 +218,7 @@ func TestFeedFoldFailureKeepsValue(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(charge))
 		f := newTestFeed()
 		f.Seed = `{"charges":["initial"]}`
-		f.Fold.Source = `
-			feed.charges[1] = amount < 0 and "negative" or "positive"
-			if amount < 0 then error("negative charge") end
-			return feed
-		`
+		f.Fold.Source = `case { amount < 0: 1/0, {...feed, charges: ["positive"]} }`
 		assert.NoError(t, env.Engine.RegisterFeed(f))
 		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
 
@@ -242,7 +238,7 @@ func TestFeedNonFiniteResult(t *testing.T) {
 		st := newChargeStep("charge")
 		assert.NoError(t, env.Engine.RegisterStep(st))
 		f := newTestFeed()
-		f.Fold.Source = "return 0/0"
+		f.Fold.Source = "0/0"
 		assert.NoError(t, env.Engine.RegisterFeed(f))
 		env.MockClient.SetResponse(st.ID, api.Args{"amount": testCharge})
 
@@ -264,7 +260,7 @@ func TestFeedFoldsMatchingOutputsTogether(t *testing.T) {
 		f := newTestFeed()
 		f.Attributes = api.Slice[api.Name]{"b", "a"}
 		f.Seed = `{"pair":"left:right","count":1}`
-		f.Fold.Source = `return {pair = a .. ":" .. b, count = 1}`
+		f.Fold.Source = `{pair: a + ":" + b, count: 1}`
 		assert.NoError(t, env.Engine.RegisterFeed(f))
 		key := events.FeedKey(f.ID, f.Version())
 		run := func(id api.FlowID, a string, wantSeq int64) api.FeedState {
@@ -290,7 +286,7 @@ func TestFeedSnapshotGatesPredicate(t *testing.T) {
 		charge := newChargeStep("charge")
 		assert.NoError(t, env.Engine.RegisterStep(charge))
 		assert.NoError(t, env.Engine.RegisterFeed(newTestFeed()))
-		gate := helpers.NewStepWithPredicate("gate", api.ScriptLangLua, "return total < 5", "ran")
+		gate := helpers.NewStepWithPredicate("gate", "total < 5", "ran")
 		gate.Attributes["total"] = &api.AttributeSpec{
 			Role: api.RoleFeed,
 			Feed: &api.FeedConfig{ID: "order-total"},
@@ -324,12 +320,9 @@ func TestFeedMatchGatesStep(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterFeed(newTestFeed()))
 		gate := helpers.NewStepWithOutputs("gate", "ran")
 		gate.Attributes["total"] = &api.AttributeSpec{
-			Role: api.RoleFeed,
-			Feed: &api.FeedConfig{ID: "order-total"},
-			Match: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return value < 5",
-			},
+			Role:  api.RoleFeed,
+			Feed:  &api.FeedConfig{ID: "order-total"},
+			Match: helpers.ArgEx("value < 5"),
 		}
 		assert.NoError(t, env.Engine.RegisterStep(gate))
 		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
@@ -357,12 +350,9 @@ func TestFeedMatchGatesHealth(t *testing.T) {
 		gate := helpers.NewStepWithOutputs("gate", "ran")
 		gate.Attributes["data"] = &api.AttributeSpec{Role: api.RoleRequired}
 		gate.Attributes["total"] = &api.AttributeSpec{
-			Role: api.RoleFeed,
-			Feed: &api.FeedConfig{ID: "order-total"},
-			Match: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return value < 5",
-			},
+			Role:  api.RoleFeed,
+			Feed:  &api.FeedConfig{ID: "order-total"},
+			Match: helpers.ArgEx("value < 5"),
 		}
 		wrap := &api.Step{
 			ID:   "wrap",
@@ -404,12 +394,9 @@ func TestDispatchSavedFeedSnapshot(t *testing.T) {
 
 		remote := helpers.NewSimpleStep("remote")
 		remote.Attributes["total"] = &api.AttributeSpec{
-			Role: api.RoleFeed,
-			Feed: &api.FeedConfig{ID: "order-total"},
-			Match: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return value > 0",
-			},
+			Role:  api.RoleFeed,
+			Feed:  &api.FeedConfig{ID: "order-total"},
+			Match: helpers.ArgEx("value > 0"),
 		}
 		fallback := helpers.NewScriptStep("fallback", api.ScriptLangLua, "return {ok = true}", "ok")
 		wrap := newSubFlowStep("wrap", remote.ID)

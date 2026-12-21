@@ -3,19 +3,10 @@ import {
   canMap,
   getInnerName,
   getMappingDirection,
-  isMatchableRole,
 } from "./stepEditorConstants";
 import { Attribute, ValidationError } from "./stepEditorTypes";
 
 function validateAttributeRole(attr: Attribute): ValidationError | null {
-  const hasMatch = isMatchableRole(attr.role) && attr.matchScript?.trim();
-  if (hasMatch && !attr.matchLanguage?.trim()) {
-    return {
-      key: "stepEditor.matchLanguageRequired",
-      vars: { name: attr.name },
-    };
-  }
-
   const hasDefaultRole = attr.role === "optional" || attr.role === "const";
   if (hasDefaultRole && attr.defaultValue) {
     const validation = validateDefaultValue(attr.defaultValue);
@@ -87,19 +78,11 @@ export function validateMappings(
 
   for (const attr of attributes) {
     const mappingScript = attr.mappingScript?.trim() || "";
-    const mappingLanguage = attr.mappingLanguage?.trim() || "";
 
     const hasMapping = Boolean(attr.mappingName?.trim() || mappingScript);
     if (hasMapping && !canMap(attr.role)) {
       return {
         key: "stepEditor.constMappingNotAllowed",
-        vars: { name: attr.name },
-      };
-    }
-
-    if (mappingScript && !mappingLanguage) {
-      return {
-        key: "stepEditor.mappingLanguageRequired",
         vars: { name: attr.name },
       };
     }

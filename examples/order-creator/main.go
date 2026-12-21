@@ -74,10 +74,7 @@ func main() {
 		Required("user_info").
 		Required("product_info").
 		Optional("quantity", "1").
-		WithPredicate(api.ScriptConfig{
-			Language: api.ScriptLangArgyll,
-			Source:   `product_info.name == "Professional Laptop"`,
-		}).
+		WithPredicate(`product_info.name == "Professional Laptop"`).
 		Output("order").
 		Start(handle)
 

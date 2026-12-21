@@ -25,22 +25,29 @@ var (
 	ErrClusterWrite = errors.New("cluster write unavailable")
 )
 
+func TestRegisterExpressionLanguage(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		st := helpers.NewScriptStep("check", api.ScriptLangLua, "return 1", "result")
+		st.Predicate = &api.ScriptConfig{
+			Language: api.ScriptLangLua,
+			Source:   "return true",
+		}
+		assert.NoError(t, st.ValidateStructure())
+		assert.ErrorIs(t, st.Validate(), api.ErrExpressionLanguage)
+		assert.ErrorIs(t, env.Engine.RegisterStep(st), api.ErrExpressionLanguage)
+
+		st.Predicate = helpers.ArgEx("true")
+		assert.NoError(t, env.Engine.RegisterStep(st))
+	})
+}
+
 func TestRegisterEmptyScripts(t *testing.T) {
-	tests := []struct {
-		language string
-		kind     string
-	}{
-		{language: api.ScriptLangLua, kind: "predicate"},
-		{language: api.ScriptLangLua, kind: "match"},
-		{language: api.ScriptLangArgyll, kind: "predicate"},
-		{language: api.ScriptLangArgyll, kind: "match"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.language+"/"+tt.kind, func(t *testing.T) {
+	for _, kind := range []string{"predicate", "match"} {
+		t.Run(kind, func(t *testing.T) {
 			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 				st := helpers.NewStepWithOutputs("invalid-script", "result")
-				cfg := &api.ScriptConfig{Language: tt.language}
-				if tt.kind == "predicate" {
+				cfg := helpers.ArgEx("")
+				if kind == "predicate" {
 					st.Predicate = cfg
 				} else {
 					st.Attributes["input"] = &api.AttributeSpec{
@@ -309,7 +316,7 @@ func TestRegisterStepValidatesMappings(t *testing.T) {
 
 func TestRegisterStepArgExInvalid(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
-		st := helpers.NewStepWithPredicate("bad-argex-predicate", api.ScriptLangArgyll, "value[")
+		st := helpers.NewStepWithPredicate("bad-argex-predicate", "value[")
 
 		err := eng.RegisterStep(st)
 		assert.ErrorIs(t, err, api.ErrInvalidStep)
@@ -319,9 +326,7 @@ func TestRegisterStepArgExInvalid(t *testing.T) {
 
 func TestRegisterStepArgExValid(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
-		st := helpers.NewStepWithPredicate(
-			"good-argex-predicate", api.ScriptLangArgyll, "flag ?? false",
-		)
+		st := helpers.NewStepWithPredicate("good-argex-predicate", "flag ?? false")
 
 		err := eng.RegisterStep(st)
 		assert.NoError(t, err)

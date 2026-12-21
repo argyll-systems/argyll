@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"go/types"
 	"strconv"
-	"strings"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
+	argyll "github.com/argyll-systems/argyll/sdk/go"
 )
 
 type setter[T any] func(*T, string) error
@@ -37,7 +37,7 @@ const (
 
 var (
 	ErrBadProp        = errors.New("invalid argyll property")
-	ErrScriptExpected = errors.New("expected a script with a lua: or argyll: prefix")
+	ErrScriptExpected = errors.New("expected an expression")
 )
 
 var stepSetters = map[string]setter[api.Step]{
@@ -212,8 +212,8 @@ var attrSetters = map[string]setter[api.AttributeSpec]{
 			return fmt.Errorf("%w: %q needs role %q, %q, or %q",
 				ErrBadProp, matchTag, api.RoleRequired, api.RoleOptional, api.RoleFeed)
 		}
-		cfg := &api.ScriptConfig{}
-		if !parseScript(cfg, v) {
+		cfg := argyll.ParseExpression(v)
+		if cfg.Source == "" {
 			return fmt.Errorf("%w: %w: %q", ErrBadProp, ErrScriptExpected, matchTag)
 		}
 		s.Match = cfg
@@ -232,8 +232,8 @@ var attrSetters = map[string]setter[api.AttributeSpec]{
 		if err != nil {
 			return err
 		}
-		cfg := &api.ScriptConfig{}
-		if !parseScript(cfg, v) {
+		cfg := argyll.ParseExpression(v)
+		if cfg.Source == "" {
 			return fmt.Errorf("%w: %w: %q", ErrBadProp, ErrScriptExpected, mappingTag)
 		}
 		mapping.Selector = cfg
@@ -277,8 +277,8 @@ func withMetrics(attrs api.AttributeSpecs, metrics Options) (api.AttributeSpecs,
 		if _, ok := res[name]; ok {
 			return nil, fmt.Errorf("%w: metric %q is already an attribute", ErrBadProp, name)
 		}
-		sel := &api.ScriptConfig{}
-		if !parseScript(sel, o.Value) {
+		sel := argyll.ParseExpression(o.Value)
+		if sel.Source == "" {
 			return nil, fmt.Errorf("%w: %w: metric %q", ErrBadProp, ErrScriptExpected, name)
 		}
 		res = api.Set(res, name, &api.AttributeSpec{
@@ -341,18 +341,6 @@ func initMapping(s *api.AttributeSpec, prop string) (*api.MappingConfig, error) 
 		return nil, roleError(prop, api.RoleRequired)
 	}
 	return mapping, nil
-}
-
-func parseScript(cfg *api.ScriptConfig, value string) bool {
-	language, src, prefixed := strings.Cut(value, optionAssign)
-	language = strings.TrimSpace(language)
-	known := language == api.ScriptLangLua || language == api.ScriptLangArgyll
-	if !prefixed || !known {
-		return false
-	}
-	cfg.Language = language
-	cfg.Source = strings.TrimSpace(src)
-	return cfg.Source != ""
 }
 
 func applyOptions[T any](target *T, options Options, setters map[string]setter[T]) error {

@@ -306,7 +306,7 @@ func (g *pkgGen) model(config *stepModelConfig) (stepModel, error) {
 	if err != nil {
 		return stepModel{}, g.errorAt(fn, "%w", err)
 	}
-	if err := spec.Validate(); err != nil {
+	if err := spec.ValidateStructure(); err != nil {
 		return stepModel{}, g.errorAt(fn, "%w", err)
 	}
 	return stepModel{

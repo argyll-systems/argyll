@@ -1,9 +1,4 @@
-import {
-  AgentConfig,
-  AttributeRole,
-  SCRIPT_LANGUAGE_ARGYLL,
-  SCRIPT_LANGUAGE_LUA,
-} from "@/app/api";
+import { AgentConfig, AttributeRole } from "@/app/api";
 import { Attribute, AttributeRoleType } from "./stepEditorTypes";
 
 export const DEFAULT_AGENT_MAX_TURNS = 4;
@@ -40,11 +35,6 @@ export const getInnerName = (attr: Attribute): string =>
 export const isMatchableRole = (role: AttributeRoleType): boolean =>
   canCollect(role) || role === "feed";
 
-const MATCH_SCRIPT_PLACEHOLDER_KEYS: Record<string, string> = {
-  [SCRIPT_LANGUAGE_ARGYLL]: "stepEditor.matchScriptPlaceholderArgyll",
-  [SCRIPT_LANGUAGE_LUA]: "stepEditor.matchScriptPlaceholderLua",
-};
-
 // what a mapping script's `value` holds: the collected input before for_each
 // fans it out, or the handler's raw output
 export const getMappingValueHintKey = ({
@@ -73,15 +63,4 @@ export const getMappingValueHintKey = ({
         ? "stepEditor.scriptValue.firstOrDefault"
         : "stepEditor.scriptValue.first";
   }
-};
-
-export const getMatchScriptPlaceholderKey = (language?: string): string => {
-  if (!language) {
-    return MATCH_SCRIPT_PLACEHOLDER_KEYS[SCRIPT_LANGUAGE_ARGYLL];
-  }
-
-  return (
-    MATCH_SCRIPT_PLACEHOLDER_KEYS[language] ||
-    MATCH_SCRIPT_PLACEHOLDER_KEYS[SCRIPT_LANGUAGE_ARGYLL]
-  );
 };

@@ -7,6 +7,7 @@ import {
   GoalSets,
   Handling,
   HTTPMethod,
+  argyllExpression,
   Step,
   StepType,
 } from "@/app/api";
@@ -38,7 +39,6 @@ export function buildStepPayload({
   attributes,
   tags,
   predicate,
-  predicateLanguage,
   script,
   scriptLanguage,
   endpoint,
@@ -62,7 +62,6 @@ export function buildStepPayload({
   attributes: Record<string, AttributeSpec>;
   tags: string[] | undefined;
   predicate: string;
-  predicateLanguage: string;
   script: string;
   scriptLanguage: string;
   endpoint: string;
@@ -79,6 +78,7 @@ export function buildStepPayload({
   agent: AgentConfig;
   handling: Handling;
 }): Step {
+  const source = predicate.trim();
   const stepData: Step = {
     id: stepId.trim(),
     name,
@@ -86,12 +86,7 @@ export function buildStepPayload({
     type: stepType,
     attributes,
     tags,
-    predicate: predicate.trim()
-      ? {
-          language: predicateLanguage,
-          source: predicate.trim(),
-        }
-      : undefined,
+    predicate: source ? argyllExpression(source) : undefined,
     handling: handling === "standard" ? undefined : handling,
   };
 

@@ -133,6 +133,16 @@ func TestSpaceValidateSelectorScript(t *testing.T) {
 	}
 	assert.ErrorIs(t, noScript.ValidateSelector(), api.ErrScriptEmpty)
 
+	lua := api.Space{
+		ID:   "payments",
+		Name: "Payments",
+		Selector: &api.ScriptConfig{
+			Language: api.ScriptLangLua,
+			Source:   "return true",
+		},
+	}
+	assert.ErrorIs(t, lua.ValidateSelector(), api.ErrExpressionLanguage)
+
 	// Split across two terms, since the limit counts every queried tag
 	qbe := make(api.SpaceQuery, 2)
 	for i := range api.MaxTagCount + 1 {

@@ -101,9 +101,7 @@ func TestArgExSchemasAccept(t *testing.T) {
 		"recursive read": typedPredicateStep(
 			"tree", requiredAttr(), `tree.children[0].children[0].value > 1`,
 		),
-		"lua stays untyped": luaPredicateStep(
-			"order", `return order.extra`,
-		),
+		"lua script stays untyped": luaScriptStep("order", "return order.extra"),
 		"for_each item": typedPredicateStep(
 			"count", forEachAttr(), `count > 1`,
 		),
@@ -268,13 +266,13 @@ func compileTestSchema(t *testing.T, src string) *jsonschema.Schema {
 }
 
 func typedPredicateStep(name api.Name, attr *api.AttributeSpec, src string) *api.Step {
-	st := helpers.NewStepWithPredicate("check", api.ScriptLangArgyll, src, "done")
+	st := helpers.NewStepWithPredicate("check", src, "done")
 	st.Attributes[name] = attr
 	return st
 }
 
-func luaPredicateStep(name api.Name, src string) *api.Step {
-	st := helpers.NewStepWithPredicate("check", api.ScriptLangLua, src, "done")
+func luaScriptStep(name api.Name, src string) *api.Step {
+	st := helpers.NewScriptStep("check", api.ScriptLangLua, src, "result")
 	st.Attributes[name] = requiredAttr()
 	return st
 }

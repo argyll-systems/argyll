@@ -50,7 +50,7 @@ Mapping configuration nests **inside a sub-object keyed by the role name** on th
 
 - `mapping` → `{ "name": "service_field_name" }` (or add a `"selector"` `ScriptConfig` for a transform)
 - `match` → `{ "language": "argyll", "source": "value == \"email\"" }` - a `ScriptConfig` object
-- `argyll` is the language identifier for Argyll Expressions in mappings, predicates, matches, and Space selectors. Script Steps accept `argyll` or `lua`. Predicates receive named Step inputs. Matches and selectors receive `value`. Predicates using Argyll Expressions must return a boolean
+- Mappings, predicates, matches, metric selectors, Feed folds, and Space selectors use `argyll`, the language identifier for Argyll Expressions. Script Steps accept `argyll` or `lua`. Predicates receive named Step inputs. Matches and selectors receive `value`. Predicates must return a boolean
 
 The spec's own example (from `StepRegistration.attributes`):
 
@@ -101,7 +101,7 @@ Each input and output may carry a `json_schema`: a self-contained JSON Schema 20
 
 The MCP may report enum values as schema facts. Do not treat every narrowed enum as a required match. Use the operation names, descriptions, shapes, enum values, and surrounding business flow to decide whether an attribute is a true discriminator.
 
-When a true discriminator exists, put a `match` on the required Attribute to make otherwise similar operations mutually exclusive. For a `match` using Argyll Expressions, Argyll evaluates the candidate Attribute value as `value` and requires a boolean result.
+When a true discriminator exists, put a `match` on the required Attribute to make otherwise similar operations mutually exclusive. For a `match`, Argyll evaluates the candidate Attribute value as `value` and requires a boolean result.
 
 Use these generic Argyll Expressions patterns:
 

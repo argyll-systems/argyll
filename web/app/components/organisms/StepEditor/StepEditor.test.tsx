@@ -91,8 +91,8 @@ describe("StepEditor", () => {
       health: "http://localhost:8080/health",
     },
     predicate: {
-      language: "lua",
-      source: "return temperature > 100",
+      language: "argyll",
+      source: "temperature > 100",
     },
   });
 
@@ -109,8 +109,8 @@ describe("StepEditor", () => {
       source: "return {result = 42}",
     },
     predicate: {
-      language: "lua",
-      source: "return value > 10",
+      language: "argyll",
+      source: "value > 10",
     },
   });
 
@@ -188,9 +188,7 @@ describe("StepEditor", () => {
       expect(
         screen.getByDisplayValue("http://localhost:8080/health")
       ).toBeInTheDocument();
-      expect(
-        screen.getByDisplayValue("return temperature > 100")
-      ).toBeInTheDocument();
+      expect(screen.getByDisplayValue("temperature > 100")).toBeInTheDocument();
     });
   });
 
@@ -209,7 +207,7 @@ describe("StepEditor", () => {
       expect(
         screen.getByDisplayValue("return {result = 42}")
       ).toBeInTheDocument();
-      expect(screen.getByDisplayValue("return value > 10")).toBeInTheDocument();
+      expect(screen.getByDisplayValue("value > 10")).toBeInTheDocument();
     });
   });
 
@@ -244,13 +242,8 @@ describe("StepEditor", () => {
     );
     const matchInput = screen.getByDisplayValue("value.kind");
     expect(matchInput).toHaveFocus();
-    const [matchLangBtn] = screen.getAllByLabelText(
-      t("stepEditor.matchLanguageLabel")
-    );
-    fireEvent.click(matchLangBtn);
-    fireEvent.click(screen.getByRole("option", { name: "Lua" }));
     fireEvent.change(matchInput, {
-      target: { value: 'return value.product_type == "email"' },
+      target: { value: 'value.product_type == "email"' },
     });
 
     fireEvent.click(screen.getByText(t("stepEditor.save")));
@@ -262,8 +255,8 @@ describe("StepEditor", () => {
           attributes: expect.objectContaining({
             input1: expect.objectContaining({
               match: {
-                language: "lua",
-                source: 'return value.product_type == "email"',
+                language: "argyll",
+                source: 'value.product_type == "email"',
               },
             }),
           }),
@@ -272,7 +265,7 @@ describe("StepEditor", () => {
     });
   });
 
-  test("saves a first Feed match in the shown language", async () => {
+  test("saves a first Feed match", async () => {
     const step = createHttpStep();
     step.attributes = {
       mode: { role: "feed", feed: { id: "mode" } },
@@ -289,7 +282,7 @@ describe("StepEditor", () => {
       })
     );
     const matchInput = screen.getByPlaceholderText(
-      t("stepEditor.matchScriptPlaceholderArgyll"),
+      t("stepEditor.matchScriptPlaceholder"),
       { exact: false }
     );
     fireEvent.change(matchInput, { target: { value: 'value == "on"' } });
@@ -319,10 +312,9 @@ describe("StepEditor", () => {
     );
 
     expect(
-      screen.queryByPlaceholderText(
-        t("stepEditor.matchScriptPlaceholderArgyll"),
-        { exact: false }
-      )
+      screen.queryByPlaceholderText(t("stepEditor.matchScriptPlaceholder"), {
+        exact: false,
+      })
     ).not.toBeInTheDocument();
     fireEvent.click(
       await screen.findByRole("button", {
@@ -330,26 +322,10 @@ describe("StepEditor", () => {
       })
     );
     expect(
-      screen.getByPlaceholderText(
-        t("stepEditor.matchScriptPlaceholderArgyll"),
-        { exact: false }
-      )
+      screen.getByPlaceholderText(t("stepEditor.matchScriptPlaceholder"), {
+        exact: false,
+      })
     ).toBeInTheDocument();
-
-    const [matchLanguageSelect] = screen.getAllByLabelText(
-      t("stepEditor.matchLanguageLabel")
-    );
-
-    fireEvent.click(matchLanguageSelect);
-    fireEvent.click(screen.getByRole("option", { name: "Lua" }));
-    await waitFor(() => {
-      expect(
-        screen.getAllByPlaceholderText(
-          t("stepEditor.matchScriptPlaceholderLua"),
-          { exact: false }
-        )[0]
-      ).toBeInTheDocument();
-    });
   });
 
   test("reveals for_each once collect is all or some", async () => {
@@ -473,7 +449,7 @@ describe("StepEditor", () => {
       {
         id: "risk",
         name: "Risk",
-        selector: { language: "lua", source: "return true" },
+        selector: { language: "argyll", source: "true" },
         qbe: [["domain:risk", "tier:gold"]],
       },
     ];
@@ -794,15 +770,11 @@ describe("StepEditor", () => {
     );
 
     await waitFor(() => {
-      const predicateInput = screen.getByDisplayValue(
-        "return temperature > 100"
-      );
+      const predicateInput = screen.getByDisplayValue("temperature > 100");
       fireEvent.change(predicateInput, {
-        target: { value: "(< temperature 50)" },
+        target: { value: "temperature < 50" },
       });
-      expect(
-        screen.getByDisplayValue("(< temperature 50)")
-      ).toBeInTheDocument();
+      expect(screen.getByDisplayValue("temperature < 50")).toBeInTheDocument();
     });
   });
 
@@ -871,8 +843,8 @@ describe("StepEditor", () => {
             health: "http://localhost:8080/health",
           }),
           predicate: expect.objectContaining({
-            language: "lua",
-            source: "return temperature > 100",
+            language: "argyll",
+            source: "temperature > 100",
           }),
         })
       );
@@ -945,13 +917,6 @@ describe("StepEditor", () => {
 
     const hint = t("stepEditor.scriptValue.first");
     expect(await screen.findByPlaceholderText(hint)).toBeInTheDocument();
-
-    // the hint names what value holds, which no script language changes
-    fireEvent.click(
-      screen.getByLabelText(t("stepEditor.mappingLanguageLabel"))
-    );
-    fireEvent.click(screen.getByRole("option", { name: "Lua" }));
-    expect(screen.getByPlaceholderText(hint)).toBeInTheDocument();
   });
 
   test("returns to Basic with an incomplete Agent draft and validates on save", async () => {
@@ -1304,9 +1269,7 @@ describe("StepEditor", () => {
     );
 
     await waitFor(() => {
-      const predicateInput = screen.getByDisplayValue(
-        "return temperature > 100"
-      );
+      const predicateInput = screen.getByDisplayValue("temperature > 100");
       fireEvent.change(predicateInput, { target: { value: "" } });
 
       const saveButton = screen.getByText(t("stepEditor.save"));

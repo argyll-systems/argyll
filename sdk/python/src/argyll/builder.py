@@ -36,6 +36,15 @@ if TYPE_CHECKING:
     from .client import Client
 
 
+def _expression(source: str) -> ScriptConfig:
+    """Read an optional language prefix, defaulting to Argyll Expressions."""
+    prefix, sep, rest = source.partition(":")
+    prefix = prefix.strip()
+    if sep and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.+-]*", prefix):
+        return ScriptConfig(language=prefix, source=rest.strip())
+    return ScriptConfig(language=ScriptLanguage.ARGYLL, source=source.strip())
+
+
 def _to_kebab_case(s: str) -> str:
     """Convert string to kebab-case."""
     s = re.sub(r"([a-z0-9])([A-Z])", r"\1-\2", s)
@@ -118,19 +127,12 @@ class StepBuilder:
         new_attrs[name] = AttributeSpec(role=AttributeRole.OUTPUT)
         return self._copy(_attributes=new_attrs)
 
-    def metric(
-        self,
-        name: str,
-        source: str,
-        language: ScriptLanguage,
-    ) -> "StepBuilder":
+    def metric(self, name: str, source: str) -> "StepBuilder":
         """Add metric attribute selecting a value from the measured work."""
         new_attrs = dict(self._attributes)
         new_attrs[name] = AttributeSpec(
             role=AttributeRole.METRIC,
-            metric=MetricConfig(
-                selector=ScriptConfig(language=language, source=source)
-            ),
+            metric=MetricConfig(selector=_expression(source)),
         )
         return self._copy(_attributes=new_attrs)
 
@@ -224,9 +226,9 @@ class StepBuilder:
         """Set the script to execute."""
         return self._copy(_script=script, _type=StepType.SCRIPT)
 
-    def with_predicate(self, predicate: ScriptConfig) -> "StepBuilder":
+    def with_predicate(self, predicate: str) -> "StepBuilder":
         """Set the predicate gating the step."""
-        return self._copy(_predicate=predicate)
+        return self._copy(_predicate=_expression(predicate))
 
     def with_flow_goals(self, goals: Goals) -> "StepBuilder":
         """Configure flow step with a chain of fallback goal sets."""

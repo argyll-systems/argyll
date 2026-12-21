@@ -293,7 +293,7 @@ func TestSkipStep(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		st := helpers.NewStepWithPredicate("step-skip", api.ScriptLangLua, "return false")
+		st := helpers.NewStepWithPredicate("step-skip", "false")
 
 		err := env.Engine.RegisterStep(st)
 		assert.NoError(t, err)

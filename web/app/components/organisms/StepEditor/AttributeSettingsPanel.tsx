@@ -1,7 +1,7 @@
 import React from "react";
 import AttributeCollectControl from "@/app/components/molecules/AttributeCollectControl";
 import DurationInput from "@/app/components/molecules/DurationInput";
-import ScriptLanguageInlineInput from "@/app/components/molecules/ScriptLanguageInlineInput";
+import ScriptInlineInput from "@/app/components/molecules/ScriptInlineInput";
 import SegmentedGroup from "@/app/components/molecules/SegmentedGroup";
 import { useT } from "@/app/i18n";
 import SegmentedControl from "@/app/components/atoms/SegmentedControl";
@@ -19,7 +19,6 @@ import {
   canCollect,
   canMap,
   getMappingValueHintKey,
-  getMatchScriptPlaceholderKey,
   isMatchableRole,
 } from "./stepEditorConstants";
 import InlineSelectDropdown, {
@@ -143,14 +142,9 @@ const AttributeSettingsPanel: React.FC<AttributeSettingsPanelProps> = ({
           className={`${formStyles.formControl} ${styles.mappingNameField}`}
         />
       )}
-      <ScriptLanguageInlineInput
-        ariaLabel={t("stepEditor.mappingLanguageLabel")}
-        scriptAriaLabel={t("attribute.modifierMapping")}
+      <ScriptInlineInput
+        ariaLabel={t("attribute.modifierMapping")}
         className={formStyles.argValueInput}
-        language={attr.mappingLanguage}
-        onLanguageChange={(language) =>
-          onUpdateAttribute(id, "mappingLanguage", language)
-        }
         onScriptChange={(script) =>
           onUpdateAttribute(id, "mappingScript", script)
         }
@@ -184,20 +178,15 @@ const AttributeSettingsPanel: React.FC<AttributeSettingsPanelProps> = ({
         label="attribute.modifierMatch"
         isShown={isMatchableRole(attr.role)}
       >
-        <ScriptLanguageInlineInput
-          ariaLabel={t("stepEditor.matchLanguageLabel")}
-          scriptAriaLabel={t("attribute.modifierMatch")}
+        <ScriptInlineInput
+          ariaLabel={t("attribute.modifierMatch")}
           className={formStyles.argValueInput}
-          language={attr.matchLanguage}
-          onLanguageChange={(language) =>
-            onUpdateAttribute(id, "matchLanguage", language)
-          }
           onScriptChange={(script) =>
             onUpdateAttribute(id, "matchScript", script)
           }
           placeholder={t("stepEditor.scriptHint", {
             hint: t("stepEditor.scriptValue.candidate"),
-            example: t(getMatchScriptPlaceholderKey(attr.matchLanguage)),
+            example: t("stepEditor.matchScriptPlaceholder"),
           })}
           placeholderIcon={<IconAttributeMatch />}
           script={attr.matchScript || ""}

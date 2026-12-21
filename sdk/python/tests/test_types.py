@@ -277,9 +277,7 @@ def test_step_with_all_fields():
             health="http://localhost:8081/health",
         ),
         script=ScriptConfig(language=ScriptLanguage.LUA, source="return 1 + 2"),
-        predicate=ScriptConfig(
-            language=ScriptLanguage.LUA, source="return true"
-        ),
+        predicate=ScriptConfig(language=ScriptLanguage.ARGYLL, source="true"),
         work_config=WorkConfig(
             max_retries=3,
             backoff_type=BackoffType.LINEAR,
@@ -297,7 +295,7 @@ def test_step_with_all_fields():
     assert result["http"]["invoke"]["timeout"] == 5000
     assert result["http"]["invoke"]["mode"] == "async"
     assert result["script"]["source"] == "return 1 + 2"
-    assert result["predicate"]["source"] == "return true"
+    assert result["predicate"]["source"] == "true"
     assert result["work_config"]["max_retries"] == 3
     assert result["flow"]["goals"] == {"steps": ["step-1"]}
     assert result["handling"] == "memoized"
@@ -314,7 +312,7 @@ def test_attribute_spec_no_optional_fields():
 
 
 def test_nested_optional_fields():
-    script = ScriptConfig(language=ScriptLanguage.LUA, source="return value")
+    script = ScriptConfig(language=ScriptLanguage.ARGYLL, source="value")
     optional = AttributeSpec(
         role=AttributeRole.OPTIONAL,
         optional=OptionalConfig(

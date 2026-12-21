@@ -415,7 +415,7 @@ func TestSchemaInUse(t *testing.T) {
 
 func TestSchemaScriptConsumers(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		pred := helpers.NewStepWithPredicate("check", api.ScriptLangArgyll, `count > 1`, "done")
+		pred := helpers.NewStepWithPredicate("check", `count > 1`, "done")
 		pred.Attributes["count"] = &api.AttributeSpec{Role: api.RoleRequired}
 		assert.NoError(t, env.Engine.RegisterStep(pred))
 		assert.ErrorIs(t,
@@ -429,7 +429,7 @@ func TestSchemaScriptConsumers(t *testing.T) {
 			env.Engine.RegisterSchema(newTestSchema("total", `{"type":"number"}`)),
 			engine.ErrSchemaInUse)
 
-		bad := helpers.NewStepWithPredicate("bad", api.ScriptLangArgyll, `count.x == 1`, "done")
+		bad := helpers.NewStepWithPredicate("bad", `count.x == 1`, "done")
 		bad.Attributes["count"] = &api.AttributeSpec{Role: api.RoleRequired}
 		assert.ErrorIs(t, env.Engine.RegisterStep(bad), api.ErrInvalidStep)
 	})

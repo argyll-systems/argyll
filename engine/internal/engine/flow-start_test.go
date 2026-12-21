@@ -255,7 +255,7 @@ func TestValidatePlan(t *testing.T) {
 		assert.ErrorIs(t, err, api.ErrGoalNotFound)
 
 		bad := helpers.NewSimpleStep("step-1")
-		bad.Predicate = &api.ScriptConfig{Language: api.ScriptLangLua}
+		bad.Predicate = &api.ScriptConfig{Language: api.ScriptLangArgyll}
 		pl = &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{bad.ID}},
 			Steps: api.Steps{bad.ID: bad},
@@ -341,7 +341,7 @@ func TestValidateChildPlan(t *testing.T) {
 		child.Feeds = api.PlanFeeds{f.ID: fold}
 		rejected()
 		fold.Sources[0] = leaf.ID
-		f.Fold.Source = "return ("
+		f.Fold.Source = "("
 		rejected()
 		child.Feeds = nil
 		leaf.Attributes["total"] = &api.AttributeSpec{
@@ -360,11 +360,8 @@ func TestValidateGeneratedPlans(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
 		leaf := helpers.NewStepWithOutputs("leaf", "result")
 		leaf.Attributes["mode"] = &api.AttributeSpec{
-			Role: api.RoleRequired,
-			Match: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   `return value == "on"`,
-			},
+			Role:  api.RoleRequired,
+			Match: helpers.ArgEx(`value == "on"`),
 		}
 		leaf.Attributes["data"] = &api.AttributeSpec{Role: api.RoleRequired}
 		wrap := newSubFlowStep("wrap", leaf.ID)
@@ -410,12 +407,9 @@ func TestMissingChildPlanWithFeedGate(t *testing.T) {
 		wrap := newSubFlowStep("wrap", "child")
 		wrap.Attributes = api.AttributeSpecs{
 			"total": {
-				Role: api.RoleFeed,
-				Feed: &api.FeedConfig{ID: "total"},
-				Match: &api.ScriptConfig{
-					Language: api.ScriptLangLua,
-					Source:   "return value > 0",
-				},
+				Role:  api.RoleFeed,
+				Feed:  &api.FeedConfig{ID: "total"},
+				Match: helpers.ArgEx("value > 0"),
 			},
 		}
 		pl := &api.ExecutionPlan{

@@ -122,8 +122,6 @@ const StepEditor: React.FC<StepEditorProps> = ({
                 fieldSchemas={fieldSchemas}
                 value={form.predicate}
                 onChange={form.setPredicate}
-                language={form.predicateLanguage}
-                onLanguageChange={form.setPredicateLanguage}
                 containerClassName={formStyles.predicateEditorContainer}
               />
 

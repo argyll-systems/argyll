@@ -74,12 +74,7 @@ const SpaceManager: React.FC<SpaceManagerProps> = ({
             <SpaceManagerReviewStep
               selector={editor.reviewSelector}
               isScriptMode={draft.scriptMode}
-              onScriptChange={(script) =>
-                editor.patchSelector({ source: script })
-              }
-              onLanguageChange={(language) =>
-                editor.patchSelector({ language })
-              }
+              onScriptChange={(selector) => editor.patchDraft({ selector })}
               onEditScript={editor.handleEditScript}
             />
           )}

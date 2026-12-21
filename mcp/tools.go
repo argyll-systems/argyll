@@ -76,7 +76,7 @@ const (
 	stepShape = "Use id, name, type and the corresponding config (http for service, script, " +
 		"flow or agent). Each attributes key is an Attribute name with a role. Reuse upstream " +
 		"output names. Gate on one value with match beside role on a required or feed input. " +
-		"Provide language and source for match and test the candidate as value. " +
+		"Give match language argyll and a source that tests the candidate as value. " +
 		"Use predicate for cross-input conditions or per-item filtering after expansion"
 	registeredShape = "Registered Steps join existing_steps unless include_registered is false"
 )

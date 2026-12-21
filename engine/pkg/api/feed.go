@@ -67,8 +67,8 @@ var (
 	ErrInvalidFeed           = NewProblemError(ProblemInvalid, "invalid feed")
 )
 
-// Validate checks the definition's shape. The fold's language and syntax are left to the script
-// registry, and the Space to the Catalog
+// Validate checks the definition's shape. The fold's syntax is left to the script registry, and
+// the Space to the Catalog
 func (f *Feed) Validate() error {
 	if err := f.validateShape(); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidFeed, err)
@@ -163,6 +163,9 @@ func (f *Feed) validateShape() error {
 	}
 	if f.Fold == nil || f.Fold.Source == "" {
 		return ErrFeedFoldEmpty
+	}
+	if err := validateExpression(f.Fold); err != nil {
+		return fmt.Errorf("%w: fold", err)
 	}
 	return f.validateAttributes()
 }

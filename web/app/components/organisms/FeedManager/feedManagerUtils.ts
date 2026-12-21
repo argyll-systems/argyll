@@ -1,10 +1,4 @@
-import {
-  Feed,
-  isProducerRole,
-  SCRIPT_LANGUAGE_ARGYLL,
-  ScriptConfig,
-  Step,
-} from "@/app/api";
+import { argyllExpression, Feed, isProducerRole, Step } from "@/app/api";
 import { validateDefaultValue } from "@/utils/stepUtils";
 
 export interface FeedDraft {
@@ -12,7 +6,7 @@ export interface FeedDraft {
   name: string;
   description: string;
   seed: string;
-  fold: ScriptConfig;
+  fold: string;
   attributes: string[];
   spaceId: string;
 }
@@ -27,7 +21,7 @@ export const emptyDraft = (): FeedDraft => ({
   name: "",
   description: "",
   seed: DEFAULT_SEED,
-  fold: { language: SCRIPT_LANGUAGE_ARGYLL, source: "" },
+  fold: "",
   attributes: [],
   spaceId: "",
 });
@@ -37,7 +31,7 @@ export const toDraft = (feed: Feed): FeedDraft => ({
   name: feed.name,
   description: feed.description ?? "",
   seed: feed.seed,
-  fold: { ...feed.fold },
+  fold: feed.fold.source,
   attributes: [...feed.attributes],
   spaceId: feed.space_id ?? "",
 });
@@ -49,7 +43,7 @@ export const toFeed = (draft: FeedDraft): Feed => {
     name: draft.name.trim(),
     ...(description && { description }),
     seed: draft.seed.trim(),
-    fold: { language: draft.fold.language, source: draft.fold.source.trim() },
+    fold: argyllExpression(draft.fold.trim()),
     attributes: draft.attributes,
     ...(draft.spaceId && { space_id: draft.spaceId }),
   };
@@ -60,7 +54,7 @@ export const isDraftValid = (draft: FeedDraft): boolean => {
   const hasSeed = !!draft.seed.trim() && validateDefaultValue(draft.seed).valid;
   const hasAttributes =
     draft.attributes.length > 0 && !draft.attributes.includes(FEED_CURRENT);
-  return hasDetails && hasSeed && hasAttributes && !!draft.fold.source.trim();
+  return hasDetails && hasSeed && hasAttributes && !!draft.fold.trim();
 };
 
 // Every Attribute some registered Step produces, which is what a Feed can fold

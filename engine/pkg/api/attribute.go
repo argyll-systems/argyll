@@ -162,6 +162,13 @@ var (
 
 // Validate checks if the attribute specification is valid
 func (s *AttributeSpec) Validate(name Name) error {
+	if err := s.validateStructure(name); err != nil {
+		return err
+	}
+	return s.validateExpressions(name)
+}
+
+func (s *AttributeSpec) validateStructure(name Name) error {
 	if !validAttributeRoles.Contains(s.Role) {
 		return fmt.Errorf("%w: %s for attribute %q", ErrInvalidAttributeRole, s.Role, name)
 	}
@@ -416,6 +423,21 @@ func (s *AttributeSpec) validateRoleConfig(name Name) error {
 	return nil
 }
 
+func (s *AttributeSpec) validateExpressions(name Name) error {
+	if err := validateExpression(s.Match); err != nil {
+		return fmt.Errorf("%w: match for attribute %q", err, name)
+	}
+	if m := s.Mapping(); m != nil {
+		if err := validateExpression(m.Selector); err != nil {
+			return fmt.Errorf("%w: mapping for attribute %q", err, name)
+		}
+	}
+	if err := validateExpression(s.MetricSelector()); err != nil {
+		return fmt.Errorf("%w: %q", err, name)
+	}
+	return nil
+}
+
 func (s *AttributeSpec) validateRequired(name Name) error {
 	cfg := s.Required
 	if cfg == nil {
@@ -484,9 +506,6 @@ func (s *AttributeSpec) validateMetric(name Name) error {
 	sel := s.MetricSelector()
 	if sel == nil || sel.Source == "" {
 		return fmt.Errorf("%w: %q", ErrMetricSelectorRequired, name)
-	}
-	if sel.Language == "" {
-		return fmt.Errorf("%w: %q", ErrScriptLanguageEmpty, name)
 	}
 	if s.Compensated {
 		return fmt.Errorf("%w: %q", ErrMetricCompensated, name)

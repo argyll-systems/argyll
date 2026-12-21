@@ -297,16 +297,34 @@ def test_step_builder_with_predicate():
     builder = (
         client.new_step()
         .with_name("Test")
-        .with_predicate(
-            ScriptConfig(
-                language=ScriptLanguage.LUA, source="return value > 10"
-            )
-        )
+        .with_predicate("value > 10")
         .with_endpoint("http://localhost:8081/test")
     )
     step = builder.build()
     assert step.predicate is not None
-    assert step.predicate.source == "return value > 10"
+    assert step.predicate.source == "value > 10"
+    assert step.predicate.language == ScriptLanguage.ARGYLL
+
+
+@pytest.mark.parametrize(
+    "expression, language, source",
+    [
+        ("lua:return true", "lua", "return true"),
+        ("future: value:ready()", "future", "value:ready()"),
+        ('kind == "a:b"', "argyll", 'kind == "a:b"'),
+        ("items | map i: i.price", "argyll", "items | map i: i.price"),
+    ],
+)
+def test_predicate_prefix(expression, language, source):
+    step = (
+        Client()
+        .new_step()
+        .with_name("Test")
+        .with_endpoint("http://localhost:8081/test")
+        .with_predicate(expression)
+        .build()
+    )
+    assert step.predicate.to_dict() == {"language": language, "source": source}
 
 
 def test_step_builder_with_async_invoke():
@@ -845,8 +863,8 @@ def test_step_builder_metric():
         client.new_step()
         .with_name("Test")
         .with_endpoint("http://localhost:8081/test")
-        .metric("took", "elapsed", ScriptLanguage.ARGYLL)
-        .metric("tries", "return work.attempts.max", ScriptLanguage.LUA)
+        .metric("took", "argyll:elapsed")
+        .metric("tries", "lua:return work.attempts.max")
         .build()
     )
     took = step.attributes["took"]

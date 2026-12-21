@@ -25,14 +25,11 @@ export interface Attribute {
   defaultValue?: string;
   deadline?: number;
   forEach?: boolean;
-  matchLanguage?: string;
   matchScript?: string;
   metaKey?: string;
   feedId?: string;
-  metricLanguage?: string;
   metricScript?: string;
   mappingName?: string;
-  mappingLanguage?: string;
   mappingScript?: string;
   compensated?: boolean;
   validationError?: string;

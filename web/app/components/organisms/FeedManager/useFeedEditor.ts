@@ -1,5 +1,5 @@
 import React from "react";
-import { api, Feed, ScriptConfig } from "@/app/api";
+import { api, Feed } from "@/app/api";
 import { useCatalogAction } from "@/app/hooks/useCatalogAction";
 import { useT } from "@/app/i18n";
 import { useFeeds, useFlowStore } from "@/app/store/flowStore";
@@ -94,13 +94,6 @@ export const useFeedEditor = (onClose: () => void, feedId?: string) => {
     setDraft((current) => ({ ...current, ...patch }));
   };
 
-  const patchFold = (patch: Partial<ScriptConfig>) => {
-    setDraft((current) => ({
-      ...current,
-      fold: { ...current.fold, ...patch },
-    }));
-  };
-
   return {
     canSave: !isSaving && isDraftValid(draft) && isDirty,
     draft,
@@ -114,7 +107,6 @@ export const useFeedEditor = (onClose: () => void, feedId?: string) => {
     isEditing,
     openEditor,
     patchDraft,
-    patchFold,
     isSaving,
   };
 };

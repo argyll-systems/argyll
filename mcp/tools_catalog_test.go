@@ -357,7 +357,7 @@ func TestToolsReportEngineFailures(t *testing.T) {
 	space := map[string]any{
 		"id":       "risk",
 		"name":     "Risk",
-		"selector": map[string]any{"language": "lua", "source": "return true"},
+		"selector": map[string]any{"language": "argyll", "source": "true"},
 	}
 	feed := map[string]any{"id": "total", "name": "Total"}
 	for name, args := range map[string]map[string]any{

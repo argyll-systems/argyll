@@ -52,9 +52,9 @@ func TestWorkUsageSumsAttempts(t *testing.T) {
 
 func TestWorkUsageMetric(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		f := newMetricFeed(usageSpend, "{}", argExCfg("spend.value"))
+		f := newMetricFeed(usageSpend, "{}", helpers.ArgEx("spend.value"))
 		st := newUsageStep(api.AttributeSpecs{
-			usageSpend: metricSpec(argExCfg("work.usage")),
+			usageSpend: metricSpec("work.usage"),
 		})
 		fs := seedUsageWork(t, env, st, f)
 
@@ -72,11 +72,11 @@ func TestWorkUsageMetric(t *testing.T) {
 func TestWorkWithoutUsageMetric(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		charge := newMeasuredStep("charge", api.AttributeSpecs{
-			usageSpend: metricSpec(argExCfg("work")),
+			usageSpend: metricSpec("work"),
 		})
 		err := env.Engine.RegisterStep(charge)
 		assert.NoError(t, err)
-		err = env.Engine.RegisterFeed(newMetricFeed(usageSpend, "{}", argExCfg("spend.value")))
+		err = env.Engine.RegisterFeed(newMetricFeed(usageSpend, "{}", helpers.ArgEx("spend.value")))
 		assert.NoError(t, err)
 		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
 

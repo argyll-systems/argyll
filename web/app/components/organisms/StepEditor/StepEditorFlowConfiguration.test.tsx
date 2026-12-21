@@ -227,7 +227,7 @@ describe("StepEditorFlowConfiguration", () => {
       {
         id: "alpha-space",
         name: "Alpha Space",
-        selector: { language: "lua", source: "return true" },
+        selector: { language: "argyll", source: "true" },
       },
     ];
     mockSpaceSelection = {

@@ -192,7 +192,7 @@ func (c *Client) updateSchema(ctx context.Context, sch *api.Schema) error {
 }
 
 func (c *Client) updateStep(ctx context.Context, st *api.Step) error {
-	if err := st.Validate(); err != nil {
+	if err := st.ValidateStructure(); err != nil {
 		return err
 	}
 	return c.doHTTPRequest(ctx, httpRequest{
@@ -210,7 +210,7 @@ func (c *Client) url(format string, args ...any) string {
 }
 
 func (c *Client) createStep(ctx context.Context, st *api.Step) error {
-	if err := st.Validate(); err != nil {
+	if err := st.ValidateStructure(); err != nil {
 		return err
 	}
 	return c.doHTTPRequest(ctx, httpRequest{

@@ -44,13 +44,13 @@ func Defaults() Capabilities {
 			OutputLocation:  "output.mapping",
 			RenameField:     "name",
 			TransformField:  "selector",
-			ScriptLanguages: []string{"argyll", "lua"},
+			ScriptLanguages: []string{"argyll"},
 		},
 		Match: MatchCapability{
 			Supported:       true,
 			Location:        "match",
 			Roles:           []string{"required", "optional", "feed"},
-			ScriptLanguages: []string{"lua", "argyll"},
+			ScriptLanguages: []string{"argyll"},
 		},
 		EndpointArgs: EndpointCapability{
 			Supported:         true,

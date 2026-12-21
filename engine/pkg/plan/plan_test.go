@@ -914,11 +914,8 @@ func TestRequiredMatchUnknownOnlyRequiresGate(t *testing.T) {
 		Type: api.StepTypeService,
 		Attributes: api.AttributeSpecs{
 			"notification_type": {
-				Role: api.RoleRequired,
-				Match: &api.ScriptConfig{
-					Language: api.ScriptLangLua,
-					Source:   `return value == "postal"`,
-				},
+				Role:  api.RoleRequired,
+				Match: helpers.ArgEx(`value == "postal"`),
 			},
 			"customer": {Role: api.RoleRequired},
 			"result":   {Role: api.RoleOutput},
@@ -965,11 +962,8 @@ func TestRequiredMatchInitMismatchPrunesNormalInputs(t *testing.T) {
 		Type: api.StepTypeService,
 		Attributes: api.AttributeSpecs{
 			"notification_type": {
-				Role: api.RoleRequired,
-				Match: &api.ScriptConfig{
-					Language: api.ScriptLangLua,
-					Source:   `return value == "postal"`,
-				},
+				Role:  api.RoleRequired,
+				Match: helpers.ArgEx(`value == "postal"`),
 			},
 			"customer": {Role: api.RoleRequired},
 			"result":   {Role: api.RoleOutput},
@@ -1004,11 +998,8 @@ func TestRequiredMatchInitMismatchPrunesProviders(t *testing.T) {
 		Type: api.StepTypeService,
 		Attributes: api.AttributeSpecs{
 			"notification_type": {
-				Role: api.RoleRequired,
-				Match: &api.ScriptConfig{
-					Language: api.ScriptLangLua,
-					Source:   `return value == "postal"`,
-				},
+				Role:  api.RoleRequired,
+				Match: helpers.ArgEx(`value == "postal"`),
 			},
 			"result": {Role: api.RoleOutput},
 		},
@@ -1037,11 +1028,8 @@ func TestRequiredMatchInitMismatchPrunesProviders(t *testing.T) {
 func TestClosedGateProviderExcluded(t *testing.T) {
 	email := planProvider("email", "message")
 	email.Attributes["channel"] = &api.AttributeSpec{
-		Role: api.RoleRequired,
-		Match: &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   `return value == "email"`,
-		},
+		Role:  api.RoleRequired,
+		Match: helpers.ArgEx(`value == "email"`),
 	}
 	postal := planProvider("postal", "message")
 	notify := planConsumer("notify", "message", api.InputCollectFirst)

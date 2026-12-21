@@ -15,13 +15,14 @@ import (
 func TestFeedFoldsMetric(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		charge := newMeasuredStep("charge", api.AttributeSpecs{
-			"tries": metricSpec(argExCfg("work.attempts.total")),
+			"tries": metricSpec("work.attempts.total"),
 		})
 		assert.NoError(t, env.Engine.RegisterStep(charge))
-		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("tries", "{}", luaCfg(`
-			feed[tries.step] = (feed[tries.step] or 0) + tries.value
-			return feed
-		`))))
+		fold := helpers.ArgEx(`{
+			...feed,
+			[tries.step]: (feed?.[tries.step] ?? 0) + tries.value,
+		}`)
+		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("tries", "{}", fold)))
 		env.MockClient.SetResponse(charge.ID, api.Args{
 			"amount": testCharge,
 			"tries":  99,
@@ -29,25 +30,26 @@ func TestFeedFoldsMetric(t *testing.T) {
 
 		runChargeFlow(env, "flow-1", charge.ID)
 		runChargeFlow(env, "flow-2", charge.ID)
-		assert.EqualValues(t, map[string]any{"charge": 2}, feedTotal(t, env))
+		assert.EqualValues(t, map[string]any{"charge": 2.0}, feedTotal(t, env))
 	})
 }
 
 func TestFeedFoldsMetricsByStep(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		latency := api.AttributeSpecs{
-			"latency": metricSpec(argExCfg("elapsed")),
+			"latency": metricSpec("elapsed"),
 		}
 		a := newMeasuredStep("charge-a", latency)
 		b := newMeasuredStep("charge-b", latency)
 		assert.NoError(t, env.Engine.RegisterSteps(a, b))
-		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("latency", "{}", argExCfg(`{
+		fold := helpers.ArgEx(`{
 			...feed,
 			[latency.step]: {
 				count: (feed?.[latency.step]?.count ?? 0) + 1,
 				total: (feed?.[latency.step]?.total ?? 0) + latency.value,
 			},
-		}`))))
+		}`)
+		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("latency", "{}", fold)))
 		env.MockClient.SetResponse(a.ID, api.Args{"amount": testCharge})
 		env.MockClient.SetResponse(b.ID, api.Args{"amount": testCharge})
 
@@ -63,12 +65,11 @@ func TestFeedFoldsMetricsByStep(t *testing.T) {
 func TestFeedFoldsDurationMetric(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		charge := newMeasuredStep("charge", api.AttributeSpecs{
-			"took": metricSpec(argExCfg("elapsed")),
+			"took": metricSpec("elapsed"),
 		})
 		assert.NoError(t, env.Engine.RegisterStep(charge))
-		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("took", "{}", luaCfg(`
-			return { measured = took.value >= 0, step = took.step }
-		`))))
+		fold := helpers.ArgEx("{measured: took.value >= 0, step: took.step}")
+		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("took", "{}", fold)))
 		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
 
 		runChargeFlow(env, "flow-1", charge.ID)
@@ -82,13 +83,11 @@ func TestFeedFoldsDurationMetric(t *testing.T) {
 func TestFeedFoldsFailedMetric(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		charge := newMeasuredStep("charge", api.AttributeSpecs{
-			"ok": metricSpec(argExCfg("succeeded")),
+			"ok": metricSpec("succeeded"),
 		})
 		assert.NoError(t, env.Engine.RegisterStep(charge))
-		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("ok", "0", luaCfg(`
-			if ok.value then return feed end
-			return feed + 1
-		`))))
+		fold := helpers.ArgEx("case { ok.value: feed, feed + 1 }")
+		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("ok", "0", fold)))
 
 		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
 		runChargeFlow(env, "flow-ok", charge.ID)
@@ -104,17 +103,15 @@ func TestFeedFoldsFailedMetric(t *testing.T) {
 func TestMatchErrorFailsWithoutMetric(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		broken := newMeasuredStep("broken", api.AttributeSpecs{
-			"ok": metricSpec(argExCfg("succeeded")),
+			"ok": metricSpec("succeeded"),
 			"value": {
 				Role:  api.RoleRequired,
-				Match: luaCfg("return value.nonexistent.field == 1"),
+				Match: helpers.ArgEx("value.nonexistent.field == 1"),
 			},
 		})
 		assert.NoError(t, env.Engine.RegisterStep(broken))
-		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("ok", "0", luaCfg(`
-			if ok.value then return feed end
-			return feed + 1
-		`))))
+		fold := helpers.ArgEx("case { ok.value: feed, feed + 1 }")
+		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("ok", "0", fold)))
 
 		fl := env.WaitForFlowStatus("flow-broken", func() {
 			err := env.Engine.StartFlow(api.CreateFlowRequest{
@@ -136,14 +133,12 @@ func TestFeedFoldsCompensatedMetric(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 		charge := newCompensatedMeasuredStep("charge", api.AttributeSpecs{
-			"ok": metricSpec(argExCfg("succeeded")),
+			"ok": metricSpec("succeeded"),
 		})
 		fail := helpers.NewTestStepWithArgs([]api.Name{"amount"}, nil)
 		assert.NoError(t, env.Engine.RegisterSteps(charge, fail))
-		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("ok", "0", luaCfg(`
-			if ok.value then return feed + 1 end
-			return feed
-		`))))
+		fold := helpers.ArgEx("case { ok.value: feed + 1, feed }")
+		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("ok", "0", fold)))
 		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
 		env.MockClient.SetError(fail.ID, errors.New("boom"))
 
@@ -166,11 +161,11 @@ func TestFeedFoldsCompensatedMetric(t *testing.T) {
 
 func TestRegisterFeedAcceptsMetric(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		f := newMetricFeed("tries", "{}", luaCfg("return feed"))
+		f := newMetricFeed("tries", "{}", helpers.ArgEx("feed"))
 		assert.ErrorIs(t, env.Engine.RegisterFeed(f), api.ErrFeedAttributeUnknown)
 
 		st := newMeasuredStep("charge", api.AttributeSpecs{
-			"tries": metricSpec(argExCfg("work.attempts.total")),
+			"tries": metricSpec("work.attempts.total"),
 		})
 		assert.NoError(t, env.Engine.RegisterStep(st))
 		assert.NoError(t, env.Engine.RegisterFeed(f))
@@ -180,15 +175,14 @@ func TestRegisterFeedAcceptsMetric(t *testing.T) {
 func TestFeedFoldsWholeMetrics(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		charge := newMeasuredStep("charge", api.AttributeSpecs{
-			"work": metricSpec(argExCfg(`{
+			"work": metricSpec(`{
 				ok: succeeded,
 				work: work,
-			}`)),
+			}`),
 		})
 		assert.NoError(t, env.Engine.RegisterStep(charge))
-		assert.NoError(t, env.Engine.RegisterFeed(
-			newMetricFeed("work", "{}", argExCfg("work.value")),
-		))
+		f := newMetricFeed("work", "{}", helpers.ArgEx("work.value"))
+		assert.NoError(t, env.Engine.RegisterFeed(f))
 		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
 
 		runChargeFlow(env, "flow-1", charge.ID)
@@ -208,31 +202,13 @@ func TestFeedFoldsWholeMetrics(t *testing.T) {
 	})
 }
 
-func TestFeedFoldsLuaMetric(t *testing.T) {
-	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		charge := newMeasuredStep("charge", api.AttributeSpecs{
-			"tries": metricSpec(luaCfg("return work.attempts.max")),
-		})
-		assert.NoError(t, env.Engine.RegisterStep(charge))
-		assert.NoError(t, env.Engine.RegisterFeed(
-			newMetricFeed("tries", "{}", luaCfg("return tries.value")),
-		))
-		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
-
-		runChargeFlow(env, "flow-1", charge.ID)
-		assert.EqualValues(t, 1, feedTotal(t, env))
-	})
-}
-
 func TestFeedOmitsFailedSelector(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		charge := newMeasuredStep("charge", api.AttributeSpecs{
-			"bad": metricSpec(argExCfg("work.missing.field")),
+			"bad": metricSpec("work.missing.field"),
 		})
 		assert.NoError(t, env.Engine.RegisterStep(charge))
-		assert.NoError(t, env.Engine.RegisterFeed(
-			newMetricFeed("bad", "0", luaCfg("return 1")),
-		))
+		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("bad", "0", helpers.ArgEx("1"))))
 		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
 
 		fl := runChargeFlow(env, "flow-1", charge.ID)
@@ -244,7 +220,7 @@ func TestFeedOmitsFailedSelector(t *testing.T) {
 func TestDownstreamConsumesMetric(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		charge := newMeasuredStep("charge", api.AttributeSpecs{
-			"tries": metricSpec(argExCfg("work.attempts.total")),
+			"tries": metricSpec("work.attempts.total"),
 		})
 		audit := newConsumerStep("audit", "tries")
 		assert.NoError(t, env.Engine.RegisterSteps(charge, audit))
@@ -263,7 +239,7 @@ func TestDownstreamConsumesMetric(t *testing.T) {
 func TestFailedStepMetricActivatesConsumer(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		charge := newMeasuredStep("charge", api.AttributeSpecs{
-			"ok": metricSpec(argExCfg("succeeded")),
+			"ok": metricSpec("succeeded"),
 		})
 		recovery := newConsumerStep("recovery", "ok")
 		assert.NoError(t, env.Engine.RegisterSteps(charge, recovery))
@@ -286,21 +262,19 @@ func TestSkippedStepMetricActivatesConsumer(t *testing.T) {
 			ID:        "charge",
 			Name:      "Skipped Charge",
 			Type:      api.StepTypeService,
-			Predicate: argExCfg("false"),
+			Predicate: helpers.ArgEx("false"),
 			HTTP: &api.HTTPConfig{
 				Invoke: api.HTTPAction{Endpoint: "http://test:8080"},
 			},
 			Attributes: api.AttributeSpecs{
 				"amount": {Role: api.RoleOutput},
-				"skip":   metricSpec(argExCfg("skipped")),
+				"skip":   metricSpec("skipped"),
 			},
 		}
 		notice := newConsumerStep("notice", "skip")
 		assert.NoError(t, env.Engine.RegisterSteps(charge, notice))
-		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("skip", "0", luaCfg(`
-			if skip.value then return feed + 1 end
-			return feed
-		`))))
+		fold := helpers.ArgEx("case { skip.value: feed + 1, feed }")
+		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("skip", "0", fold)))
 		env.MockClient.SetResponse(notice.ID, api.Args{"handled": true})
 
 		fl := runChargeFlow(env, "flow-skip", notice.ID)
@@ -317,16 +291,16 @@ func TestSkippedStepMetricActivatesConsumer(t *testing.T) {
 func TestRegisterStepRejectsBadSelector(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		st := newMeasuredStep("charge", api.AttributeSpecs{
-			"tries": metricSpec(argExCfg("work[")),
+			"tries": metricSpec("work["),
 		})
 		assert.Error(t, env.Engine.RegisterStep(st))
 	})
 }
 
-func metricSpec(sel *api.ScriptConfig) *api.AttributeSpec {
+func metricSpec(src string) *api.AttributeSpec {
 	return &api.AttributeSpec{
 		Role:   api.RoleMetric,
-		Metric: &api.MetricConfig{Selector: sel},
+		Metric: &api.MetricConfig{Selector: helpers.ArgEx(src)},
 	}
 }
 

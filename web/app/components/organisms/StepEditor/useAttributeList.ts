@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { SCRIPT_LANGUAGE_ARGYLL, Step } from "@/app/api";
+import { Step } from "@/app/api";
 import {
   Attribute,
   AttributeRoleType,
@@ -30,7 +30,6 @@ const applyAttributeFieldSideEffects = (
       updated.validationError = undefined;
     }
     if (!isMatchableRole(role)) {
-      updated.matchLanguage = undefined;
       updated.matchScript = undefined;
     }
     if (!canCollect(role)) {
@@ -40,14 +39,6 @@ const applyAttributeFieldSideEffects = (
     if (role === "metric") {
       updated.compensated = false;
     }
-  }
-
-  const isFirstMatch =
-    field === "matchScript" &&
-    isMatchableRole(updated.role) &&
-    !updated.matchLanguage;
-  if (isFirstMatch) {
-    updated.matchLanguage = SCRIPT_LANGUAGE_ARGYLL;
   }
 
   if (field === "collect" && !canForEach(updated.collect)) {

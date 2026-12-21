@@ -729,12 +729,12 @@ func TestLateChildUsageReported(t *testing.T) {
 				Goals: api.Goals{Steps: []api.StepID{fast.ID, slow.ID}},
 			},
 			Attributes: api.AttributeSpecs{
-				"spend": metricSpec(argExCfg("work.usage")),
+				"spend": metricSpec("work.usage"),
 			},
 		}
 		err := env.Engine.RegisterSteps(fast, slow, outer)
 		testify.NoError(t, err)
-		err = env.Engine.RegisterFeed(newMetricFeed("spend", "{}", argExCfg("spend.value")))
+		err = env.Engine.RegisterFeed(newMetricFeed("spend", "{}", helpers.ArgEx("spend.value")))
 		testify.NoError(t, err)
 
 		works := startLeafWork(t, env, "late-usage-flow", outer.ID)
@@ -771,12 +771,12 @@ func TestFlowStepMetricsFoldAfterChildDeactivates(t *testing.T) {
 				Goals: api.Goals{Steps: []api.StepID{leaf.ID}},
 			},
 			Attributes: api.AttributeSpecs{
-				"spend": metricSpec(argExCfg("work.usage")),
+				"spend": metricSpec("work.usage"),
 			},
 		}
 		err := env.Engine.RegisterSteps(leaf, outer)
 		testify.NoError(t, err)
-		err = env.Engine.RegisterFeed(newMetricFeed("spend", "{}", argExCfg("spend.value")))
+		err = env.Engine.RegisterFeed(newMetricFeed("spend", "{}", helpers.ArgEx("spend.value")))
 		testify.NoError(t, err)
 
 		work := startLeafWork(t, env, "fold-flow", outer.ID)[leaf.ID]

@@ -46,7 +46,7 @@ examples/        # Sample step implementations
 
 ## API
 
-Require an explicit language for every caller-supplied script. Only the web UI may preselect a scripting language.
+Require an explicit language for every caller-supplied script. The web UI may preselect a scripting language, and the Go Step Generator reads an unprefixed expression as `argyll`.
 
 - Engine API: `/docs/api/engine-api.yaml`
 - Step Interface: `/docs/api/step-interface.yaml`

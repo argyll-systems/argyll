@@ -66,90 +66,6 @@ func TestLuaEvaluateScript(t *testing.T) {
 	assert.Equal(t, 15, result["result"])
 }
 
-func TestLuaEvaluatePredicate(t *testing.T) {
-	env := script.NewLuaEnv()
-
-	tests := []struct {
-		name      string
-		predicate string
-		args      api.Args
-		expected  bool
-	}{
-		{
-			name:      "true_condition",
-			predicate: "return x > 10",
-			args:      api.Args{"x": 15},
-			expected:  true,
-		},
-		{
-			name:      "false_condition",
-			predicate: "return x > 10",
-			args:      api.Args{"x": 5},
-			expected:  false,
-		},
-		{
-			name:      "complex_condition",
-			predicate: "return x > 10 and y < 20",
-			args: api.Args{
-				"x": 15,
-				"y": 15,
-			},
-			expected: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			st := &api.Step{
-				ID:   "test",
-				Type: api.StepTypeService,
-				Predicate: &api.ScriptConfig{
-					Source:   tt.predicate,
-					Language: api.ScriptLangLua,
-				},
-				Attributes: api.AttributeSpecs{
-					"x": {Role: api.RoleRequired},
-					"y": {Role: api.RoleRequired},
-				},
-			}
-
-			comp, err := env.Compile(st, &api.ScriptConfig{
-				Source:   tt.predicate,
-				Language: api.ScriptLangLua,
-			})
-			assert.NoError(t, err)
-
-			result, err := evalPredicate(env, comp, st, tt.args)
-			assert.NoError(t, err)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
-}
-
-func TestLuaEvaluateMatch(t *testing.T) {
-	env := script.NewLuaEnv()
-	cfg := &api.ScriptConfig{
-		Source:   `return value.kind == "email" and value.region == "us"`,
-		Language: api.ScriptLangLua,
-	}
-	comp, err := env.Compile(script.MatchStep, cfg)
-	assert.NoError(t, err)
-
-	matched, err := evalMatch(env, comp, map[string]any{
-		"kind":   "email",
-		"region": "us",
-	})
-	assert.NoError(t, err)
-	assert.True(t, matched)
-
-	matched, err = evalMatch(env, comp, map[string]any{
-		"kind":   "email",
-		"region": "eu",
-	})
-	assert.NoError(t, err)
-	assert.False(t, matched)
-}
-
 func TestLuaValidate(t *testing.T) {
 	env := script.NewLuaEnv()
 
@@ -207,21 +123,20 @@ func TestLuaScriptCache(t *testing.T) {
 // more scripts than a single state keeps loaded, so its chunk table is dropped and rebuilt midway
 func TestLuaChunkTableReset(t *testing.T) {
 	env := script.NewLuaEnv()
+	st := &api.Step{Type: api.StepTypeScript}
 
 	for i := range 300 {
-		comp, err := env.Compile(script.MatchStep, &api.ScriptConfig{
-			Source:   fmt.Sprintf("return value == %d", i),
+		comp, err := env.Compile(st, &api.ScriptConfig{
+			Source:   fmt.Sprintf("return %d", i),
 			Language: api.ScriptLangLua,
 		})
 		assert.NoError(t, err)
 
-		matched, err := evalMatch(env, comp, i)
-		assert.NoError(t, err)
-		assert.True(t, matched)
-
-		matched, err = evalMatch(env, comp, i+1)
-		assert.NoError(t, err)
-		assert.False(t, matched)
+		for range 2 {
+			value, err := env.Evaluate(comp, st, nil)
+			assert.NoError(t, err)
+			assert.EqualValues(t, i, value)
+		}
 	}
 }
 
@@ -241,25 +156,9 @@ func TestLuaCompileViaRegistry(t *testing.T) {
 			},
 		}
 
-		pred := &api.Step{
-			ID:   "test",
-			Type: api.StepTypeService,
-			Predicate: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return x > 10",
-			},
-			Attributes: api.AttributeSpecs{
-				"x": {Role: api.RoleRequired},
-			},
-		}
-
 		scriptComp, err := registry.Compile(st, st.Script)
 		assert.NoError(t, err)
 		assert.NotNil(t, scriptComp)
-
-		predComp, err := registry.Compile(pred, pred.Predicate)
-		assert.NoError(t, err)
-		assert.NotNil(t, predComp)
 	})
 }
 
@@ -517,10 +416,6 @@ func TestLuaExplicitNil(t *testing.T) {
 	outputs, err := evalScript(env, compiled, nil, nil)
 	assert.NoError(t, err)
 	assert.Equal(t, api.Args{"result": nil}, outputs)
-	_, err = evalPredicate(env, compiled, nil, nil)
-	assert.ErrorIs(t, err, script.ErrNotBoolean)
-	_, err = evalMatch(env, compiled, nil)
-	assert.ErrorIs(t, err, script.ErrNotBoolean)
 }
 
 func TestLuaEmptyTable(t *testing.T) {
@@ -626,44 +521,24 @@ func TestLuaLargeArray(t *testing.T) {
 	assert.Equal(t, 100, numbers[9])
 }
 
-func TestLuaPrelude(t *testing.T) {
-	env := script.NewLuaEnv()
-	match := func(src string, tags []any) bool {
-		comp, err := env.Compile(script.MatchStep, &api.ScriptConfig{
-			Source:   src,
-			Language: api.ScriptLangLua,
-		})
-		assert.NoError(t, err)
-		matched, err := evalMatch(env, comp, map[string]any{
-			script.MatchTags: tags,
-		})
-		assert.NoError(t, err)
-		return matched
-	}
-
-	tags := []any{"domain:risk", "market:europe"}
-	assert.True(t, match(`return has(value.tags, "domain:risk")`, tags))
-	assert.False(t, match(`return has(value.tags, "domain:payments")`, tags))
-	assert.True(t, match(`return has_prefix(value.tags, "market:")`, tags))
-	assert.False(t, match(`return has_prefix(value.tags, "tier:")`, tags))
-
-	// a Step with no tags reaches the helpers as an absent field
-	assert.False(t, match(`return has(value.tags, "any")`, nil))
-	assert.False(t, match(`return has_prefix(value.tags, "any")`, nil))
-}
-
 func TestLuaScriptIsolation(t *testing.T) {
 	env := script.NewLuaEnv()
+	st := &api.Step{Type: api.StepTypeScript}
 	run := func(src string) (bool, error) {
-		comp, err := env.Compile(script.MatchStep, &api.ScriptConfig{
+		comp, err := env.Compile(st, &api.ScriptConfig{
 			Source:   src,
 			Language: api.ScriptLangLua,
 		})
 		assert.NoError(t, err)
-		return evalMatch(env, comp, map[string]any{})
+		value, err := env.Evaluate(comp, st, nil)
+		if err != nil {
+			return false, err
+		}
+		return script.Bool(value)
 	}
-	helperLives := func(t *testing.T) {
-		matched, err := run(`return has({"a"}, "a")`)
+	checkBuiltin := func(t *testing.T) {
+		t.Helper()
+		matched, err := run(`return type(1) == "number"`)
 		assert.NoError(t, err)
 		assert.True(t, matched)
 	}
@@ -685,8 +560,8 @@ func TestLuaScriptIsolation(t *testing.T) {
 			`local seen = leak ~= nil
 leak = 1
 return seen`,
-			`local broken = has == nil
-has = nil
+			`local broken = type == nil
+type = nil
 return broken`,
 			`local found = stash ~= nil
 stash = function() return 1 end
@@ -701,15 +576,15 @@ return found`,
 	})
 
 	t.Run("the globals table is out of reach", func(t *testing.T) {
-		_, err := run(`_G.has = nil; return true`)
+		_, err := run(`_G.type = nil; return true`)
 		assert.ErrorIs(t, err, script.ErrLuaExecution)
-		helperLives(t)
+		checkBuiltin(t)
 	})
 
 	t.Run("the environment metatable is out of reach", func(t *testing.T) {
-		_, err := run(`getmetatable(_ENV).__index.has = nil; return true`)
+		_, err := run(`getmetatable(_ENV).__index.type = nil; return true`)
 		assert.ErrorIs(t, err, script.ErrLuaExecution)
-		helperLives(t)
+		checkBuiltin(t)
 	})
 
 	t.Run("a library table refuses writes", func(t *testing.T) {

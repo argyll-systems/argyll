@@ -1,5 +1,5 @@
 import React from "react";
-import ScriptLanguageInlineInput from "@/app/components/molecules/ScriptLanguageInlineInput";
+import ScriptInlineInput from "@/app/components/molecules/ScriptInlineInput";
 import PresetSelectInput from "@/app/components/molecules/PresetSelectInput";
 import { useT } from "@/app/i18n";
 import { IconAttributeMetric } from "@/utils/iconRegistry";
@@ -17,16 +17,13 @@ const MetricSelectorInput: React.FC<MetricSelectorInputProps> = ({
   ...options
 }) => {
   const t = useT();
-  const { isCustom, language, script, presets, handlePresetChange } =
+  const { isCustom, script, presets, handlePresetChange } =
     useMetricSelectorInput(options);
 
   const renderCustom = (picker: React.ReactNode) => (
-    <ScriptLanguageInlineInput
-      ariaLabel={t("stepEditor.metricLanguageLabel")}
+    <ScriptInlineInput
       className={className}
-      language={language}
       leading={picker}
-      onLanguageChange={options.onLanguageChange}
       onScriptChange={options.onScriptChange}
       placeholder={t("stepEditor.metricSelectorPlaceholder")}
       script={script}

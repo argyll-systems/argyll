@@ -1,4 +1,5 @@
 import React from "react";
+import { SCRIPT_LANGUAGE_ARGYLL } from "@/app/api";
 import SegmentedControl from "@/app/components/atoms/SegmentedControl";
 import ScriptLanguageLogo from "@/app/components/atoms/ScriptLanguageLogo";
 import ScriptEditor from "@/app/components/molecules/ScriptEditor";
@@ -14,16 +15,12 @@ interface ScriptConfigEditorProps {
   onChange: (value: string) => void;
   completions?: readonly string[];
   fieldSchemas?: Readonly<Record<string, unknown>>;
-  language: string;
-  onLanguageChange: (language: string) => void;
+  language?: string;
+  onLanguageChange?: (language: string) => void;
   readOnly?: boolean;
   containerClassName?: string;
 }
 
-/**
- * Unified editor for script configurations (both step scripts and predicates).
- * Combines language selector and code editor into a single reusable component.
- */
 const ScriptConfigEditor: React.FC<ScriptConfigEditorProps> = ({
   Icon,
   label,
@@ -31,7 +28,7 @@ const ScriptConfigEditor: React.FC<ScriptConfigEditorProps> = ({
   onChange,
   completions,
   fieldSchemas,
-  language,
+  language = SCRIPT_LANGUAGE_ARGYLL,
   onLanguageChange,
   readOnly = false,
   containerClassName = formStyles.scriptEditorContainer,
@@ -47,7 +44,7 @@ const ScriptConfigEditor: React.FC<ScriptConfigEditorProps> = ({
           </span>
           {label}
         </label>
-        {!readOnly && (
+        {!readOnly && onLanguageChange && (
           <SegmentedControl
             options={SCRIPT_LANGUAGE_OPTIONS.map((opt) => ({
               value: opt.value,

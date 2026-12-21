@@ -1,13 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import StepPredicate from "./StepPredicate";
-import { Step, SCRIPT_LANGUAGE_LUA } from "@/app/api";
+import { argyllExpression, Step, SCRIPT_LANGUAGE_ARGYLL } from "@/app/api";
 import { t } from "@/app/testUtils/i18n";
 
 describe("StepPredicate", () => {
-  const createStep = (
-    predicateScript?: string,
-    predicateLanguage?: string
-  ): Step => ({
+  const createStep = (predicateScript?: string): Step => ({
     id: "step-1",
     name: "Test Step",
     type: "service",
@@ -17,22 +14,18 @@ describe("StepPredicate", () => {
       endpoint: "http://localhost:8080/test",
       timeout: 5000,
     },
-    predicate:
-      predicateScript && predicateLanguage
-        ? {
-            language: predicateLanguage,
-            source: predicateScript,
-          }
-        : undefined,
+    predicate: predicateScript ? argyllExpression(predicateScript) : undefined,
   });
 
-  test("renders predicate with Lua language", () => {
-    const step = createStep("return temperature > 100", SCRIPT_LANGUAGE_LUA);
+  test("renders predicate with its language", () => {
+    const step = createStep("temperature > 100");
     const { container } = render(<StepPredicate step={step} />);
 
     expect(
       screen.getByText((content) =>
-        content.startsWith(t("stepPredicate.title", { language: "lua" }))
+        content.startsWith(
+          t("stepPredicate.title", { language: SCRIPT_LANGUAGE_ARGYLL })
+        )
       )
     ).toBeInTheDocument();
     expect(container.querySelector(".step-endpoint")?.textContent).toBe(
@@ -49,40 +42,25 @@ describe("StepPredicate", () => {
   });
 
   test("renders complex predicate expression", () => {
-    const step = createStep(
-      "return temperature > 50 and humidity < 80",
-      SCRIPT_LANGUAGE_LUA
-    );
+    const step = createStep("temperature > 50 && humidity < 80");
     const { container } = render(<StepPredicate step={step} />);
 
     expect(container.querySelector(".step-endpoint")?.textContent).toBe(
-      "temperature > 50 and humidity < 80"
+      "temperature > 50 && humidity < 80"
     );
   });
 
   test("collapses a multi-line predicate onto one line", () => {
-    const step = createStep(
-      "return temperature > 50\n\tand humidity     < 80",
-      SCRIPT_LANGUAGE_LUA
-    );
+    const step = createStep("temperature > 50\n\t&& humidity     < 80");
     const { container } = render(<StepPredicate step={step} />);
 
     expect(container.querySelector(".step-endpoint")?.textContent).toBe(
-      "temperature > 50 and humidity < 80"
+      "temperature > 50 && humidity < 80"
     );
   });
 
-  test("keeps the return in the tooltip it drops from the footer", () => {
-    const step = createStep("return temperature > 100", SCRIPT_LANGUAGE_LUA);
-    render(<StepPredicate step={step} />);
-
-    expect(
-      screen.getByText((content) => content === "return temperature > 100")
-    ).toBeInTheDocument();
-  });
-
   test("keeps an ArgEx predicate intact", () => {
-    const step = createStep('tags[0] == "domain:payments"', "argyll");
+    const step = createStep('tags[0] == "domain:payments"');
     const { container } = render(<StepPredicate step={step} />);
 
     expect(container.querySelector(".step-endpoint")?.textContent).toBe(

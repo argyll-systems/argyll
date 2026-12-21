@@ -182,7 +182,6 @@ class Client:
             OutputConfig,
             RequiredConfig,
             ScriptConfig,
-            ScriptLanguage,
             StepType,
             WorkConfig,
         )
@@ -190,20 +189,16 @@ class Client:
         def _parse_mapping(m: Any) -> Optional[MappingConfig]:
             if not m:
                 return None
-            selector = None
-            if "selector" in m:
-                s = m["selector"]
-                selector = ScriptConfig(
-                    language=ScriptLanguage(s["language"]),
-                    source=s["source"],
-                )
-            return MappingConfig(name=m.get("name", ""), selector=selector)
+            return MappingConfig(
+                name=m.get("name", ""),
+                selector=_parse_script(m.get("selector")),
+            )
 
         def _parse_script(s: Any) -> Optional[ScriptConfig]:
             if not s:
                 return None
             return ScriptConfig(
-                language=ScriptLanguage(s["language"]),
+                language=s["language"],
                 source=s["source"],
             )
 
@@ -290,21 +285,6 @@ class Client:
                 health=http_data.get("health", ""),
             )
 
-        # Parse script config
-        script = None
-        if "script" in data:
-            script_data = data["script"]
-            script = _parse_script(script_data)
-
-        # Parse predicate config
-        predicate = None
-        if "predicate" in data:
-            pred_data = data["predicate"]
-            predicate = ScriptConfig(
-                language=ScriptLanguage(pred_data["language"]),
-                source=pred_data["source"],
-            )
-
         # Parse work config
         work_config = None
         if "work_config" in data:
@@ -337,8 +317,8 @@ class Client:
             attributes=attributes,
             tags=data.get("tags", []),
             http=http,
-            script=script,
-            predicate=predicate,
+            script=_parse_script(data.get("script")),
+            predicate=_parse_script(data.get("predicate")),
             work_config=work_config,
             flow=flow,
             handling=Handling(data.get("handling", "standard")),

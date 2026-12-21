@@ -94,11 +94,8 @@ func TestRecoverBrokenMatch(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		st := helpers.NewStepWithOutputs("broken-match", "result")
 		st.Attributes["value"] = &api.AttributeSpec{
-			Role: api.RoleRequired,
-			Match: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return value.nonexistent.field == 1",
-			},
+			Role:  api.RoleRequired,
+			Match: helpers.ArgEx("value.nonexistent.field == 1"),
 		}
 		fid := api.FlowID("recover-match")
 		assert.NoError(t, env.RaiseFlowEvents(fid, helpers.FlowEvent{

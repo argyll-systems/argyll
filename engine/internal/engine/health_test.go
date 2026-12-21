@@ -191,11 +191,8 @@ func TestFlowHealthInheritedFeed(t *testing.T) {
 		goal := helpers.NewStepWithOutputs("goal", "result")
 		goal.Attributes["data"] = &api.AttributeSpec{Role: api.RoleRequired}
 		goal.Attributes["total"] = &api.AttributeSpec{
-			Role: api.RoleRequired,
-			Match: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return value > 0",
-			},
+			Role:  api.RoleRequired,
+			Match: helpers.ArgEx("value > 0"),
 		}
 		wrap := newSubFlowStep("wrap", goal.ID)
 		wrap.Attributes = api.AttributeSpecs{
@@ -234,12 +231,9 @@ func TestNestedHealthSnapshot(t *testing.T) {
 		for _, st := range []*api.Step{inner, goal} {
 			st.Attributes = api.AttributeSpecs{
 				"total": {
-					Role: api.RoleFeed,
-					Feed: &api.FeedConfig{ID: feed.ID},
-					Match: &api.ScriptConfig{
-						Language: api.ScriptLangLua,
-						Source:   "return value == 0",
-					},
+					Role:  api.RoleFeed,
+					Feed:  &api.FeedConfig{ID: feed.ID},
+					Match: helpers.ArgEx("value == 0"),
 				},
 			}
 		}
@@ -271,12 +265,9 @@ func TestFlowHealthOwnFeedGate(t *testing.T) {
 		wrap := newSubFlowStep("wrap", goal.ID)
 		wrap.Attributes = api.AttributeSpecs{
 			"total": {
-				Role: api.RoleFeed,
-				Feed: &api.FeedConfig{ID: feed.ID},
-				Match: &api.ScriptConfig{
-					Language: api.ScriptLangLua,
-					Source:   "return value > 0",
-				},
+				Role:  api.RoleFeed,
+				Feed:  &api.FeedConfig{ID: feed.ID},
+				Match: helpers.ArgEx("value > 0"),
 			},
 		}
 		cat := api.CatalogState{

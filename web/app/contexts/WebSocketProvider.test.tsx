@@ -293,7 +293,7 @@ describe("WebSocketProvider", () => {
                 risk: {
                   id: "risk",
                   name: "Risk",
-                  selector: { language: "lua", source: "return true" },
+                  selector: { language: "argyll", source: "true" },
                 },
               },
               selected: { risk: ["step-1"] },
@@ -311,7 +311,7 @@ describe("WebSocketProvider", () => {
           risk: {
             id: "risk",
             name: "Risk",
-            selector: { language: "lua", source: "return true" },
+            selector: { language: "argyll", source: "true" },
           },
         },
         selected: { risk: ["step-1"] },

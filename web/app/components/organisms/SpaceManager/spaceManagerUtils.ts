@@ -1,16 +1,11 @@
-import {
-  SCRIPT_LANGUAGE_ARGYLL,
-  ScriptConfig,
-  Space,
-  SpacePreviewResponse,
-} from "@/app/api";
+import { argyllExpression, Space, SpacePreviewResponse } from "@/app/api";
 
 export interface SpaceDraft {
   id: string;
   name: string;
   description: string;
   qbe: string[][];
-  selector: ScriptConfig;
+  selector: string;
   scriptMode: boolean;
 }
 
@@ -27,9 +22,7 @@ export function toDraft(space: Space): SpaceDraft {
     name: space.name,
     description: space.description ?? "",
     qbe: (space.qbe ?? []).map((term) => [...term]),
-    selector: space.selector
-      ? { ...space.selector }
-      : { language: SCRIPT_LANGUAGE_ARGYLL, source: "" },
+    selector: space.selector?.source ?? "",
     scriptMode: !space.qbe || space.qbe.length === 0,
   };
 }
@@ -40,7 +33,7 @@ export function emptyDraft(): SpaceDraft {
     name: "",
     description: "",
     qbe: [[]],
-    selector: { language: SCRIPT_LANGUAGE_ARGYLL, source: "" },
+    selector: "",
     scriptMode: false,
   };
 }
@@ -52,9 +45,7 @@ export function toSpace(draft: SpaceDraft): Space {
     name: draft.name.trim(),
     ...(draft.description.trim() && { description: draft.description.trim() }),
     ...(draft.scriptMode
-      ? {
-          selector: { ...draft.selector, source: draft.selector.source.trim() },
-        }
+      ? { selector: argyllExpression(draft.selector.trim()) }
       : { qbe }),
   };
 }
@@ -101,7 +92,7 @@ export function hasQBE(draft: SpaceDraft): boolean {
 
 export function isSelectorValid(draft: SpaceDraft): boolean {
   return draft.scriptMode
-    ? draft.selector.source.trim().length > 0
+    ? draft.selector.trim().length > 0
     : isQBEValid(draft);
 }
 
@@ -131,10 +122,7 @@ export function isCurrentPreview(
   if (!draft.scriptMode) {
     return qbeFingerprint(preview.space.qbe) === qbeFingerprint(draft.qbe);
   }
-  return (
-    preview.space.selector.language === draft.selector.language &&
-    preview.space.selector.source === draft.selector.source.trim()
-  );
+  return preview.space.selector.source === draft.selector.trim();
 }
 
 function titleCase(tag: string): string {

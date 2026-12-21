@@ -160,14 +160,8 @@ func TestMetricArg(t *testing.T) {
 	st, err := testClient().NewStep().
 		WithName("Test").
 		WithEndpoint("http://example.com").
-		Metric("took", api.ScriptConfig{
-			Language: api.ScriptLangArgyll,
-			Source:   "elapsed",
-		}).
-		Metric("tries", api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   "return work.attempts.total",
-		}).
+		Metric("took", "elapsed").
+		Metric("tries", "argyll:work.attempts.total").
 		Build()
 
 	assert.NoError(t, err)
@@ -177,16 +171,26 @@ func TestMetricArg(t *testing.T) {
 		Language: api.ScriptLangArgyll,
 		Source:   "elapsed",
 	}, st.Attributes["took"].MetricSelector())
-	assert.Equal(t, api.ScriptLangLua, st.Attributes["tries"].MetricSelector().Language)
+	assert.Equal(t, "work.attempts.total", st.Attributes["tries"].MetricSelector().Source)
 }
 
-func TestMetricRequiresLanguage(t *testing.T) {
-	_, err := testClient().NewStep().
+func TestExpressionPrefixes(t *testing.T) {
+	st, err := testClient().NewStep().
 		WithName("Test").
 		WithEndpoint("http://example.com").
-		Metric("took", api.ScriptConfig{Source: "elapsed"}).
+		Required("kind").
+		WithMatch("kind", "future: value:ready()").
+		WithPredicate(`kind == "a:b"`).
+		Metric("tries", "lua:return work.attempts.total").
 		Build()
-	assert.ErrorIs(t, err, api.ErrScriptLanguageEmpty)
+
+	assert.NoError(t, err)
+	assert.Equal(t, "future", st.Attributes["kind"].Match.Language)
+	assert.Equal(t, "value:ready()", st.Attributes["kind"].Match.Source)
+	assert.Equal(t, api.ScriptLangArgyll, st.Predicate.Language)
+	assert.Equal(t, `kind == "a:b"`, st.Predicate.Source)
+	assert.Equal(t, api.ScriptLangLua, st.Attributes["tries"].MetricSelector().Language)
+	assert.Equal(t, "return work.attempts.total", st.Attributes["tries"].MetricSelector().Source)
 }
 
 func TestOutputArg(t *testing.T) {
@@ -254,13 +258,10 @@ func TestWithScript(t *testing.T) {
 func TestWithScriptInvalid(t *testing.T) {
 	st, err := testClient().NewStep().
 		WithName("Test").
-		WithScript(api.ScriptConfig{
-			Language: "custom-lang",
-			Source:   "custom script",
-		}).
+		WithScript(api.ScriptConfig{Source: "custom script"}).
 		Build()
 
-	assert.Error(t, err)
+	assert.ErrorIs(t, err, api.ErrScriptLanguageEmpty)
 	assert.Nil(t, st)
 }
 
@@ -339,39 +340,33 @@ func TestWithFlowGoals(t *testing.T) {
 }
 
 func TestWithPredicate(t *testing.T) {
-	predicate := "return x > 10"
+	predicate := "x > 10"
 	st, err := testClient().NewStep().
 		WithName("Test").
 		WithEndpoint("http://example.com").
-		WithPredicate(api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   predicate,
-		}).
+		WithPredicate(predicate).
 		Build()
 
 	assert.NoError(t, err)
 	assert.NotNil(t, st.Predicate)
-	assert.Equal(t, api.ScriptLangLua, st.Predicate.Language)
+	assert.Equal(t, api.ScriptLangArgyll, st.Predicate.Language)
 	assert.Equal(t, predicate, st.Predicate.Source)
 }
 
 func TestWithMatch(t *testing.T) {
-	src := `return value == "email"`
+	src := `value == "email"`
 
 	t.Run("required attribute", func(t *testing.T) {
 		st, err := testClient().NewStep().
 			WithName("Test").
 			WithEndpoint("http://example.com").
 			Required("kind").
-			WithMatch("kind", api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   src,
-			}).
+			WithMatch("kind", src).
 			Build()
 
 		assert.NoError(t, err)
 		assert.NotNil(t, st.Attributes["kind"].Match)
-		assert.Equal(t, api.ScriptLangLua, st.Attributes["kind"].Match.Language)
+		assert.Equal(t, api.ScriptLangArgyll, st.Attributes["kind"].Match.Language)
 		assert.Equal(t, src, st.Attributes["kind"].Match.Source)
 	})
 
@@ -380,28 +375,25 @@ func TestWithMatch(t *testing.T) {
 			WithName("Test").
 			WithEndpoint("http://example.com").
 			Optional("kind", `""`).
-			WithMatch("kind", api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   src,
-			}).
+			WithMatch("kind", src).
 			Build()
 
 		assert.NoError(t, err)
 		assert.NotNil(t, st.Attributes["kind"].Match)
-		assert.Equal(t, api.ScriptLangLua, st.Attributes["kind"].Match.Language)
+		assert.Equal(t, api.ScriptLangArgyll, st.Attributes["kind"].Match.Language)
 		assert.Equal(t, src, st.Attributes["kind"].Match.Source)
 	})
 
 	t.Run("feed attribute", func(t *testing.T) {
 		match := api.ScriptConfig{
-			Language: api.ScriptLangLua,
+			Language: api.ScriptLangArgyll,
 			Source:   src,
 		}
 		st, err := testClient().NewStep().
 			WithName("Test").
 			WithEndpoint("http://example.com").
 			Feed("kind", "channel").
-			WithMatch("kind", match).
+			WithMatch("kind", src).
 			Build()
 
 		assert.NoError(t, err)
@@ -417,10 +409,7 @@ func TestWithMatch(t *testing.T) {
 			WithName("Test").
 			WithEndpoint("http://example.com").
 			Output("kind").
-			WithMatch("kind", api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   src,
-			}).
+			WithMatch("kind", src).
 			Build()
 
 		assert.NoError(t, err)
@@ -584,18 +573,28 @@ func TestBuildValidationErrors(t *testing.T) {
 		assert.Equal(t, api.StepTypeScript, st.Type)
 	})
 
+	t.Run("future_script_language", func(t *testing.T) {
+		st, err := testClient().NewStep().
+			WithName("Test").
+			WithScript(api.ScriptConfig{
+				Language: "future",
+				Source:   "run()",
+			}).
+			Build()
+		assert.NoError(t, err)
+		assert.Equal(t, "future", st.Script.Language)
+	})
+
 	t.Run("lua_predicate", func(t *testing.T) {
 		st, err := testClient().NewStep().
 			WithName("Test").
 			WithEndpoint("http://example.com").
-			WithPredicate(api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return count > 10",
-			}).
+			WithPredicate("lua:return count > 10").
 			Build()
 		assert.NoError(t, err)
 		assert.NotNil(t, st.Predicate)
 		assert.Equal(t, api.ScriptLangLua, st.Predicate.Language)
+		assert.Equal(t, "return count > 10", st.Predicate.Source)
 	})
 }
 

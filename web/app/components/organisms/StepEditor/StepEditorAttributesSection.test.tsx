@@ -148,7 +148,6 @@ describe("StepEditorAttributesSection", () => {
             name: "qty",
             collect: "all",
             forEach: true,
-            matchLanguage: "lua",
             matchScript: "value < 10",
             defaultValue: "1",
             deadline: 60000,
@@ -165,9 +164,7 @@ describe("StepEditorAttributesSection", () => {
       `${t("stepEditor.chip.collect", {
         mode: t("stepEditor.collect.all").toLowerCase(),
       })} · ${t("stepEditor.chip.forEach")}`,
-      `${t("stepEditor.chip.match", { script: "value < 10" })} (${t(
-        "script.language.lua"
-      )})`,
+      t("stepEditor.chip.match", { script: "value < 10" }),
       `${t("stepEditor.chip.mappingName", { name: "count" })} · ${t(
         "stepEditor.chip.mappingScript",
         { script: "count.n" }
@@ -598,7 +595,6 @@ describe("StepEditorAttributesSection", () => {
             id: "took",
             role: "metric" as const,
             name: "took",
-            metricLanguage: "argyll",
             metricScript: "elapsed",
           },
         ]}
@@ -612,22 +608,12 @@ describe("StepEditorAttributesSection", () => {
       `${t("stepEditor.metricSelector.elapsed")} (elapsed)`
     );
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
-    expect(
-      screen.queryByRole("button", {
-        name: t("stepEditor.metricLanguageLabel"),
-      })
-    ).not.toBeInTheDocument();
 
     fireEvent.click(picker);
     fireEvent.click(
       screen.getByRole("option", {
         name: `${t("stepEditor.metricSelector.work.failed")} (work.failed)`,
       })
-    );
-    expect(baseProps.onUpdateAttribute).toHaveBeenCalledWith(
-      "took",
-      "metricLanguage",
-      "argyll"
     );
     expect(baseProps.onUpdateAttribute).toHaveBeenCalledWith(
       "took",
@@ -659,10 +645,6 @@ describe("StepEditorAttributesSection", () => {
         name: t("stepEditor.metricSelector.custom"),
       })
     );
-    expect(
-      screen.getByRole("button", { name: t("stepEditor.metricLanguageLabel") })
-    ).toBeInTheDocument();
-
     const input = screen.getByPlaceholderText(
       t("stepEditor.metricSelectorPlaceholder")
     );
@@ -684,8 +666,7 @@ describe("StepEditorAttributesSection", () => {
             id: "tries",
             role: "metric" as const,
             name: "tries",
-            metricLanguage: "lua",
-            metricScript: "return work.attempts.max",
+            metricScript: "work.attempts.max * 2",
           },
         ]}
       />
@@ -693,7 +674,7 @@ describe("StepEditorAttributesSection", () => {
 
     expect(
       screen.getByPlaceholderText(t("stepEditor.metricSelectorPlaceholder"))
-    ).toHaveValue("return work.attempts.max");
+    ).toHaveValue("work.attempts.max * 2");
   });
 
   test("ignores a hidden mapping when checking compensation", () => {

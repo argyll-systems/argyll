@@ -17,20 +17,12 @@ test("builds completions from Step attributes and selector metadata", () => {
     "result",
   ]);
 
-  const completions = spaceSelectorCompletions(
-    [{ attributes: { score: {} }, tags: ["domain:risk"] }],
-    "lua"
-  );
-  expect(completions).toContain('value["tags"]');
-  expect(completions).toContain('value["attributes"]["score"]["compensated"]');
-  expect(completions).toContain('has(value["tags"], "domain:risk")');
-
-  const argExCompletions = spaceSelectorCompletions(
-    [{ attributes: { score: {} }, tags: ["domain:risk"] }],
-    "argyll"
-  );
-  expect(argExCompletions).toContain('"domain:risk" in value.tags');
-  expect(argExCompletions).toContain("value.attributes.score.compensated");
+  const completions = spaceSelectorCompletions([
+    { attributes: { score: {}, "order-id": {} }, tags: ["domain:risk"] },
+  ]);
+  expect(completions).toContain('"domain:risk" in value.tags');
+  expect(completions).toContain("value.attributes.score.compensated");
+  expect(completions).toContain('value.attributes["order-id"]');
 });
 
 test("maps typed inputs to the Schemas scripts read", () => {

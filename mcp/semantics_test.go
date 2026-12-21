@@ -170,7 +170,7 @@ func TestRegistrationPreserved(t *testing.T) {
 		"health":"https://service/health"},
 		"attributes":{"input":{"role":"optional","match":{"language":"argyll","source":"true"},
 		"optional":{"collect":"all","for_each":true,"default":"[]",
-		"mapping":{"name":"body","selector":{"language":"lua","source":"return value"}}}}},
+		"mapping":{"name":"body","selector":{"language":"argyll","source":"value"}}}}},
 		"predicate":{"language":"argyll","source":"true"},
 		"work_config":{"max_retries":3,"parallelism":2}
 	}`), &st))

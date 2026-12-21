@@ -6,7 +6,6 @@ import {
   GoalSets,
   Handling,
   HTTPMethod,
-  SCRIPT_LANGUAGE_ARGYLL,
   SCRIPT_LANGUAGE_LUA,
   Step,
   StepType,
@@ -48,9 +47,6 @@ export function useStepEditorForm({
     seed?.type || "service"
   );
   const [predicate, setPredicate] = useState(step?.predicate?.source || "");
-  const [predicateLanguage, setPredicateLanguage] = useState(
-    step?.predicate?.language || SCRIPT_LANGUAGE_ARGYLL
-  );
   const [endpoint, setEndpoint] = useState(step?.http?.invoke?.endpoint || "");
   const [httpMethod, setHttpMethod] = useState<HTTPMethod>(
     normalizeHttpMethod(step?.http?.invoke?.method)
@@ -132,7 +128,6 @@ export function useStepEditorForm({
       attributes: stepAttributes,
       tags: tags.length > 0 ? tags : undefined,
       predicate,
-      predicateLanguage,
       script,
       scriptLanguage,
       endpoint,
@@ -168,7 +163,6 @@ export function useStepEditorForm({
     name,
     description,
     predicate,
-    predicateLanguage,
     script,
     scriptLanguage,
     stepId,
@@ -182,9 +176,6 @@ export function useStepEditorForm({
       setDescription(stepData.description || "");
       setStepTypeState(stepData.type || "service");
       setPredicate(stepData.predicate?.source || "");
-      setPredicateLanguage(
-        stepData.predicate?.language || SCRIPT_LANGUAGE_ARGYLL
-      );
       setScript(stepData.script?.source || "");
       setScriptLanguage(stepData.script?.language || SCRIPT_LANGUAGE_LUA);
       setFlowGoals(toGoalSets(stepData.flow?.goals));
@@ -297,8 +288,6 @@ export function useStepEditorForm({
     setStepType: changeStepType,
     predicate,
     setPredicate,
-    predicateLanguage,
-    setPredicateLanguage,
     endpoint,
     setEndpoint,
     httpMethod,

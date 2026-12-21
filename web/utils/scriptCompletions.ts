@@ -1,4 +1,4 @@
-import { SCRIPT_LANGUAGE_ARGYLL, type Schema, type Step } from "@/app/api";
+import type { Schema, Step } from "@/app/api";
 
 interface AttributeCompletion {
   name: string;
@@ -19,10 +19,7 @@ const SUBSCHEMA_KEYS = ["allOf", "anyOf", "oneOf"];
 // names are safe as bare dot segments
 const ARGYLL_DOT_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-const path = (language: string, parts: string[]): string => {
-  if (language !== SCRIPT_LANGUAGE_ARGYLL) {
-    return `value${parts.map((part) => `[${JSON.stringify(part)}]`).join("")}`;
-  }
+const path = (parts: string[]): string => {
   return `value${parts
     .map((part) =>
       ARGYLL_DOT_NAME.test(part) ? `.${part}` : `[${JSON.stringify(part)}]`
@@ -139,8 +136,7 @@ export const schemaFields = (
 };
 
 export const spaceSelectorCompletions = (
-  steps: Pick<Step, "attributes" | "tags">[],
-  language: string
+  steps: Pick<Step, "attributes" | "tags">[]
 ): string[] => {
   const tags = new Set<string>();
   const attributes = new Set<string>();
@@ -159,12 +155,7 @@ export const spaceSelectorCompletions = (
     );
   });
   const tagTest = (tag: string): string =>
-    language === SCRIPT_LANGUAGE_ARGYLL
-      ? `${JSON.stringify(tag)} in value.tags`
-      : `has(value["tags"], ${JSON.stringify(tag)})`;
+    `${JSON.stringify(tag)} in value.tags`;
 
-  return [
-    ...paths.map((parts) => path(language, parts)),
-    ...[...tags].sort().map(tagTest),
-  ];
+  return [...paths.map(path), ...[...tags].sort().map(tagTest)];
 };

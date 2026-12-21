@@ -1311,10 +1311,7 @@ func TestStepCopy(t *testing.T) {
 				Language: api.ScriptLangLua,
 				Source:   "return 1 + 2",
 			},
-			Predicate: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return true",
-			},
+			Predicate: helpers.ArgEx("true"),
 			WorkConfig: &api.WorkConfig{
 				MaxRetries:  3,
 				Parallelism: 2,
@@ -1528,10 +1525,7 @@ func TestStepEqualEdgeCases(t *testing.T) {
 					Endpoint: "http://localhost:8080",
 				},
 			},
-			Predicate: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   `return status == "ready"`,
-			},
+			Predicate: helpers.ArgEx(`status == "ready"`),
 		}
 		step2 := &api.Step{
 			ID:   "test",
@@ -1542,10 +1536,7 @@ func TestStepEqualEdgeCases(t *testing.T) {
 					Endpoint: "http://localhost:8080",
 				},
 			},
-			Predicate: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   `return status == "pending"`,
-			},
+			Predicate: helpers.ArgEx(`status == "pending"`),
 		}
 		as.False(step1.Equal(step2))
 	})

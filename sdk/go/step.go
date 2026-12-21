@@ -26,7 +26,23 @@ var (
 var (
 	camelCaseRegex = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 	delimiterRegex = regexp.MustCompile(`[\s_]+`)
+	languageName   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.+-]*$`)
 )
+
+// ParseExpression reads an optional language prefix, defaulting to Argyll Expressions
+func ParseExpression(src string) *api.ScriptConfig {
+	language := api.ScriptLangArgyll
+	prefix, rest, ok := strings.Cut(src, ":")
+	prefix = strings.TrimSpace(prefix)
+	if ok && languageName.MatchString(prefix) {
+		language = prefix
+		src = rest
+	}
+	return &api.ScriptConfig{
+		Language: language,
+		Source:   strings.TrimSpace(src),
+	}
+}
 
 // NewStep creates a new step builder template
 func (c *Client) NewStep() Step {
@@ -104,10 +120,10 @@ func (s Step) Output(name api.Name) Step {
 
 // Metric declares a metric attribute, whose script selects its value from the metrics the engine
 // measures for Feeds when the step completes or fails
-func (s Step) Metric(name api.Name, sel api.ScriptConfig) Step {
+func (s Step) Metric(name api.Name, src string) Step {
 	return s.withAttribute(name, &api.AttributeSpec{
 		Role:   api.RoleMetric,
-		Metric: &api.MetricConfig{Selector: &sel},
+		Metric: &api.MetricConfig{Selector: ParseExpression(src)},
 	})
 }
 
@@ -171,21 +187,21 @@ func (s Step) WithTags(tags ...string) Step {
 }
 
 // WithPredicate sets a predicate script that determines if the step should execute
-func (s Step) WithPredicate(predicate api.ScriptConfig) Step {
+func (s Step) WithPredicate(src string) Step {
 	s.step = s.step.Copy()
-	s.step.Predicate = &predicate
+	s.step.Predicate = ParseExpression(src)
 	return s
 }
 
 // WithMatch sets a match predicate for an input attribute. The predicate receives each candidate
 // attribute value as "value" before collect semantics are applied
-func (s Step) WithMatch(name api.Name, match api.ScriptConfig) Step {
+func (s Step) WithMatch(name api.Name, src string) Step {
 	attr, ok := s.step.Attributes[name]
 	if !ok || !attr.IsMatchable() {
 		return s
 	}
 	cpy := util.MutableCopy(attr)
-	cpy.Match = &match
+	cpy.Match = ParseExpression(src)
 	return s.withAttribute(name, cpy)
 }
 
@@ -334,7 +350,7 @@ func (s Step) Build() (*api.Step, error) {
 		res.HTTP = util.MutableCopy(res.HTTP)
 		res.HTTP.Invoke.Timeout = s.timeout
 	}
-	if err := res.Validate(); err != nil {
+	if err := res.ValidateStructure(); err != nil {
 		return nil, err
 	}
 	return res, nil

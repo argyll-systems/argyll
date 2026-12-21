@@ -368,9 +368,8 @@ func TestMappingName(t *testing.T) {
 func TestAttributeScripts(t *testing.T) {
 	src := "type In struct {\n" +
 		"Argyll string `argyll-match:\"argyll:value.ready\" argyll-mapping:\"argyll:value\"`\n" +
-		"Lua string `argyll-match:\"lua:value = true; return value\"`\n" +
 		"}\n" +
-		"type Out struct { Value string `argyll-mapping:\"argyll:value\"` }\n" +
+		"type Out struct { Value string `argyll-mapping:\"value\"` }\n" +
 		"//argyll:step\nfunc Run(in In) Out { return Out{} }\n"
 	attrs := sourceSteps(t, src)["run"].Attributes
 	assert.Equal(t,
@@ -387,12 +386,6 @@ func TestAttributeScripts(t *testing.T) {
 		attrs["argyll"].Required.Mapping.Selector)
 	assert.Equal(t,
 		&api.ScriptConfig{
-			Language: "lua",
-			Source:   "value = true; return value",
-		},
-		attrs["lua"].Match)
-	assert.Equal(t,
-		&api.ScriptConfig{
 			Language: "argyll",
 			Source:   "value",
 		},
@@ -401,7 +394,7 @@ func TestAttributeScripts(t *testing.T) {
 
 func TestMatchRoles(t *testing.T) {
 	src := "type In struct {\n" +
-		"Hint *string `argyll-match:\"lua:return value ~= nil\"`\n" +
+		"Hint *string `argyll-match:\"argyll:value != null\"`\n" +
 		"Mode string `argyll:\";role:feed;id:mode\" " +
 		"argyll-match:\"argyll:value == \\\"on\\\"\"`\n" +
 		"}\n" +
@@ -410,8 +403,8 @@ func TestMatchRoles(t *testing.T) {
 	assert.Equal(t, api.RoleOptional, attrs["hint"].Role)
 	assert.Equal(t,
 		&api.ScriptConfig{
-			Language: "lua",
-			Source:   "return value ~= nil",
+			Language: "argyll",
+			Source:   "value != null",
 		},
 		attrs["hint"].Match)
 	assert.Equal(t, api.RoleFeed, attrs["mode"].Role)
@@ -488,11 +481,14 @@ func TestPredicate(t *testing.T) {
 		"//argyll:predicate argyll:active\n" +
 		"func One() {}\n" +
 		"//argyll:step two\n" +
-		"//argyll:predicate lua:ready = true; return ready\n" +
+		"//argyll:predicate ready && count > 0\n" +
 		"func Two() {}\n" +
 		"//argyll:step three\n" +
-		"//argyll:predicate lua:custom:ready()\n" +
-		"func Three() {}\n"
+		"//argyll:predicate argyll:status == \"a:b\"\n" +
+		"func Three() {}\n" +
+		"//argyll:step four\n" +
+		"//argyll:predicate status == \"a:b\"\n" +
+		"func Four() {}\n"
 	byID := sourceSteps(t, src)
 	assert.Equal(t,
 		&api.ScriptConfig{
@@ -502,16 +498,31 @@ func TestPredicate(t *testing.T) {
 		byID["one"].Predicate)
 	assert.Equal(t,
 		&api.ScriptConfig{
-			Language: "lua",
-			Source:   "ready = true; return ready",
+			Language: "argyll",
+			Source:   "ready && count > 0",
 		},
 		byID["two"].Predicate)
 	assert.Equal(t,
 		&api.ScriptConfig{
-			Language: "lua",
-			Source:   "custom:ready()",
+			Language: "argyll",
+			Source:   `status == "a:b"`,
 		},
 		byID["three"].Predicate)
+	assert.Equal(t, byID["three"].Predicate, byID["four"].Predicate)
+}
+
+func TestExpressionPrefixes(t *testing.T) {
+	src := "type In struct { Kind string `argyll-match:\"future:value:ready()\" " +
+		"argyll-mapping:\"items | map item: item.price\"` }\n" +
+		"//argyll:step\n//argyll:predicate lua:return true\nfunc Run(in In) {}\n"
+	st := sourceSteps(t, src)["run"]
+	assert.Equal(t, "lua", st.Predicate.Language)
+	assert.Equal(t, "return true", st.Predicate.Source)
+	attr := st.Attributes["kind"]
+	assert.Equal(t, "future", attr.Match.Language)
+	assert.Equal(t, "value:ready()", attr.Match.Source)
+	assert.Equal(t, api.ScriptLangArgyll, attr.Mapping().Selector.Language)
+	assert.Equal(t, "items | map item: item.price", attr.Mapping().Selector.Source)
 }
 
 func TestWorkConfig(t *testing.T) {
@@ -532,30 +543,24 @@ func TestWorkConfig(t *testing.T) {
 
 func TestMetricsDirective(t *testing.T) {
 	src := "//argyll:step\n" +
-		"//argyll:metrics took:argyll:elapsed;tries:lua:return work.attempts.max\n" +
+		"//argyll:metrics took:elapsed;tries:argyll:work.attempts.max\n" +
 		"//argyll:metrics ok:argyll:succeeded\n" +
 		"func Run() {}\n"
-	metric := func(sel *api.ScriptConfig) *api.AttributeSpec {
-		return &api.AttributeSpec{
-			Role:   api.RoleMetric,
-			Metric: &api.MetricConfig{Selector: sel},
-		}
-	}
 	attrs := sourceSteps(t, src)["run"].Attributes
-	assert.Equal(t, api.AttributeSpecs{
-		"took": metric(&api.ScriptConfig{
-			Language: api.ScriptLangArgyll,
-			Source:   "elapsed",
-		}),
-		"tries": metric(&api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   "return work.attempts.max",
-		}),
-		"ok": metric(&api.ScriptConfig{
-			Language: api.ScriptLangArgyll,
-			Source:   "succeeded",
-		}),
-	}, attrs)
+	want := map[api.Name]string{
+		"took":  "elapsed",
+		"tries": "work.attempts.max",
+		"ok":    "succeeded",
+	}
+	assert.Len(t, attrs, len(want))
+	for name, src := range want {
+		assert.Equal(t, api.RoleMetric, attrs[name].Role)
+		assert.Equal(t,
+			&api.ScriptConfig{
+				Language: api.ScriptLangArgyll,
+				Source:   src,
+			}, attrs[name].MetricSelector())
+	}
 }
 
 func TestRecursiveCodec(t *testing.T) {
@@ -822,7 +827,7 @@ func TestAdditionalDiagnostics(t *testing.T) {
 			want: "takes key:value options",
 		},
 		"metrics need a script": {
-			src:     "//argyll:step\n//argyll:metrics took:lua:\nfunc Bad() {}",
+			src:     "//argyll:step\n//argyll:metrics took:argyll:\nfunc Bad() {}",
 			wantErr: generator.ErrScriptExpected,
 		},
 		"metrics need their own names": {
@@ -844,12 +849,12 @@ func TestAdditionalDiagnostics(t *testing.T) {
 			wantErr: generator.ErrScriptExpected,
 		},
 		"predicate does not repeat": {
-			src: "//argyll:step\n//argyll:predicate lua:return true\n" +
-				"//argyll:predicate lua:return false\nfunc Bad() {}",
+			src: "//argyll:step\n//argyll:predicate argyll:true\n" +
+				"//argyll:predicate argyll:false\nfunc Bad() {}",
 			want: "predicate repeats",
 		},
-		"predicate requires a language": {
-			src:     "//argyll:step\n//argyll:predicate return true\nfunc Bad() {}",
+		"predicate needs an expression after its prefix": {
+			src:     "//argyll:step\n//argyll:predicate argyll:\nfunc Bad() {}",
 			wantErr: generator.ErrScriptExpected,
 		},
 		"predicate property needs directive": {
@@ -1183,7 +1188,7 @@ func steps(t *testing.T, pattern string) map[api.StepID]*api.Step {
 
 	res := map[api.StepID]*api.Step{}
 	for _, st := range specs {
-		assert.NoError(t, st.Validate())
+		assert.NoError(t, st.ValidateStructure())
 		res[st.ID] = st
 	}
 	return res

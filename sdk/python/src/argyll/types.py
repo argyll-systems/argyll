@@ -277,12 +277,12 @@ class HTTPConfig:
 class ScriptConfig:
     """Source and the language it is written in."""
 
-    language: ScriptLanguage
+    language: str
     source: str
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to API dictionary format."""
-        return {"language": self.language.value, "source": self.source}
+        return {"language": self.language, "source": self.source}
 
 
 @dataclass(frozen=True)

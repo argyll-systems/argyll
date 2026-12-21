@@ -170,7 +170,7 @@ describe("flowStore", () => {
       const risk = {
         id: "risk",
         name: "Risk",
-        selector: { language: "lua", source: "return true" },
+        selector: { language: "argyll", source: "true" },
       };
       useFlowStore.getState().setSelectedSpaceId("risk");
 
@@ -198,7 +198,7 @@ describe("flowStore", () => {
       id,
       name,
       seed: "0",
-      fold: { language: "lua", source: "return feed" },
+      fold: { language: "argyll", source: "feed" },
       attributes: ["amount"],
     });
 

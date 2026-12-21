@@ -1,8 +1,6 @@
 import React from "react";
-import { SCRIPT_LANGUAGE_ARGYLL } from "@/app/api";
 import ChipButton from "@/app/components/atoms/ChipButton";
 import CollectIcon from "@/app/components/atoms/CollectIcon";
-import { SCRIPT_LANGUAGE_OPTIONS } from "@/app/constants";
 import { useLocaleMs, formatDuration } from "@/app/hooks/useLocaleMs";
 import { useHorizontalScrollFade } from "@/app/hooks/useScrollFade";
 import { useT } from "@/app/i18n";
@@ -57,12 +55,6 @@ const AttributeChips: React.FC<AttributeChipsProps> = ({ attr, onOpen }) => {
     role === "output"
       ? "stepEditor.chip.mappingFrom"
       : "stepEditor.chip.mappingName";
-  const languageSuffix = (language?: string) => {
-    if (!language || language === SCRIPT_LANGUAGE_ARGYLL) return "";
-    const option = SCRIPT_LANGUAGE_OPTIONS.find((o) => o.value === language);
-    return option ? ` (${t(option.labelKey)})` : "";
-  };
-
   return (
     <div
       ref={scrollRef}
@@ -92,8 +84,7 @@ const AttributeChips: React.FC<AttributeChipsProps> = ({ attr, onOpen }) => {
           truncate
           onClick={() => onOpen("match")}
         >
-          {t("stepEditor.chip.match", { script: match }) +
-            languageSuffix(attr.matchLanguage)}
+          {t("stepEditor.chip.match", { script: match })}
         </ChipButton>
       )}
       {hasDefault && (
@@ -121,9 +112,7 @@ const AttributeChips: React.FC<AttributeChipsProps> = ({ attr, onOpen }) => {
         >
           {joinParts(
             name && t(mappingKey, { name }),
-            script &&
-              t("stepEditor.chip.mappingScript", { script }) +
-                languageSuffix(attr.mappingLanguage)
+            script && t("stepEditor.chip.mappingScript", { script })
           )}
         </ChipButton>
       )}

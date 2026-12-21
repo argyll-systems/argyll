@@ -1,38 +1,38 @@
 import React from "react";
-import { ScriptConfig } from "@/app/api";
 import ScriptConfigEditor from "@/app/components/organisms/StepEditor/ScriptConfigEditor";
 import { useT } from "@/app/i18n";
+import { useSteps } from "@/app/store/flowStore";
 import { IconPredicate } from "@/utils/iconRegistry";
+import { spaceSelectorCompletions } from "@/utils/scriptCompletions";
 import styles from "./SpaceManager.module.css";
-import { useSelectorCompletions } from "./useSelectorCompletions";
 
 interface SpaceManagerReviewStepProps {
   isScriptMode: boolean;
   onEditScript: () => void;
-  onLanguageChange: (language: string) => void;
   onScriptChange: (script: string) => void;
-  selector?: ScriptConfig;
+  selector?: string;
 }
 
 const SpaceManagerReviewStep: React.FC<SpaceManagerReviewStepProps> = ({
   isScriptMode,
   onEditScript,
-  onLanguageChange,
   onScriptChange,
   selector,
 }) => {
   const t = useT();
-  const { language, completions } = useSelectorCompletions(selector);
+  const steps = useSteps();
+  const completions = React.useMemo(
+    () => spaceSelectorCompletions(steps),
+    [steps]
+  );
   return (
     <div className={styles.detail}>
       <ScriptConfigEditor
         Icon={IconPredicate}
         label={t("spaceManager.selectorLabel")}
         completions={completions}
-        value={selector?.source ?? ""}
+        value={selector ?? ""}
         onChange={onScriptChange}
-        language={language}
-        onLanguageChange={onLanguageChange}
         readOnly={!isScriptMode}
       />
       {!isScriptMode && (

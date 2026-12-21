@@ -158,18 +158,12 @@ func TestSpacePreviewAPI(t *testing.T) {
 			Source:   `"domain:payments" in value.tags`,
 		}, got.Space.Selector)
 
-		w = preview(api.Space{Selector: &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   `return has(value.tags, "nothing")`,
-		}})
+		w = preview(api.Space{Selector: helpers.ArgEx(`"nothing" in value.tags`)})
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
 		assert.Equal(t, []api.StepID{}, got.StepIDs)
 
-		w = preview(api.Space{Selector: &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   "return value[",
-		}})
+		w = preview(api.Space{Selector: helpers.ArgEx("value[")})
 		assert.Equal(t, http.StatusBadRequest, w.Code)
 	})
 }

@@ -110,10 +110,8 @@ const FeedManagerForm: React.FC<FeedManagerFormProps> = ({ editor }) => {
         label={t("feedManager.foldLabel")}
         completions={completions}
         fieldSchemas={fieldSchemas}
-        value={draft.fold.source}
-        onChange={(script) => editor.patchFold({ source: script })}
-        language={draft.fold.language}
-        onLanguageChange={(language) => editor.patchFold({ language })}
+        value={draft.fold}
+        onChange={(fold) => editor.patchDraft({ fold })}
       />
       <div className={styles.note}>{t("feedManager.foldHint")}</div>
 

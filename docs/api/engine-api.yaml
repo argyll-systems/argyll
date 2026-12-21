@@ -2306,9 +2306,9 @@ components:
             - $ref: "#/components/schemas/ScriptConfig"
           description: |
             Optional predicate for a `required`, `optional`, or `feed`
-            attribute. Both Lua and Argyll Expressions receive one value as
-            `value`, and must return a boolean. For inputs it runs against each
-            candidate before collection.
+            attribute. It receives one value as `value`, and must return a
+            boolean. For inputs it runs against each candidate before
+            collection.
 
             On a `required` input the match is a gate on the Step. `first` and
             `some` open once a candidate matches. `last` tests every candidate
@@ -2521,7 +2521,7 @@ components:
       description: |
         Defines parameter name mapping and value transformation for attributes.
         Allows renaming parameters between flow state and service interfaces,
-        and transforming values using Argyll Expressions or Lua scripts.
+        and transforming values using Argyll Expressions.
         Input expressions receive the value under its mapped parameter name.
         Output expressions receive the complete service response under the
         output Attribute name. Arrays retain their shape.
@@ -2630,18 +2630,35 @@ components:
     ScriptConfig:
       type: object
       description: |
-        Configuration for script-based steps, predicates, attribute mappings,
-        and Space selectors.
+        Argyll Expression for a predicate, attribute match, attribute mapping,
+        metric selector, Feed fold, or Space selector.
 
-        Step execution (`type: script`), predicates, and attribute mappings
-        accept all registered languages (`lua`, `argyll` in the default
-        engine). Space selectors use the same languages and evaluate stable
-        Step metadata. A selector generated from `qbe` is emitted as `argyll`.
         Predicates receive named Step inputs. Attribute matches and Space
         selectors receive the candidate as `value`. Predicates, matches, and
-        selectors must return a boolean. A Script Step returns an object whose
-        keys name its outputs, and any other result becomes the output named
-        `result`. A mapping returns its result unchanged.
+        selectors must return a boolean. A mapping returns its result
+        unchanged.
+      required:
+        - language
+        - source
+      properties:
+        language:
+          type: string
+          enum: ["argyll"]
+          description: Argyll Expressions over named values
+          example: "argyll"
+        source:
+          type: string
+          description: |
+            An expression such as `user.email`, `value?.kind == "email"`, or
+            `items | map item: item.price`
+          example: 'value?.kind == "email"'
+
+    StepScriptConfig:
+      type: object
+      description: |
+        Configuration for script step execution (`type: script`). A Script Step
+        returns an object whose keys name its outputs, and any other result
+        becomes the output named `result`.
       required:
         - language
         - source
@@ -2659,26 +2676,9 @@ components:
           description: |
             The source code to execute.
 
-            For Argyll Expressions: An expression such as `user.email`,
-            `value?.kind == "email"`, or `items | map item: item.price`
+            For Argyll Expressions: An expression such as `user.email` or
+            `items | map item: item.price`
             For Lua: The complete source code
-          example: 'return {greeting = "Hello, " .. name}'
-
-    StepScriptConfig:
-      type: object
-      description: "Configuration for script step execution (`type: script`)"
-      required:
-        - language
-        - source
-      properties:
-        language:
-          type: string
-          enum: ["lua", "argyll"]
-          description: Script language for step execution
-          example: "lua"
-        source:
-          type: string
-          description: The source code to execute
           example: 'return {greeting = "Hello, " .. name}'
 
     Goals:
@@ -2818,16 +2818,13 @@ components:
           allOf:
             - $ref: "#/components/schemas/ScriptConfig"
           description: |
-            Authoritative selector, a predicate over stable Step metadata in any
-            registered scripting language. The document exposes tags as an array
-            under `tags`, the Step `type`, its defaulted `handling`, and
-            `attributes` keyed by name. Each attribute carries its `role` and
-            `compensated` flag. In Argyll Expressions, the document is
-            available as `value`, making a tag test read
-            `"domain:risk" in value.tags`. Lua also receives it as `value` and
-            gets `has(list, value)` and `has_prefix(list, prefix)`, making the
-            same test read `has(value.tags, "domain:risk")`. Query-by-example
-            matches on tags.
+            Authoritative selector, a predicate over stable Step metadata. The
+            document exposes tags as an array under `tags`, the Step `type`, its
+            defaulted `handling`, and `attributes` keyed by name. Each attribute
+            carries its `role` and `compensated` flag. The document is available
+            as `value`, making a tag test read `"domain:risk" in value.tags`. A
+            selector generated from `qbe` is emitted the same way.
+            Query-by-example matches on tags.
         qbe:
           type: array
           description: |

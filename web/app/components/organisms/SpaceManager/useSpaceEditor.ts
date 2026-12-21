@@ -1,5 +1,5 @@
 import React from "react";
-import { ScriptConfig, Space } from "@/app/api";
+import { Space } from "@/app/api";
 import { useSpaces } from "@/app/store/flowStore";
 import {
   describeQBE,
@@ -84,15 +84,8 @@ export const useSpaceEditor = (onClose: () => void, spaceId?: string) => {
     setDraft((current) => ({ ...current, ...patch }));
   };
 
-  const patchSelector = (patch: Partial<ScriptConfig>) => {
-    setDraft((current) => ({
-      ...current,
-      selector: { ...current.selector, ...patch },
-    }));
-  };
-
   const handleEditScript = () => {
-    const selector = currentPreview?.space.selector;
+    const selector = currentPreview?.space.selector.source;
     if (hasQBE(draft) && !selector) return;
     setDraft((current) => ({
       ...current,
@@ -136,10 +129,9 @@ export const useSpaceEditor = (onClose: () => void, spaceId?: string) => {
     isEditing,
     openEditor,
     patchDraft,
-    patchSelector,
     reviewSelector: draft.scriptMode
       ? draft.selector
-      : currentPreview?.space.selector,
+      : currentPreview?.space.selector.source,
     saving,
     selectorDescription: describeQBE(draft.qbe),
     spaces,

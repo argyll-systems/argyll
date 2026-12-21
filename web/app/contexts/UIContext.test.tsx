@@ -50,7 +50,7 @@ describe("UIContext", () => {
       {
         id: "risk",
         name: "Risk",
-        selector: { language: "lua", source: "return true" },
+        selector: { language: "argyll", source: "true" },
       },
     ];
   });
@@ -375,7 +375,7 @@ describe("UIContext", () => {
       {
         id: "trading",
         name: "Trading",
-        selector: { language: "lua", source: "return true" },
+        selector: { language: "argyll", source: "true" },
       },
     ];
     rerender();

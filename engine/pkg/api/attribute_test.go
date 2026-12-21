@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
@@ -314,10 +315,7 @@ func TestValidateMetaRole(t *testing.T) {
 	})
 
 	t.Run("match_on_matchable_roles", func(t *testing.T) {
-		match := &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   "return true",
-		}
+		match := helpers.ArgEx("true")
 		for _, spec := range []*api.AttributeSpec{
 			{Role: api.RoleRequired, Match: match},
 			{Role: api.RoleOptional, Match: match},
@@ -331,12 +329,55 @@ func TestValidateMetaRole(t *testing.T) {
 		spec := &api.AttributeSpec{
 			Role:  api.RoleConst,
 			Const: &api.ConstConfig{Value: `"x"`},
-			Match: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return true",
-			},
+			Match: helpers.ArgEx("true"),
 		}
 		assert.ErrorIs(t, spec.Validate("attr"), api.ErrMatchNotAllowed)
+	})
+}
+
+func TestAttributeExpressions(t *testing.T) {
+	lua := &api.ScriptConfig{
+		Language: api.ScriptLangLua,
+		Source:   "return true",
+	}
+	mapping := &api.MappingConfig{Selector: lua}
+	for name, attr := range map[string]*api.AttributeSpec{
+		"match": {
+			Role:  api.RoleRequired,
+			Match: lua,
+		},
+		"required mapping": {
+			Role:     api.RoleRequired,
+			Required: &api.RequiredConfig{Mapping: mapping},
+		},
+		"optional mapping": {
+			Role:     api.RoleOptional,
+			Optional: &api.OptionalConfig{Mapping: mapping},
+		},
+		"output mapping": {
+			Role:   api.RoleOutput,
+			Output: &api.OutputConfig{Mapping: mapping},
+		},
+		"metric selector": {
+			Role:   api.RoleMetric,
+			Metric: &api.MetricConfig{Selector: lua},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := helpers.NewSimpleStep("check")
+			st.Attributes["attr"] = attr
+			assert.NoError(t, st.ValidateStructure())
+			assert.ErrorIs(t, attr.Validate("attr"), api.ErrExpressionLanguage)
+			assert.ErrorIs(t, st.Validate(), api.ErrExpressionLanguage)
+		})
+	}
+
+	t.Run("missing language", func(t *testing.T) {
+		attr := &api.AttributeSpec{
+			Role:  api.RoleRequired,
+			Match: &api.ScriptConfig{Source: "true"},
+		}
+		assert.ErrorIs(t, attr.Validate("attr"), api.ErrScriptLanguageEmpty)
 	})
 }
 
@@ -710,7 +751,7 @@ func TestEqualNilConfigs(t *testing.T) {
 				Role:     api.RoleRequired,
 				Required: &api.RequiredConfig{},
 				Match: &api.ScriptConfig{
-					Language: api.ScriptLangLua,
+					Language: api.ScriptLangArgyll,
 					Source:   "x",
 				},
 			},

@@ -151,7 +151,7 @@ func TestMatchAllowsNormalDemand(t *testing.T) {
 
 func TestMatchCandidateForEachValues(t *testing.T) {
 	cfg := &api.ScriptConfig{
-		Language: api.ScriptLangLua,
+		Language: api.ScriptLangArgyll,
 		Source:   "match",
 	}
 	attr := requiredMatch(cfg, api.InputCollectAll)

@@ -1105,10 +1105,7 @@ func TestOptionalZeroInline(t *testing.T) {
 				}
 				seed := pl.Steps["consumer"].Attributes["seed"]
 				seed.Required = &api.RequiredConfig{}
-				seed.Match = &api.ScriptConfig{
-					Language: api.ScriptLangLua,
-					Source:   `return value == "ready"`,
-				}
+				seed.Match = helpers.ArgEx(`value == "ready"`)
 				assert.NoError(t, env.Engine.Start())
 				for sid, st := range pl.Steps {
 					if st.Type == api.StepTypeService {

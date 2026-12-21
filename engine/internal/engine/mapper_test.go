@@ -13,16 +13,7 @@ import (
 func TestMapperCompile(t *testing.T) {
 	t.Run("compiles ArgEx mapping", func(t *testing.T) {
 		withMapper(t, func(m *engine.Mapper) {
-			compiled, err := m.Compile(nil, argExCfg("input.foo"))
-			assert.NoError(t, err)
-			assert.NotNil(t, compiled)
-		})
-	})
-
-	t.Run("compiles lua mapping", func(t *testing.T) {
-		withMapper(t, func(m *engine.Mapper) {
-			st := mappingStep("amount")
-			compiled, err := m.Compile(st, luaCfg("return amount * 2"))
+			compiled, err := m.Compile(nil, helpers.ArgEx("input.foo"))
 			assert.NoError(t, err)
 			assert.NotNil(t, compiled)
 		})
@@ -30,7 +21,7 @@ func TestMapperCompile(t *testing.T) {
 
 	t.Run("returns error for invalid mapping", func(t *testing.T) {
 		withMapper(t, func(m *engine.Mapper) {
-			_, err := m.Compile(nil, argExCfg("input["))
+			_, err := m.Compile(nil, helpers.ArgEx("input["))
 			assert.Error(t, err)
 			assert.ErrorIs(t, err, engine.ErrInvalidMapping)
 		})
@@ -50,7 +41,7 @@ func TestMapperMappingValue(t *testing.T) {
 	t.Run("returns no value for a missing result", func(t *testing.T) {
 		withMapper(t, func(m *engine.Mapper) {
 			value, ok := m.MapValue(
-				nil, "input", argExCfg("input?.missing"), api.Args{"foo": "bar"},
+				nil, "input", helpers.ArgEx("input?.missing"), api.Args{"foo": "bar"},
 			)
 			assert.False(t, ok)
 			assert.Nil(t, value)
@@ -60,7 +51,7 @@ func TestMapperMappingValue(t *testing.T) {
 	t.Run("returns scalar expression result", func(t *testing.T) {
 		withMapper(t, func(m *engine.Mapper) {
 			value, ok := m.MapValue(
-				nil, "input", argExCfg("input.foo"), api.Args{"foo": "bar"},
+				nil, "input", helpers.ArgEx("input.foo"), api.Args{"foo": "bar"},
 			)
 			assert.True(t, ok)
 			assert.Equal(t, "bar", value)
@@ -75,7 +66,8 @@ func TestMapperMappingValue(t *testing.T) {
 				},
 			}
 			value, ok := m.MapValue(
-				nil, "output", argExCfg("output.payload.sections | map item: item.book"), input,
+				nil, "output", helpers.ArgEx("output.payload.sections | map item: item.book"),
+				input,
 			)
 			assert.True(t, ok)
 			assert.Equal(t, []any{"A", "B"}, value)
@@ -85,26 +77,17 @@ func TestMapperMappingValue(t *testing.T) {
 	t.Run("returns single-key object as-is", func(t *testing.T) {
 		withMapper(t, func(m *engine.Mapper) {
 			value, ok := m.MapValue(
-				nil, "input", argExCfg("{value: input.foo}"), api.Args{"foo": "bar"},
+				nil, "input", helpers.ArgEx("{value: input.foo}"), api.Args{"foo": "bar"},
 			)
 			assert.True(t, ok)
 			assert.Equal(t, map[string]any{"value": "bar"}, value)
 		})
 	})
 
-	t.Run("executes lua mapping", func(t *testing.T) {
-		withMapper(t, func(m *engine.Mapper) {
-			st := mappingStep("amount")
-			value, ok := m.MapValue(st, "amount", luaCfg("return amount * 2"), float64(5))
-			assert.True(t, ok)
-			assert.Equal(t, 10, value)
-		})
-	})
-
 	t.Run("returns no value for invalid mapping script", func(t *testing.T) {
 		withMapper(t, func(m *engine.Mapper) {
 			value, ok := m.MapValue(
-				nil, "input", argExCfg("input["), api.Args{"foo": "bar"},
+				nil, "input", helpers.ArgEx("input["), api.Args{"foo": "bar"},
 			)
 			assert.False(t, ok)
 			assert.Nil(t, value)
@@ -126,11 +109,8 @@ func TestScriptUsesMappedName(t *testing.T) {
 					Role: api.RoleRequired,
 					Required: &api.RequiredConfig{
 						Mapping: &api.MappingConfig{
-							Name: "value",
-							Selector: &api.ScriptConfig{
-								Language: api.ScriptLangLua,
-								Source:   "return value * 2",
-							},
+							Name:     "value",
+							Selector: helpers.ArgEx("value * 2"),
 						},
 					},
 				},
@@ -139,7 +119,7 @@ func TestScriptUsesMappedName(t *testing.T) {
 
 		attr := st.Attributes["amount"]
 		mapped := m.MapInput(st, "amount", attr, float64(5))
-		assert.Equal(t, 10, mapped)
+		assert.EqualValues(t, 10, mapped)
 	})
 }
 
@@ -163,31 +143,31 @@ func TestMapperArgExMarshaling(t *testing.T) {
 			"scalar": 42,
 		}
 
-		v, ok := m.MapValue(nil, "input", argExCfg("input.args.inner"), input)
+		v, ok := m.MapValue(nil, "input", helpers.ArgEx("input.args.inner"), input)
 		assert.True(t, ok)
 		assert.Equal(t, "value", v)
 
-		v, ok = m.MapValue(nil, "input", argExCfg("input.named.namedKey"), input)
+		v, ok = m.MapValue(nil, "input", helpers.ArgEx("input.named.namedKey"), input)
 		assert.True(t, ok)
 		assert.Equal(t, "namedValue", v)
 
-		v, ok = m.MapValue(nil, "input", argExCfg("input.plain.plainKey"), input)
+		v, ok = m.MapValue(nil, "input", helpers.ArgEx("input.plain.plainKey"), input)
 		assert.True(t, ok)
 		assert.Equal(t, "plainValue", v)
 
-		v, ok = m.MapValue(nil, "input", argExCfg("input.list[0].listNamed"), input)
+		v, ok = m.MapValue(nil, "input", helpers.ArgEx("input.list[0].listNamed"), input)
 		assert.True(t, ok)
 		assert.Equal(t, "x", v)
 
-		v, ok = m.MapValue(nil, "input", argExCfg("input.list[1].listArgs"), input)
+		v, ok = m.MapValue(nil, "input", helpers.ArgEx("input.list[1].listArgs"), input)
 		assert.True(t, ok)
 		assert.Equal(t, "y", v)
 
-		v, ok = m.MapValue(nil, "input", argExCfg("input.list[2]"), input)
+		v, ok = m.MapValue(nil, "input", helpers.ArgEx("input.list[2]"), input)
 		assert.True(t, ok)
 		assert.Equal(t, 123, v)
 
-		v, ok = m.MapValue(nil, "input", argExCfg("input.scalar"), input)
+		v, ok = m.MapValue(nil, "input", helpers.ArgEx("input.scalar"), input)
 		assert.True(t, ok)
 		assert.Equal(t, 42, v)
 	})
@@ -226,7 +206,7 @@ func TestMapInput(t *testing.T) {
 				Role: api.RoleRequired,
 				Required: &api.RequiredConfig{
 					Mapping: &api.MappingConfig{
-						Selector: argExCfg("input.key"),
+						Selector: helpers.ArgEx("input.key"),
 					},
 				},
 			}
@@ -243,7 +223,7 @@ func TestMapInput(t *testing.T) {
 				Role: api.RoleRequired,
 				Required: &api.RequiredConfig{
 					Mapping: &api.MappingConfig{
-						Selector: argExCfg("input?.missing"),
+						Selector: helpers.ArgEx("input?.missing"),
 					},
 				},
 			}
@@ -270,20 +250,6 @@ func mappingStep(name api.Name) *api.Step {
 				Role: api.RoleRequired,
 			},
 		},
-	}
-}
-
-func argExCfg(src string) *api.ScriptConfig {
-	return &api.ScriptConfig{
-		Language: api.ScriptLangArgyll,
-		Source:   src,
-	}
-}
-
-func luaCfg(src string) *api.ScriptConfig {
-	return &api.ScriptConfig{
-		Language: api.ScriptLangLua,
-		Source:   src,
 	}
 }
 

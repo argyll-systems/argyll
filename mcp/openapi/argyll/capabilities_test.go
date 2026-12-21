@@ -14,8 +14,8 @@ func TestDefaultsDescribePlannerCapabilities(t *testing.T) {
 	got := argyll.Defaults()
 	raw, err := json.Marshal(api.MappingConfig{
 		Selector: &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   "return value",
+			Language: api.ScriptLangArgyll,
+			Source:   "value",
 		},
 	})
 	assert.NoError(t, err)

@@ -16,7 +16,7 @@ const (
 )
 
 func TestClosedGoalKeepsOpenProviders(t *testing.T) {
-	closed := withGate(planProvider("closed", "x"), "mode", `return value == "on"`)
+	closed := withGate(planProvider("closed", "x"), "mode", `value == "on"`)
 	open := planProvider("open", "x")
 	consumer := planConsumer("consumer", "x", api.InputCollectAll)
 	cat := makeCatalogState(api.Steps{
@@ -55,7 +55,7 @@ func TestClosedGoalKeepsOpenProviders(t *testing.T) {
 }
 
 func TestClosedCollectAllProviders(t *testing.T) {
-	closed := withGate(planProvider("closed", "x"), "mode", `return value == "on"`)
+	closed := withGate(planProvider("closed", "x"), "mode", `value == "on"`)
 	consumer := planConsumer("consumer", "x", api.InputCollectAll)
 	cat := makeCatalogState(api.Steps{
 		closed.ID:   closed,
@@ -93,7 +93,7 @@ func TestGatedCollectNone(t *testing.T) {
 	send.Attributes["flag"] = &api.AttributeSpec{
 		Role:     api.RoleRequired,
 		Required: &api.RequiredConfig{Collect: api.InputCollectNone},
-		Match:    luaMatch(`return value == "stop"`),
+		Match:    helpers.ArgEx(`value == "stop"`),
 	}
 	cat := makeCatalogState(api.Steps{
 		load.ID: load,
@@ -127,8 +127,8 @@ func TestGatedCollectNone(t *testing.T) {
 func TestGateErrorIsUnknown(t *testing.T) {
 	load := planProvider("load", "data")
 	send := planConsumer("send", "data", api.InputCollectFirst)
-	withGate(send, "closed", `return value == "on"`)
-	withGate(send, "broken", `return value.missing.field == 1`)
+	withGate(send, "closed", `value == "on"`)
+	withGate(send, "broken", `value.missing.field == 1`)
 	cat := makeCatalogState(api.Steps{
 		load.ID: load,
 		send.ID: send,
@@ -149,8 +149,8 @@ func TestGateErrorIsUnknown(t *testing.T) {
 func TestSecondGateClosesStep(t *testing.T) {
 	load := planProvider("load", "data")
 	send := planConsumer("send", "data", api.InputCollectFirst)
-	withGate(send, "a", `return value == "on"`)
-	withGate(send, "b", `return value == "on"`)
+	withGate(send, "a", `value == "on"`)
+	withGate(send, "b", `value == "on"`)
 	cat := makeCatalogState(api.Steps{
 		load.ID: load,
 		send.ID: send,
@@ -166,8 +166,8 @@ func TestSecondGateClosesStep(t *testing.T) {
 
 func TestBlockedNamesOnce(t *testing.T) {
 	closed := planProvider("closed", "x")
-	withGate(closed, "b", `return value == "on"`)
-	withGate(closed, "a", `return value == "on"`)
+	withGate(closed, "b", `value == "on"`)
+	withGate(closed, "a", `value == "on"`)
 	first := planConsumer("first", "x", api.InputCollectFirst)
 	second := planConsumer("second", "x", api.InputCollectFirst)
 	second.Attributes["result"] = &api.AttributeSpec{Role: api.RoleOutput}
@@ -186,7 +186,7 @@ func TestBlockedNamesOnce(t *testing.T) {
 }
 
 func TestGateEvaluatedOnce(t *testing.T) {
-	closed := withGate(planProvider("closed", "x"), "mode", `return value == "on"`)
+	closed := withGate(planProvider("closed", "x"), "mode", `value == "on"`)
 	first := planConsumer("first", "x", api.InputCollectFirst)
 	second := planConsumer("second", "x", api.InputCollectAll)
 	cat := makeCatalogState(api.Steps{
@@ -209,7 +209,7 @@ func TestGateEvaluatedOnce(t *testing.T) {
 
 func TestClosedFlowStepPlansNoChild(t *testing.T) {
 	goal := planProvider("child-goal", "out")
-	wrap := withGate(planProvider("wrap", "wrapped"), "mode", `return value == "on"`)
+	wrap := withGate(planProvider("wrap", "wrapped"), "mode", `value == "on"`)
 	wrap.Flow = &api.FlowConfig{Goals: api.Goals{Steps: []api.StepID{goal.ID}}}
 	cat := makeCatalogState(api.Steps{
 		goal.ID: goal,
@@ -226,7 +226,7 @@ func TestClosedFlowStepPlansNoChild(t *testing.T) {
 func TestChildPlanInit(t *testing.T) {
 	load := planProvider("load", "data")
 	send := planConsumer("send", "data", api.InputCollectFirst)
-	withGate(send, "kind", `return value == "email"`)
+	withGate(send, "kind", `value == "email"`)
 	send.Attributes["total"] = &api.AttributeSpec{
 		Role: api.RoleFeed,
 		Feed: &api.FeedConfig{ID: "total"},
@@ -356,16 +356,9 @@ func TestSatisfiedGoalSkipsDependencies(t *testing.T) {
 func withGate(st *api.Step, name api.Name, src string) *api.Step {
 	st.Attributes[name] = &api.AttributeSpec{
 		Role:  api.RoleRequired,
-		Match: luaMatch(src),
+		Match: helpers.ArgEx(src),
 	}
 	return st
-}
-
-func luaMatch(src string) *api.ScriptConfig {
-	return &api.ScriptConfig{
-		Language: api.ScriptLangLua,
-		Source:   src,
-	}
 }
 
 func gateRequest(cat *api.CatalogState, goals api.Goals, init api.InitArgs) *plan.Request {

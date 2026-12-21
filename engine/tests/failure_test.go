@@ -244,9 +244,7 @@ func TestSkippedProviderCascade(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		orderCreator := helpers.NewStepWithPredicate(
-			"order-creator", api.ScriptLangLua, "return false", "order",
-		)
+		orderCreator := helpers.NewStepWithPredicate("order-creator", "false", "order")
 
 		paymentProcessor := helpers.NewTestStepWithArgs([]api.Name{"order"}, nil)
 		paymentProcessor.ID = "payment-processor"

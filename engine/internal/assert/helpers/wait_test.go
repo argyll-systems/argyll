@@ -394,7 +394,7 @@ func TestWaitStepSkipped(t *testing.T) {
 		assert.NoError(t, env.Engine.Start())
 		defer func() { _ = env.Engine.Stop() }()
 
-		st := helpers.NewStepWithPredicate("skip-step", api.ScriptLangLua, "return false")
+		st := helpers.NewStepWithPredicate("skip-step", "false")
 		err := env.Engine.RegisterStep(st)
 		assert.NoError(t, err)
 

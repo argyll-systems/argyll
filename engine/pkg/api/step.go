@@ -55,7 +55,7 @@ type (
 	// Matcher evaluates a match script against one candidate value
 	Matcher func(*ScriptConfig, any) (bool, error)
 
-	// ScriptConfig configures script-based step execution
+	// ScriptConfig pairs a Script Step body or expression with its language
 	ScriptConfig struct {
 		Language string `json:"language"`
 		Source   string `json:"source"`
@@ -165,6 +165,7 @@ var (
 	ErrFlowNotAllowed        = errors.New("flow not allowed for step type")
 	ErrScriptLanguageEmpty   = errors.New("script language empty")
 	ErrInvalidScriptLanguage = errors.New("invalid script language")
+	ErrExpressionLanguage    = errors.New("expression language must be argyll")
 	ErrScriptEmpty           = errors.New("script empty")
 	ErrInvalidBackoffType    = errors.New("invalid backoff type")
 	ErrInvalidParallelism    = errors.New("parallelism cannot be negative")
@@ -197,6 +198,25 @@ var (
 
 // Validate checks if the step configuration is valid
 func (s *Step) Validate() error {
+	if err := s.ValidateStructure(); err != nil {
+		return err
+	}
+	if s.Type == StepTypeScript && !validScriptLanguages.Contains(s.Script.Language) {
+		return fmt.Errorf("%w: %s", ErrInvalidScriptLanguage, s.Script.Language)
+	}
+	if err := validateExpression(s.Predicate); err != nil {
+		return fmt.Errorf("%w: predicate", err)
+	}
+	for name, attr := range s.Attributes {
+		if err := attr.validateExpressions(name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ValidateStructure checks a Step before submission, leaving language support to the server
+func (s *Step) ValidateStructure() error {
 	return call.Perform(
 		s.validateIdentity, s.validateHandling, s.validateTypeConfig, s.validateAttributes,
 		s.validateMappingNames, s.validateWorkConfig,
@@ -680,9 +700,6 @@ func (s *Step) validateScriptConfig() error {
 	if s.Script.Language == "" {
 		return ErrScriptLanguageEmpty
 	}
-	if !validScriptLanguages.Contains(s.Script.Language) {
-		return fmt.Errorf("%w: %s", ErrInvalidScriptLanguage, s.Script.Language)
-	}
 	if s.Script.Source == "" {
 		return ErrScriptEmpty
 	}
@@ -697,7 +714,7 @@ func (s *Step) validateAttributes() error {
 		if attr == nil {
 			return ErrAttributeNil
 		}
-		if err := attr.Validate(name); err != nil {
+		if err := attr.validateStructure(name); err != nil {
 			return err
 		}
 	}
@@ -826,6 +843,19 @@ func validateAction(act *HTTPAction) error {
 	mode := act.DefaultedMode()
 	if !validActionModes.Contains(mode) {
 		return fmt.Errorf("%w: %s", ErrInvalidActionMode, mode)
+	}
+	return nil
+}
+
+func validateExpression(cfg *ScriptConfig) error {
+	if cfg == nil {
+		return nil
+	}
+	if cfg.Language == "" {
+		return ErrScriptLanguageEmpty
+	}
+	if cfg.Language != ScriptLangArgyll {
+		return fmt.Errorf("%w: %s", ErrExpressionLanguage, cfg.Language)
 	}
 	return nil
 }

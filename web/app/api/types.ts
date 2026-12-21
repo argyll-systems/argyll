@@ -146,6 +146,11 @@ export interface ScriptConfig {
   source: string;
 }
 
+export const argyllExpression = (source: string): ScriptConfig => ({
+  language: SCRIPT_LANGUAGE_ARGYLL,
+  source,
+});
+
 // A chain of fallback goal sets: every one of `steps` must complete or skip,
 // and `else` is attempted only when `steps` becomes impossible
 export interface Goals {

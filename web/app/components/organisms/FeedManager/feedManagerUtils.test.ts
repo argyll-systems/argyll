@@ -13,7 +13,7 @@ const FEED: Feed = {
   name: "Total",
   description: "Running total",
   seed: "0",
-  fold: { language: "lua", source: "return feed + amount" },
+  fold: { language: "argyll", source: "feed + amount" },
   attributes: ["amount"],
   space_id: "billing",
 };
@@ -42,7 +42,7 @@ describe("feedManagerUtils", () => {
     ["missing name", { name: "" }, false],
     ["invalid seed", { seed: "{" }, false],
     ["empty seed", { seed: " " }, false],
-    ["empty fold", { fold: { language: "lua", source: " " } }, false],
+    ["empty fold", { fold: " " }, false],
     ["no attributes", { attributes: [] }, false],
     ["reserved attribute", { attributes: ["feed"] }, false],
   ])("validates a %s draft", (_, patch, expected) => {

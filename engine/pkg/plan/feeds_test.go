@@ -198,7 +198,7 @@ func TestFeedSnapshotOrder(t *testing.T) {
 	load.Attributes["price"] = feedInput("price")
 	send := planConsumer("send", "data", api.InputCollectFirst)
 	send.Attributes["mode"] = feedInput("mode")
-	send.Attributes["mode"].Match = luaMatch(`return value == "on"`)
+	send.Attributes["mode"].Match = helpers.ArgEx(`value == "on"`)
 	send.Attributes["alias"] = feedInput("mode")
 	fallback := planProvider("fallback", "sent")
 	fallback.Attributes["mode"] = feedInput("mode")
@@ -261,7 +261,7 @@ func TestChildSpaceSnapshots(t *testing.T) {
 	reader := planProvider("reader", "result")
 	reader.Attributes["shared"] = feedInput("shared")
 	reader.Attributes["mode"] = feedInput("mode")
-	reader.Attributes["mode"].Match = luaMatch(`return value == "on"`)
+	reader.Attributes["mode"].Match = helpers.ArgEx(`value == "on"`)
 	reader.Attributes["data"] = &api.AttributeSpec{Role: api.RoleRequired}
 	load := planProvider("load", "data")
 	load.Attributes["price"] = feedInput("price")
@@ -342,7 +342,7 @@ func TestChildSpaceSnapshots(t *testing.T) {
 func TestFeedErrorAcrossPlans(t *testing.T) {
 	load := planProvider("load", "data")
 	load.Attributes["total"] = feedInput("total")
-	closed := withGate(planConsumer("closed", "data", api.InputCollectFirst), "run", "return value")
+	closed := withGate(planConsumer("closed", "data", api.InputCollectFirst), "run", "value")
 	reader := planProvider("reader", "seen")
 	reader.Attributes["total"] = feedInput("total")
 	wrap := planProvider("wrap", "wrapped")
@@ -379,12 +379,9 @@ func TestFeedMatchGatesPlan(t *testing.T) {
 	send := planProvider("send", "sent")
 	send.Attributes["data"] = &api.AttributeSpec{Role: api.RoleRequired}
 	send.Attributes["mode"] = &api.AttributeSpec{
-		Role: api.RoleFeed,
-		Feed: &api.FeedConfig{ID: "mode"},
-		Match: &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   `return value == "on"`,
-		},
+		Role:  api.RoleFeed,
+		Feed:  &api.FeedConfig{ID: "mode"},
+		Match: helpers.ArgEx(`value == "on"`),
 	}
 	notify := planConsumer("notify", "sent", api.InputCollectFirst)
 	cat := makeCatalogState(api.Steps{
@@ -496,7 +493,7 @@ func TestClosedHealthFeedGate(t *testing.T) {
 	goal.Attributes["child"] = feedInput("child")
 	wrap := planProvider("wrap", "out")
 	wrap.Attributes["mode"] = feedInput("mode")
-	wrap.Attributes["mode"].Match = luaMatch(`return value == "on"`)
+	wrap.Attributes["mode"].Match = helpers.ArgEx(`value == "on"`)
 	cat := makeCatalogState(api.Steps{goal.ID: goal, wrap.ID: wrap})
 	cat.Feeds = api.Feeds{"mode": {ID: "mode"}, "child": {ID: "child"}, "extra": {ID: "extra"}}
 	req := feedRequest(cat, nil, goal.ID)

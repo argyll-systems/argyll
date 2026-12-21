@@ -14,13 +14,10 @@ import (
 
 func newTestFeed() *api.Feed {
 	return &api.Feed{
-		ID:   "order-total",
-		Name: "Order Total",
-		Seed: "0",
-		Fold: &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   "return feed + amount",
-		},
+		ID:         "order-total",
+		Name:       "Order Total",
+		Seed:       "0",
+		Fold:       helpers.ArgEx("feed + amount"),
 		Attributes: api.Slice[api.Name]{"amount"},
 	}
 }
@@ -117,7 +114,7 @@ func TestFeedRegisterInvalid(t *testing.T) {
 		assert.True(t, errors.Is(err, api.ErrInvalidFeed))
 
 		badSyntax := newTestFeed()
-		badSyntax.Fold.Source = "return +"
+		badSyntax.Fold.Source = "+"
 		err = env.Engine.RegisterFeed(badSyntax)
 		assert.True(t, errors.Is(err, api.ErrInvalidFeed))
 	})

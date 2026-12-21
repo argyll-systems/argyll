@@ -1,13 +1,13 @@
 package engine_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/internal/assert/wait"
+	"github.com/argyll-systems/argyll/engine/internal/engine"
 	"github.com/argyll-systems/argyll/engine/internal/event"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/plan"
@@ -689,61 +689,25 @@ func TestInputRename(t *testing.T) {
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 	})
 }
+
 func TestPredicateFailure(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		assert.NoError(t, env.Engine.Start())
-
-		st := helpers.NewStepWithPredicate("pred-fail", api.ScriptLangLua, "error('boom')")
-
+		st := helpers.NewStepWithPredicate("predicate", "1/0 > 0", "result")
 		assert.NoError(t, env.Engine.RegisterStep(st))
-
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{st.ID}},
 			Steps: api.Steps{st.ID: st},
 		}
 
-		ex := env.WaitForStepStatus("wf-pred-fail", st.ID, func() {
-			err := env.Engine.StartPlan("wf-pred-fail", pl)
-			assert.NoError(t, err)
-		})
+		assert.NoError(t, env.Engine.StartPlan("predicate", pl))
+		fl, err := env.Engine.GetFlowState("predicate")
+		assert.NoError(t, err)
+		assert.Equal(t, api.FlowFailed, fl.Status)
+		ex := fl.Executions[st.ID]
 		assert.Equal(t, api.StepFailed, ex.Status)
-		assert.True(t, strings.Contains(ex.Error, "predicate"))
+		assert.Contains(t, ex.Error, engine.ErrPredicateEvalFailed.Error())
+		assert.Empty(t, env.MockClient.GetInvocations())
 	})
-}
-
-func TestPredicateRuntimeFailure(t *testing.T) {
-	tests := []struct {
-		name   string
-		source string
-	}{
-		{
-			name:   "runtime error",
-			source: `error("predicate failed")`,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-				st := helpers.NewStepWithOutputs("predicate", "result")
-				st.Predicate = &api.ScriptConfig{
-					Language: api.ScriptLangLua,
-					Source:   tt.source,
-				}
-				pl := &api.ExecutionPlan{
-					Goals: api.Goals{Steps: []api.StepID{st.ID}},
-					Steps: api.Steps{st.ID: st},
-				}
-				assert.NoError(t, env.Engine.StartPlan("predicate", pl))
-				fl, err := env.Engine.GetFlowState("predicate")
-				assert.NoError(t, err)
-				assert.Equal(t, api.FlowFailed, fl.Status)
-				ex := fl.Executions[st.ID]
-				assert.Equal(t, api.StepFailed, ex.Status)
-				assert.NotEmpty(t, ex.Error)
-				assert.Empty(t, env.MockClient.GetInvocations())
-			})
-		})
-	}
 }
 
 func TestRequiredMatchError(t *testing.T) {
@@ -751,11 +715,8 @@ func TestRequiredMatchError(t *testing.T) {
 		helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 			st := helpers.NewStepWithOutputs("match-error", "result")
 			st.Attributes["value"] = &api.AttributeSpec{
-				Role: api.RoleRequired,
-				Match: &api.ScriptConfig{
-					Language: api.ScriptLangLua,
-					Source:   "return value.nonexistent.field == 1",
-				},
+				Role:  api.RoleRequired,
+				Match: helpers.ArgEx("value.nonexistent.field == 1"),
 			}
 			other := helpers.NewStepWithOutputs("fallback", "other")
 			pl := &api.ExecutionPlan{
@@ -789,9 +750,7 @@ func TestArgExNullMatch(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		st := helpers.NewStepWithPredicate(
-			"argex-null", api.ScriptLangArgyll, "flag == null", "result",
-		)
+		st := helpers.NewStepWithPredicate("argex-null", "flag == null", "result")
 		st.Attributes["flag"] = &api.AttributeSpec{
 			Role: api.RoleOptional,
 		}
@@ -921,10 +880,7 @@ func TestMatchFilters(t *testing.T) {
 		providerB := fixture.providerB
 		consumer := fixture.consumer
 		pl := fixture.plan
-		consumer.Attributes["data"].Match = &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   `return value == "a"`,
-		}
+		consumer.Attributes["data"].Match = helpers.ArgEx(`value == "a"`)
 
 		assert.NoError(t, env.Engine.RegisterStep(providerA))
 		assert.NoError(t, env.Engine.RegisterStep(providerB))
@@ -957,10 +913,7 @@ func TestMatchFiltersForEachItems(t *testing.T) {
 		consumer := fixture.consumer
 		pl := fixture.plan
 		consumer.Attributes["data"].Required.ForEach = true
-		consumer.Attributes["data"].Match = &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   `return value > 0`,
-		}
+		consumer.Attributes["data"].Match = helpers.ArgEx(`value > 0`)
 
 		assert.NoError(t, env.Engine.RegisterStep(providerA))
 		assert.NoError(t, env.Engine.RegisterStep(providerB))
@@ -995,10 +948,7 @@ func TestMatchFirstPending(t *testing.T) {
 		providerB := fixture.providerB
 		consumer := fixture.consumer
 		pl := fixture.plan
-		consumer.Attributes["data"].Match = &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   `return value == "a"`,
-		}
+		consumer.Attributes["data"].Match = helpers.ArgEx(`value == "a"`)
 
 		assert.NoError(t, env.Engine.RegisterStep(providerA))
 		assert.NoError(t, env.Engine.RegisterStep(providerB))
@@ -1030,10 +980,7 @@ func TestMatchAllPrunes(t *testing.T) {
 		providerB := fixture.providerB
 		consumer := fixture.consumer
 		pl := fixture.plan
-		consumer.Attributes["data"].Match = &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   `return value == "a"`,
-		}
+		consumer.Attributes["data"].Match = helpers.ArgEx(`value == "a"`)
 
 		assert.NoError(t, env.Engine.RegisterStep(providerA))
 		assert.NoError(t, env.Engine.RegisterStep(providerB))
@@ -1069,10 +1016,7 @@ func TestOptionalMatchAllFallsBack(t *testing.T) {
 				Collect: api.InputCollectAll,
 				Default: `"fallback"`,
 			},
-			Match: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   `return value == "a"`,
-			},
+			Match: helpers.ArgEx(`value == "a"`),
 		}
 
 		assert.NoError(t, env.Engine.RegisterStep(providerA))
@@ -1105,11 +1049,8 @@ func TestMatchSkipInputs(t *testing.T) {
 				Role: api.RoleRequired,
 			},
 			"payment_result": {
-				Role: api.RoleRequired,
-				Match: &api.ScriptConfig{
-					Language: api.ScriptLangLua,
-					Source:   `return value == "paid"`,
-				},
+				Role:  api.RoleRequired,
+				Match: helpers.ArgEx(`value == "paid"`),
 			},
 		}
 
@@ -1137,156 +1078,33 @@ func TestMatchSkipInputs(t *testing.T) {
 	})
 }
 
-func TestInputLua(t *testing.T) {
-	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		assert.NoError(t, env.Engine.Start())
-
-		st := helpers.NewSimpleStep("lua-input-map")
-		st.Attributes = api.AttributeSpecs{
-			"amount": {
-				Role: api.RoleRequired,
-				Required: &api.RequiredConfig{
-					Mapping: &api.MappingConfig{
-						Selector: &api.ScriptConfig{
-							Language: api.ScriptLangLua,
-							Source:   "return amount * 2",
-						},
-					},
-				},
-			},
-			"result": {
-				Role: api.RoleOutput,
-			},
-		}
-
-		assert.NoError(t, env.Engine.RegisterStep(st))
-		env.MockClient.SetResponse(st.ID, api.Args{"result": float64(10)})
-
-		pl := &api.ExecutionPlan{
-			Goals: api.Goals{Steps: []api.StepID{st.ID}},
-			Steps: api.Steps{st.ID: st},
-		}
-
-		id := api.FlowID("wf-lua-input")
-		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
-				"amount": {float64(5)},
-			}))
-			assert.NoError(t, err)
-		})
-		assert.Equal(t, api.FlowCompleted, fl.Status)
-
-		ex := fl.Executions[st.ID]
-		assert.EqualValues(t, 10, ex.Inputs["amount"])
-	})
-}
-
 func TestPredicateExecution(t *testing.T) {
-	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		assert.NoError(t, env.Engine.Start())
+	for _, tt := range []struct {
+		src    string
+		status api.StepStatus
+	}{
+		{src: "true", status: api.StepCompleted},
+		{src: "false", status: api.StepSkipped},
+	} {
+		t.Run(tt.src, func(t *testing.T) {
+			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+				assert.NoError(t, env.Engine.Start())
+				st := helpers.NewStepWithPredicate("predicate", tt.src, "output")
+				assert.NoError(t, env.Engine.RegisterStep(st))
+				env.MockClient.SetResponse(st.ID, api.Args{"output": "executed"})
 
-		st := helpers.NewStepWithPredicate(
-			"predicate-step", api.ScriptLangLua, "return true", "output",
-		)
-
-		err := env.Engine.RegisterStep(st)
-		assert.NoError(t, err)
-
-		env.MockClient.SetResponse(
-			"predicate-step", api.Args{"output": "executed"},
-		)
-
-		pl := &api.ExecutionPlan{
-			Goals: api.Goals{Steps: []api.StepID{"predicate-step"}},
-			Steps: api.Steps{st.ID: st},
-		}
-
-		err = env.Engine.StartPlan("wf-pred", pl)
-		assert.NoError(t, err)
-	})
-}
-
-func TestPredicateFalse(t *testing.T) {
-	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		assert.NoError(t, env.Engine.Start())
-		defer func() { _ = env.Engine.Stop() }()
-
-		st := helpers.NewStepWithPredicate(
-			"predicate-false-step", api.ScriptLangLua, "return false", "output",
-		)
-
-		err := env.Engine.RegisterStep(st)
-		assert.NoError(t, err)
-
-		env.MockClient.SetResponse(
-			"predicate-false-step", api.Args{"output": "should-not-execute"},
-		)
-
-		pl := &api.ExecutionPlan{
-			Goals: api.Goals{Steps: []api.StepID{"predicate-false-step"}},
-			Steps: api.Steps{st.ID: st},
-		}
-
-		err = env.Engine.StartPlan("wf-pred-false", pl)
-		assert.NoError(t, err)
-
-		assert.False(t, env.MockClient.WasInvoked("predicate-false-step"))
-	})
-}
-func TestLuaPredicate(t *testing.T) {
-	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		assert.NoError(t, env.Engine.Start())
-		defer func() { _ = env.Engine.Stop() }()
-
-		st := helpers.NewStepWithPredicate(
-			"lua-pred-step", api.ScriptLangLua, "return true", "output",
-		)
-
-		err := env.Engine.RegisterStep(st)
-		assert.NoError(t, err)
-
-		env.MockClient.SetResponse(
-			"lua-pred-step", api.Args{"output": "executed"},
-		)
-
-		pl := &api.ExecutionPlan{
-			Goals: api.Goals{Steps: []api.StepID{"lua-pred-step"}},
-			Steps: api.Steps{st.ID: st},
-		}
-
-		err = env.Engine.StartPlan("wf-lua-pred", pl)
-		assert.NoError(t, err)
-	})
-}
-func TestPredicateError(t *testing.T) {
-	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		assert.NoError(t, env.Engine.Start())
-		defer func() { _ = env.Engine.Stop() }()
-
-		st := helpers.NewStepWithPredicate(
-			"pred-err-step", api.ScriptLangLua, "error('predicate failed')", "output",
-		)
-
-		err := env.Engine.RegisterStep(st)
-		assert.NoError(t, err)
-
-		env.MockClient.SetResponse(
-			"pred-err-step", api.Args{"output": "never"},
-		)
-
-		pl := &api.ExecutionPlan{
-			Goals: api.Goals{Steps: []api.StepID{"pred-err-step"}},
-			Steps: api.Steps{st.ID: st},
-		}
-
-		fl := env.WaitForFlowStatus("wf-pred-err", func() {
-			err = env.Engine.StartPlan("wf-pred-err", pl)
-			assert.NoError(t, err)
+				ex := env.WaitForStepStatus("flow", st.ID, func() {
+					err := env.Engine.StartFlow(api.CreateFlowRequest{
+						ID:    "flow",
+						Goals: api.Goals{Steps: []api.StepID{st.ID}},
+					})
+					assert.NoError(t, err)
+				})
+				assert.Equal(t, tt.status, ex.Status)
+				assert.Equal(t, tt.status == api.StepCompleted, env.MockClient.WasInvoked(st.ID))
+			})
 		})
-
-		assert.Equal(t, api.FlowFailed, fl.Status)
-		assert.False(t, env.MockClient.WasInvoked("pred-err-step"))
-	})
+	}
 }
 
 type routingStepsRes struct {
@@ -1332,11 +1150,8 @@ func routingSteps() routingStepsRes {
 		Type: api.StepTypeService,
 		Attributes: api.AttributeSpecs{
 			"notification_type": {
-				Role: api.RoleRequired,
-				Match: &api.ScriptConfig{
-					Language: api.ScriptLangLua,
-					Source:   `return value == "email"`,
-				},
+				Role:  api.RoleRequired,
+				Match: helpers.ArgEx(`value == "email"`),
 			},
 			"email_address": {
 				Role: api.RoleRequired,
@@ -1355,11 +1170,8 @@ func routingSteps() routingStepsRes {
 		Type: api.StepTypeService,
 		Attributes: api.AttributeSpecs{
 			"notification_type": {
-				Role: api.RoleRequired,
-				Match: &api.ScriptConfig{
-					Language: api.ScriptLangLua,
-					Source:   `return value == "postal"`,
-				},
+				Role:  api.RoleRequired,
+				Match: helpers.ArgEx(`value == "postal"`),
 			},
 			"customer": {
 				Role: api.RoleRequired,

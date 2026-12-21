@@ -437,8 +437,8 @@ def test_parse_step_with_all_fields():
                         "input": {
                             "role": "required",
                             "match": {
-                                "language": "lua",
-                                "source": "return true",
+                                "language": "argyll",
+                                "source": "true",
                             },
                             "required": {
                                 "collect": "all",
@@ -446,8 +446,8 @@ def test_parse_step_with_all_fields():
                                 "mapping": {
                                     "name": "source",
                                     "selector": {
-                                        "language": "lua",
-                                        "source": "return value",
+                                        "language": "argyll",
+                                        "source": "value",
                                     },
                                 },
                             },
@@ -498,7 +498,7 @@ def test_parse_step_with_all_fields():
                         "health": "http://localhost:8081/health",
                     },
                     "script": {"language": "lua", "source": "return 1 + 2"},
-                    "predicate": {"language": "lua", "source": "return true"},
+                    "predicate": {"language": "future", "source": "ready()"},
                     "work_config": {
                         "max_retries": 3,
                         "backoff_type": "exponential",
@@ -541,6 +541,10 @@ def test_parse_step_with_all_fields():
     assert took.selector.source == "elapsed"
     assert step.script is not None
     assert step.predicate is not None
+    assert step.predicate.to_dict() == {
+        "language": "future",
+        "source": "ready()",
+    }
     assert step.work_config is not None
     assert step.flow is not None
     assert step.flow.goals.sets() == [["step-1", "step-2"], ["step-3"]]
@@ -558,7 +562,7 @@ def test_match_attributes_round_trip():
         "hint": {
             "role": "optional",
             "optional": {"collect": "all", "default": "[]"},
-            "match": {"language": "lua", "source": "return value ~= nil"},
+            "match": {"language": "argyll", "source": "value != null"},
         },
         "mode": {
             "role": "feed",

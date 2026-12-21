@@ -58,11 +58,7 @@ const AttributeValueControls: React.FC<AttributeValueControlsProps> = ({
       {attr.role === "metric" && (
         <MetricSelectorInput
           className={formStyles.sourceSelectInput}
-          language={attr.metricLanguage}
           script={attr.metricScript}
-          onLanguageChange={(language) =>
-            onUpdateAttribute(attr.id, "metricLanguage", language)
-          }
           onScriptChange={(script) =>
             onUpdateAttribute(attr.id, "metricScript", script)
           }

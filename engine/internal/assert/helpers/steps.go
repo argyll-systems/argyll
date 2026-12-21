@@ -99,21 +99,17 @@ func NewScriptStep(id api.StepID, language, src string, outputs ...api.Name) *ap
 	return st
 }
 
-// NewStepWithPredicate creates an HTTP step with a predicate script that determines whether the
-// step should execute
-func NewStepWithPredicate(id api.StepID, lang, src string, outputs ...api.Name) *api.Step {
-	st := NewSimpleStep(id)
-	st.Predicate = &api.ScriptConfig{
-		Language: lang,
+// NewStepWithPredicate creates an HTTP step gated by an Argyll Expression
+func NewStepWithPredicate(id api.StepID, src string, outputs ...api.Name) *api.Step {
+	st := NewStepWithOutputs(id, outputs...)
+	st.Predicate = ArgEx(src)
+	return st
+}
+
+// ArgEx builds a script config for an Argyll Expression
+func ArgEx(src string) *api.ScriptConfig {
+	return &api.ScriptConfig{
+		Language: api.ScriptLangArgyll,
 		Source:   src,
 	}
-	if st.Attributes == nil {
-		st.Attributes = api.AttributeSpecs{}
-	}
-	for _, name := range outputs {
-		st.Attributes[name] = &api.AttributeSpec{
-			Role: api.RoleOutput,
-		}
-	}
-	return st
 }

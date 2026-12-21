@@ -37,7 +37,7 @@ describe("stepEditorUtils", () => {
             for_each: true,
             mapping: {
               name: "child_in",
-              selector: { language: "lua", source: "return value" },
+              selector: { language: "argyll", source: "value.id" },
             },
           },
         },
@@ -56,7 +56,7 @@ describe("stepEditorUtils", () => {
         feed_arg: {
           role: AttributeRole.Feed,
           feed: { id: "order-total" },
-          match: { language: "lua", source: "return value < 5" },
+          match: { language: "argyll", source: "value < 5" },
         },
         output_arg: {
           role: AttributeRole.Output,
@@ -65,7 +65,7 @@ describe("stepEditorUtils", () => {
         metric_arg: {
           role: AttributeRole.Metric,
           metric: {
-            selector: { language: "lua", source: "return work.attempts.max" },
+            selector: { language: "argyll", source: "work.attempts.max" },
           },
         },
       },
@@ -83,11 +83,9 @@ describe("stepEditorUtils", () => {
         role: "required",
         collect: "all",
         forEach: true,
-        matchLanguage: "argyll",
         matchScript: "value.kind",
         mappingName: "child_in",
-        mappingLanguage: "lua",
-        mappingScript: "return value",
+        mappingScript: "value.id",
       })
     );
     expect(result.const_arg.defaultValue).toBe('"fixed"');
@@ -104,16 +102,14 @@ describe("stepEditorUtils", () => {
       expect.objectContaining({
         role: "feed",
         feedId: "order-total",
-        matchLanguage: "lua",
-        matchScript: "return value < 5",
+        matchScript: "value < 5",
       })
     );
     expect(result.output_arg.mappingName).toBe("child_out");
     expect(result.metric_arg).toEqual(
       expect.objectContaining({
         role: "metric",
-        metricLanguage: "lua",
-        metricScript: "return work.attempts.max",
+        metricScript: "work.attempts.max",
       })
     );
     expect(buildAttributesFromStep(null)).toEqual([]);
@@ -153,30 +149,6 @@ describe("stepEditorUtils", () => {
         key: "stepEditor.invalidDefaultValue",
         vars: { name: "count", reason: "validation.jsonInvalid" },
       },
-    ],
-    [
-      "missing match languages",
-      [
-        attribute({
-          name: "route",
-          matchScript: "value.kind",
-          matchLanguage: " ",
-        }),
-      ],
-      { key: "stepEditor.matchLanguageRequired", vars: { name: "route" } },
-    ],
-    [
-      "missing Feed match languages",
-      [
-        attribute({
-          role: "feed",
-          name: "total",
-          feedId: "order-total",
-          matchScript: "value < 5",
-          matchLanguage: " ",
-        }),
-      ],
-      { key: "stepEditor.matchLanguageRequired", vars: { name: "total" } },
     ],
     [
       "missing const defaults",
@@ -243,10 +215,8 @@ describe("stepEditorUtils", () => {
         compensated: true,
         collect: "all",
         forEach: true,
-        matchLanguage: " lua ",
-        matchScript: ' return value == "email" ',
+        matchScript: ' value == "email" ',
         mappingName: " request ",
-        mappingLanguage: " argyll ",
         mappingScript: " request.payload ",
       }),
       attribute({
@@ -273,8 +243,7 @@ describe("stepEditorUtils", () => {
         role: "feed",
         name: "total",
         feedId: " order-total ",
-        matchLanguage: " lua ",
-        matchScript: " return value < 5 ",
+        matchScript: " value < 5 ",
       }),
       attribute({
         id: "attr-5",
@@ -293,7 +262,7 @@ describe("stepEditorUtils", () => {
     expect(result.input).toEqual({
       role: AttributeRole.Required,
       compensated: true,
-      match: { language: "lua", source: 'return value == "email"' },
+      match: { language: "argyll", source: 'value == "email"' },
       required: {
         collect: "all",
         for_each: true,
@@ -311,7 +280,7 @@ describe("stepEditorUtils", () => {
     expect(result.total).toEqual({
       role: AttributeRole.Feed,
       feed: { id: "order-total" },
-      match: { language: "lua", source: "return value < 5" },
+      match: { language: "argyll", source: "value < 5" },
     });
     expect(result.output.output?.mapping?.selector).toEqual({
       language: "argyll",
@@ -507,20 +476,6 @@ describe("stepEditorUtils", () => {
       },
       { key: "stepEditor.constMappingNotAllowed", vars: { name: "took" } },
     ],
-    [
-      "missing mapping language",
-      {
-        attributes: [
-          attribute({
-            role: "output",
-            name: "result",
-            mappingScript: "result.result",
-            mappingLanguage: " ",
-          }),
-        ],
-      },
-      { key: "stepEditor.mappingLanguageRequired", vars: { name: "result" } },
-    ],
   ];
 
   test.each(validationCases)("reports %s", (_, overrides, expected) => {
@@ -538,7 +493,6 @@ describe("stepEditorUtils", () => {
       attributes: {},
       tags: undefined,
       predicate: "",
-      predicateLanguage: "argyll",
       script: "return 1",
       scriptLanguage: "lua",
       endpoint: "http://example.com",

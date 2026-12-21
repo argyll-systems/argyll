@@ -13,13 +13,10 @@ import (
 
 func testFeed() api.Feed {
 	return api.Feed{
-		ID:   "order-total",
-		Name: "Order Total",
-		Seed: "0",
-		Fold: &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   "return feed + amount",
-		},
+		ID:         "order-total",
+		Name:       "Order Total",
+		Seed:       "0",
+		Fold:       helpers.ArgEx("feed + amount"),
 		Attributes: api.Slice[api.Name]{"amount"},
 	}
 }
@@ -82,7 +79,7 @@ func TestFeedAPI(t *testing.T) {
 		other := testFeed()
 		other.ID = "other"
 		assert.Equal(t, http.StatusNotFound, do(http.MethodPut, "/engine/feeds/other", other))
-		f.Fold = &api.ScriptConfig{Language: api.ScriptLangLua}
+		f.Fold = &api.ScriptConfig{Language: api.ScriptLangArgyll}
 		assert.Equal(t, http.StatusBadRequest, do(http.MethodPut, "/engine/feeds/order-total", f))
 
 		reader := helpers.NewSimpleStep("reader")

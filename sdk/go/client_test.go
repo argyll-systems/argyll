@@ -52,6 +52,11 @@ func TestRegisterStepSuccess(t *testing.T) {
 			var st api.Step
 			err := json.NewDecoder(r.Body).Decode(&st)
 			assert.NoError(t, err)
+			assert.Equal(t,
+				&api.ScriptConfig{
+					Language: "future",
+					Source:   "ready()",
+				}, st.Predicate)
 
 			w.WriteHeader(http.StatusOK)
 			_ = json.NewEncoder(w).Encode(map[string]string{
@@ -66,6 +71,7 @@ func TestRegisterStepSuccess(t *testing.T) {
 	err := client.NewStep().
 		WithName("Test Step").
 		WithEndpoint("http://test").
+		WithPredicate("future:ready()").
 		Register(context.Background())
 
 	assert.NoError(t, err)

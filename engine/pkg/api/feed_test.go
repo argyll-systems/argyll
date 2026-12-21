@@ -15,8 +15,8 @@ func newFeed() *api.Feed {
 		Name: "Order Total",
 		Seed: "0",
 		Fold: &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   "return feed + amount",
+			Language: api.ScriptLangArgyll,
+			Source:   "feed + amount",
 		},
 		Attributes: api.Slice[api.Name]{"amount"},
 	}
@@ -29,68 +29,78 @@ func TestFeedValidate(t *testing.T) {
 		want   error
 	}{
 		{
-			"valid",
-			func(*api.Feed) {},
-			nil,
+			name:   "valid",
+			mutate: func(*api.Feed) {},
+			want:   nil,
 		},
 		{
-			"empty ID",
-			func(f *api.Feed) { f.ID = "" },
-			api.ErrFeedIDEmpty,
+			name:   "empty ID",
+			mutate: func(f *api.Feed) { f.ID = "" },
+			want:   api.ErrFeedIDEmpty,
 		},
 		{
-			"bad ID",
-			func(f *api.Feed) { f.ID = "Bad ID" },
-			api.ErrFeedIDInvalid,
+			name:   "bad ID",
+			mutate: func(f *api.Feed) { f.ID = "Bad ID" },
+			want:   api.ErrFeedIDInvalid,
 		},
 		{
-			"empty name",
-			func(f *api.Feed) { f.Name = "" },
-			api.ErrFeedNameEmpty,
+			name:   "empty name",
+			mutate: func(f *api.Feed) { f.Name = "" },
+			want:   api.ErrFeedNameEmpty,
 		},
 		{
-			"empty value",
-			func(f *api.Feed) { f.Seed = "" },
-			api.ErrFeedSeedRequired,
+			name:   "empty value",
+			mutate: func(f *api.Feed) { f.Seed = "" },
+			want:   api.ErrFeedSeedRequired,
 		},
 		{
-			"bad value",
-			func(f *api.Feed) { f.Seed = "{" },
-			api.ErrFeedSeedRequired,
+			name:   "bad value",
+			mutate: func(f *api.Feed) { f.Seed = "{" },
+			want:   api.ErrFeedSeedRequired,
 		},
 		{
-			"nil fold",
-			func(f *api.Feed) { f.Fold = nil },
-			api.ErrFeedFoldEmpty,
+			name:   "nil fold",
+			mutate: func(f *api.Feed) { f.Fold = nil },
+			want:   api.ErrFeedFoldEmpty,
 		},
 		{
-			"empty fold",
-			func(f *api.Feed) { f.Fold.Source = "" },
-			api.ErrFeedFoldEmpty,
+			name:   "empty fold",
+			mutate: func(f *api.Feed) { f.Fold.Source = "" },
+			want:   api.ErrFeedFoldEmpty,
 		},
 		{
-			"no attributes",
-			func(f *api.Feed) { f.Attributes = nil },
-			api.ErrFeedAttributesEmpty,
+			name:   "empty fold language",
+			mutate: func(f *api.Feed) { f.Fold.Language = "" },
+			want:   api.ErrScriptLanguageEmpty,
 		},
 		{
-			"empty attribute",
-			func(f *api.Feed) { f.Attributes = api.Slice[api.Name]{""} },
-			api.ErrFeedAttributeEmpty,
+			name:   "lua fold",
+			mutate: func(f *api.Feed) { f.Fold.Language = api.ScriptLangLua },
+			want:   api.ErrExpressionLanguage,
 		},
 		{
-			"reserved attribute",
-			func(f *api.Feed) {
+			name:   "no attributes",
+			mutate: func(f *api.Feed) { f.Attributes = nil },
+			want:   api.ErrFeedAttributesEmpty,
+		},
+		{
+			name:   "empty attribute",
+			mutate: func(f *api.Feed) { f.Attributes = api.Slice[api.Name]{""} },
+			want:   api.ErrFeedAttributeEmpty,
+		},
+		{
+			name: "reserved attribute",
+			mutate: func(f *api.Feed) {
 				f.Attributes = api.Slice[api.Name]{api.FeedCurrent}
 			},
-			api.ErrFeedAttributeReserved,
+			want: api.ErrFeedAttributeReserved,
 		},
 		{
-			"repeated attribute",
-			func(f *api.Feed) {
+			name: "repeated attribute",
+			mutate: func(f *api.Feed) {
 				f.Attributes = api.Slice[api.Name]{"amount", "amount"}
 			},
-			api.ErrFeedAttributeRepeated,
+			want: api.ErrFeedAttributeRepeated,
 		},
 	}
 	for _, tt := range tests {
@@ -102,8 +112,8 @@ func TestFeedValidate(t *testing.T) {
 				assert.NoError(t, err)
 				return
 			}
-			assert.True(t, errors.Is(err, api.ErrInvalidFeed))
-			assert.True(t, errors.Is(err, tt.want))
+			assert.ErrorIs(t, err, api.ErrInvalidFeed)
+			assert.ErrorIs(t, err, tt.want)
 		})
 	}
 }
@@ -134,8 +144,8 @@ func TestFeedVersion(t *testing.T) {
 		seed.Seed = "1"
 		fold := newFeed()
 		fold.Fold = &api.ScriptConfig{
-			Language: "lua",
-			Source:   "return 1",
+			Language: api.ScriptLangArgyll,
+			Source:   "1",
 		}
 		attr := newFeed()
 		attr.Attributes = api.Slice[api.Name]{"amount", "other"}

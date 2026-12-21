@@ -54,14 +54,16 @@ func (s Space) Validate() error {
 	return s.ValidateSelector()
 }
 
-// ValidateSelector checks if the space selector and its QBE source are valid. Its language is left
-// to the script registry to accept or reject
+// ValidateSelector checks if the space selector and its QBE source are valid
 func (s Space) ValidateSelector() error {
 	if s.Selector == nil {
 		return ErrSpaceSelectorEmpty
 	}
 	if s.Selector.Source == "" {
 		return ErrScriptEmpty
+	}
+	if err := validateExpression(s.Selector); err != nil {
+		return err
 	}
 	return s.QBE.Validate()
 }

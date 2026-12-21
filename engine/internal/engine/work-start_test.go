@@ -522,10 +522,7 @@ func TestWorkPredicate(t *testing.T) {
 
 		st := helpers.NewTestStepWithArgs([]api.Name{"items"}, nil)
 		st.ID = "predicate-items"
-		st.Predicate = &api.ScriptConfig{
-			Language: api.ScriptLangLua,
-			Source:   "if type(items) ~= 'table' then error('boom') end; return true",
-		}
+		st.Predicate = helpers.ArgEx("1/items > 0")
 		st.Attributes["items"].Required = &api.RequiredConfig{
 			ForEach: true,
 			Collect: api.InputCollectAll,
@@ -612,10 +609,7 @@ func TestWorkPredicateFilters(t *testing.T) {
 					Language: api.ScriptLangLua,
 					Source:   `return {result = items}`,
 				}
-				st.Predicate = &api.ScriptConfig{
-					Language: api.ScriptLangLua,
-					Source:   `return items > 0`,
-				}
+				st.Predicate = helpers.ArgEx(`items > 0`)
 				switch {
 				case tt.optional:
 					st.Attributes["items"] = &api.AttributeSpec{

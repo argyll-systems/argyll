@@ -17,7 +17,7 @@ func TestPredicateSkipping(t *testing.T) {
 
 		stepA := helpers.NewStepWithOutputs("step-a", "valueA")
 
-		stepB := helpers.NewStepWithPredicate("step-b", api.ScriptLangLua, "return false", "valueB")
+		stepB := helpers.NewStepWithPredicate("step-b", "false", "valueB")
 		stepB.Attributes["valueA"] = &api.AttributeSpec{
 			Role: api.RoleRequired,
 		}

@@ -71,16 +71,13 @@ func TestSpaceScriptSelectors(t *testing.T) {
 		assert.NoError(t, eng.RegisterStep(risk))
 		assert.NoError(t, eng.RegisterStep(trading))
 
-		luaSpace := api.Space{
-			ID:   "lua",
-			Name: "Lua",
-			Selector: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source: `local score = value.attributes.score
-return has(value.tags, "domain:risk") and score and
-    value.type == "service" and value.handling == "standard" and
-    score.role == "output" and score.compensated == false`,
-			},
+		scoredSpace := api.Space{
+			ID:   "scored",
+			Name: "Scored",
+			Selector: helpers.ArgEx(`let score = value.attributes?.score:
+    "domain:risk" in value.tags &&
+    value.type == "service" && value.handling == "standard" &&
+    score?.role == "output" && score?.compensated == false`),
 		}
 		argExSpace := api.Space{
 			ID:   "argex",
@@ -90,13 +87,13 @@ return has(value.tags, "domain:risk") and score and
 				Source:   `"domain:trading" in value.tags`,
 			},
 		}
-		assert.NoError(t, eng.RegisterSpace(luaSpace))
+		assert.NoError(t, eng.RegisterSpace(scoredSpace))
 		assert.NoError(t, eng.RegisterSpace(argExSpace))
 
 		cat, err := eng.GetCatalogState()
 		assert.NoError(t, err)
 		assert.Equal(t, api.Steps{risk.ID: cat.Steps[risk.ID]},
-			cat.SpaceSteps(luaSpace.ID))
+			cat.SpaceSteps(scoredSpace.ID))
 		assert.Equal(t, api.Steps{trading.ID: cat.Steps[trading.ID]},
 			cat.SpaceSteps(argExSpace.ID))
 	})
@@ -198,10 +195,7 @@ func TestPreviewSpace(t *testing.T) {
 		}, preview.Space.Selector)
 
 		preview, err = eng.PreviewSpace(api.Space{
-			Selector: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   `return has(value.tags, "unknown")`,
-			},
+			Selector: helpers.ArgEx(`"unknown" in value.tags`),
 		})
 		assert.NoError(t, err)
 		assert.Empty(t, preview.StepIDs)
@@ -232,12 +226,9 @@ func TestSpacesRejectInvalid(t *testing.T) {
 		assert.ErrorIs(t, err, api.ErrSpaceNotFound)
 
 		err = eng.RegisterSpace(api.Space{
-			ID:   "invalid-script",
-			Name: "Invalid Script",
-			Selector: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return value[",
-			},
+			ID:       "invalid-script",
+			Name:     "Invalid Script",
+			Selector: helpers.ArgEx("value["),
 		})
 		assert.ErrorIs(t, err, api.ErrInvalidSpace)
 
@@ -245,12 +236,12 @@ func TestSpacesRejectInvalid(t *testing.T) {
 			ID:   "unknown-language",
 			Name: "Unknown Language",
 			Selector: &api.ScriptConfig{
-				Language: "prolog",
-				Source:   "labels(risk).",
+				Language: api.ScriptLangLua,
+				Source:   "return true",
 			},
 		})
 		assert.ErrorIs(t, err, api.ErrInvalidSpace)
-		assert.ErrorIs(t, err, api.ErrInvalidScriptLanguage)
+		assert.ErrorIs(t, err, api.ErrExpressionLanguage)
 
 		err = eng.RegisterSpace(api.Space{
 			ID:   "non-boolean",

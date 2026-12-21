@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
+	argyll "github.com/argyll-systems/argyll/sdk/go"
 )
 
 // http, work and tags are repeatable option-only directives, so a long set can spread across lines
@@ -186,12 +187,11 @@ func parsePredicate(fn *ast.FuncDecl) (*api.ScriptConfig, error) {
 			return nil, fmt.Errorf("%w: %s repeats",
 				ErrBadDirective, directivePrefix+predicateDirective)
 		}
-		cfg := &api.ScriptConfig{}
-		if !parseScript(cfg, ref.args) {
+		res = argyll.ParseExpression(ref.args)
+		if res.Source == "" {
 			return nil, fmt.Errorf("%w: %w: %s",
 				ErrBadDirective, ErrScriptExpected, directivePrefix+predicateDirective)
 		}
-		res = cfg
 	}
 	return res, nil
 }

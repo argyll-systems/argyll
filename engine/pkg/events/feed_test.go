@@ -18,8 +18,8 @@ func testFeedDef() *api.Feed {
 		Name: "Order Total",
 		Seed: "0",
 		Fold: &api.ScriptConfig{
-			Language: "lua",
-			Source:   "return feed",
+			Language: api.ScriptLangArgyll,
+			Source:   "feed",
 		},
 		Attributes: api.Slice[api.Name]{"amount"},
 	}

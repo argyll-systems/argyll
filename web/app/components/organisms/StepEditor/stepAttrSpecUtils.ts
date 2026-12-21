@@ -3,7 +3,7 @@ import {
   AttributeSpec,
   MappingConfig,
   OptionalConfig,
-  SCRIPT_LANGUAGE_ARGYLL,
+  argyllExpression,
 } from "@/app/api";
 import { canForEach } from "@/utils/stepUtils";
 import { canCollect, isMatchableRole } from "./stepEditorConstants";
@@ -29,12 +29,7 @@ function buildMappingConfig(a: Attribute): MappingConfig | undefined {
   if (!mappingName && !mappingScript) return undefined;
   const config: MappingConfig = {};
   if (mappingName) config.name = mappingName;
-  if (mappingScript) {
-    config.selector = {
-      language: a.mappingLanguage?.trim() || SCRIPT_LANGUAGE_ARGYLL,
-      source: mappingScript,
-    };
-  }
+  if (mappingScript) config.selector = argyllExpression(mappingScript);
   return config;
 }
 
@@ -60,21 +55,11 @@ export function createStepAttributes(
       if (mapping) spec.output = { mapping };
     } else if (a.role === "metric") {
       const source = a.metricScript?.trim();
-      if (source) {
-        spec.metric = {
-          selector: {
-            language: a.metricLanguage?.trim() || SCRIPT_LANGUAGE_ARGYLL,
-            source,
-          },
-        };
-      }
+      if (source) spec.metric = { selector: argyllExpression(source) };
     }
     const match = a.matchScript?.trim();
     if (isMatchableRole(a.role) && match) {
-      spec.match = {
-        language: a.matchLanguage?.trim() || SCRIPT_LANGUAGE_ARGYLL,
-        source: match,
-      };
+      spec.match = argyllExpression(match);
     }
 
     stepAttributes[a.name] = spec;
