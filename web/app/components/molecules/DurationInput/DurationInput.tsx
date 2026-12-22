@@ -1,4 +1,5 @@
 import React from "react";
+import TextField from "@/app/components/molecules/TextField";
 import { IconDuration } from "@/utils/iconRegistry";
 import { useDurationInput } from "./useDurationInput";
 import styles from "./DurationInput.module.css";
@@ -30,20 +31,18 @@ const DurationInput: React.FC<DurationInputProps> = ({
   );
 
   return (
-    <div className={`${styles.durationInput} ${className || ""}`}>
-      <IconDuration className={styles.icon} />
-      <input
-        aria-label={ariaLabel}
-        type="text"
-        value={inputValue}
-        onChange={handlers.onChange}
-        onFocus={handlers.onFocus}
-        onBlur={handlers.onBlur}
-        className={`${styles.input} ${!isValid ? styles.invalid : ""}`}
-        placeholder={placeholder ?? t("durationInput.placeholder")}
-        title={t("durationInput.title")}
-      />
-    </div>
+    <TextField
+      aria-label={ariaLabel}
+      className={[styles.durationInput, className].filter(Boolean).join(" ")}
+      icon={<IconDuration />}
+      isInvalid={!isValid}
+      value={inputValue}
+      onChange={handlers.onChange}
+      onFocus={handlers.onFocus}
+      onBlur={handlers.onBlur}
+      placeholder={placeholder ?? t("durationInput.placeholder")}
+      title={t("durationInput.title")}
+    />
   );
 };
 

@@ -1,6 +1,7 @@
 import React from "react";
 import type { Handling, StepType } from "@/app/api";
 import { useT } from "@/app/i18n";
+import TextField from "@/app/components/molecules/TextField";
 import SelectField, {
   type SelectFieldOption,
 } from "@/app/components/molecules/SelectField";
@@ -108,11 +109,9 @@ const StepEditorBasicFields: React.FC<StepEditorBasicFieldsProps> = ({
           <label className={formStyles.label}>
             {t("stepEditor.stepIdLabel")}
           </label>
-          <input
-            type="text"
+          <TextField
             value={stepId}
             onChange={(e) => setStepId(e.target.value)}
-            className={formStyles.formControl}
             disabled={!isCreateMode}
             placeholder={t("stepEditor.stepIdPlaceholder")}
           />
@@ -121,11 +120,9 @@ const StepEditorBasicFields: React.FC<StepEditorBasicFieldsProps> = ({
           <label className={formStyles.label}>
             {t("stepEditor.stepNameLabel")}
           </label>
-          <input
-            type="text"
+          <TextField
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className={formStyles.formControl}
             placeholder={t("stepEditor.stepNamePlaceholder")}
           />
         </div>
@@ -149,11 +146,9 @@ const StepEditorBasicFields: React.FC<StepEditorBasicFieldsProps> = ({
           <label className={formStyles.label}>
             {t("stepEditor.descriptionLabel")}
           </label>
-          <input
-            type="text"
+          <TextField
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className={formStyles.formControl}
             placeholder={t("stepEditor.descriptionPlaceholder")}
           />
         </div>

@@ -1,11 +1,5 @@
-/* the segmented group draws the face, so the combo box sits flat inside it */
-.nameCombo,
-.nameCombo:focus-within {
+.nameCombo {
   flex: 1;
   min-width: 0;
   height: 100%;
-  border: 0;
-  border-radius: 0;
-  background-color: transparent;
-  box-shadow: none;
 }

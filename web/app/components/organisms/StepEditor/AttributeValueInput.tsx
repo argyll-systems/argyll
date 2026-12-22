@@ -1,5 +1,7 @@
 import React from "react";
+import TextField from "@/app/components/molecules/TextField";
 import { useT } from "@/app/i18n";
+import { IconAttributeStatusDefaulted } from "@/utils/iconRegistry";
 import type { Attribute, UpdateAttribute } from "./stepEditorTypes";
 import styles from "./StepEditorForm.module.css";
 
@@ -19,8 +21,7 @@ const AttributeValueInput: React.FC<AttributeValueInputProps> = ({
   );
 
   return (
-    <input
-      type="text"
+    <TextField
       aria-label={label}
       value={attr.defaultValue ?? ""}
       onChange={(e) =>
@@ -29,7 +30,8 @@ const AttributeValueInput: React.FC<AttributeValueInputProps> = ({
       placeholder={
         isConst ? label : t("stepEditor.attributeDefaultPlaceholder")
       }
-      className={`${styles.argInput} ${styles.argValueInput}`}
+      className={styles.argValueInput}
+      icon={isConst ? undefined : <IconAttributeStatusDefaulted />}
       title={isConst ? label : t("stepEditor.attributeDefaultTitle")}
     />
   );

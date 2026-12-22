@@ -1,0 +1,53 @@
+.field {
+  composes: focusWithinRing from "@/app/styles/components/interaction.module.css";
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding-left: var(--control-inset);
+  background-color: var(--control-face-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--field-radius, var(--radius-md));
+  color: var(--panel-text);
+  font-size: var(--field-text, var(--text-xs));
+  box-sizing: border-box;
+  transition: var(--transition-fast);
+}
+
+.field.segment {
+  height: 100%;
+  background-color: transparent;
+  border: 0;
+}
+
+.field.segment:focus-within {
+  box-shadow: none;
+}
+
+.icon {
+  composes: controlIcon from "@/app/styles/components/icon.module.css";
+  margin-right: var(--control-icon-gap);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--control-inset) 0 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+.input:not(:last-child) {
+  padding-right: 0;
+}
+
+.input.invalid {
+  color: var(--color-error, #ff6b6b);
+}
+
+.trailing {
+  display: flex;
+  align-self: stretch;
+}

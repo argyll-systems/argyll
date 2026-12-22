@@ -1,6 +1,7 @@
 import React from "react";
 import { createPortal } from "react-dom";
 import { IconSearch } from "@/utils/iconRegistry";
+import TextField from "@/app/components/molecules/TextField";
 import { useT } from "@/app/i18n";
 import dropdownStyles from "@/app/styles/components/dropdown.module.css";
 import { useFlowDropdownManagement } from "./useFlowDropdownManagement";
@@ -69,10 +70,9 @@ const FlowSelectorDropdown: React.FC<FlowSelectorDropdownProps> = ({
         onScroll={handleDropdownScroll}
       >
         <div className={styles.dropdownSearch}>
-          <IconSearch className={styles.dropdownSearchIcon} />
-          <input
+          <TextField
             ref={searchInputRef}
-            type="text"
+            icon={<IconSearch />}
             placeholder={t("flowSelector.searchPlaceholder")}
             value={searchTerm}
             onChange={handleSearchChange}
@@ -80,7 +80,7 @@ const FlowSelectorDropdown: React.FC<FlowSelectorDropdownProps> = ({
             onBlur={() =>
               setTimeout(() => closeDropdown(), BLUR_CLOSE_DELAY_MS)
             }
-            className={styles.dropdownSearchInput}
+            className={styles.dropdownSearchField}
             autoFocus
           />
         </div>

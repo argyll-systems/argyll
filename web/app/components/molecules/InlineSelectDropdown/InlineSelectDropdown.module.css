@@ -46,7 +46,6 @@
   border: 0;
   color: var(--panel-text);
   font-size: var(--text-xs);
-  font-family: inherit;
   cursor: pointer;
   transition: var(--transition-fast);
   box-sizing: border-box;

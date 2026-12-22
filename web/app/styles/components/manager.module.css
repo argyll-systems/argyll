@@ -45,22 +45,6 @@
   composes: label from "./form.module.css";
 }
 
-.input {
-  height: 32px;
-  padding: 0 var(--control-inset);
-  background-color: var(--overlay-dark-30);
-  border: 1px solid var(--color-dark-border);
-  border-radius: var(--radius-md);
-  color: var(--panel-text);
-  font-size: var(--text-xs);
-  font-family: inherit;
-  box-sizing: border-box;
-}
-
-.input:focus {
-  border-color: var(--color-info);
-}
-
 .note {
   color: var(--panel-text-muted);
   font-size: var(--text-xs);
@@ -88,7 +72,6 @@
   border: 1px solid var(--color-dark-border);
   border-radius: var(--radius-md);
   color: var(--panel-text);
-  font-family: inherit;
   font-size: var(--text-xs);
   cursor: pointer;
 }

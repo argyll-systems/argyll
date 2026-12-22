@@ -67,21 +67,6 @@
   composes: iconBox from "@/app/styles/components/icon.module.css";
 }
 
-.formControl {
-  height: 32px;
-  padding: 0 var(--control-inset);
-  background-color: var(--overlay-dark-30);
-  border: 1px solid var(--color-dark-border);
-  border-radius: var(--radius-md);
-  color: var(--panel-text);
-  font-size: var(--text-xs);
-  box-sizing: border-box;
-}
-
-.formControl:focus {
-  border-color: var(--color-info);
-}
-
 .section {
   composes: section from "@/app/styles/components/form.module.css";
 }
@@ -100,10 +85,6 @@
 
 .argList {
   composes: rowList from "@/app/styles/components/form.module.css";
-}
-
-.argInput {
-  composes: formControl;
 }
 
 .argValueInput {

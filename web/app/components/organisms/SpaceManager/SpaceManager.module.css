@@ -110,7 +110,6 @@
 
 .addTerm {
   composes: addButton from "@/app/styles/components/form.module.css";
-  font-family: inherit;
   font-size: var(--text-xs);
   font-weight: var(--font-medium);
 }
@@ -134,10 +133,6 @@
 
 .label {
   composes: label from "@/app/styles/components/manager.module.css";
-}
-
-.input {
-  composes: input from "@/app/styles/components/manager.module.css";
 }
 
 .matches {
@@ -164,7 +159,6 @@
   border: none;
   border-radius: var(--radius-sm);
   color: var(--color-info);
-  font-family: inherit;
   font-size: var(--text-xs);
   text-decoration: underline;
   cursor: pointer;

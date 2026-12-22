@@ -1,5 +1,6 @@
 import React from "react";
 import DropdownOption from "@/app/components/atoms/DropdownOption";
+import TextField from "@/app/components/molecules/TextField";
 import dropdownStyles from "@/app/styles/components/dropdown.module.css";
 import styles from "./ComboInput.module.css";
 import { useComboInput } from "./useComboInput";
@@ -8,6 +9,7 @@ export interface ComboInputProps {
   adornment?: React.ReactNode;
   ariaLabel?: string;
   className?: string;
+  isSegment?: boolean;
   onChange: (value: string) => void;
   placeholder?: string;
   suggestions: readonly string[];
@@ -18,6 +20,7 @@ const ComboInput: React.FC<ComboInputProps> = ({
   adornment,
   ariaLabel,
   className,
+  isSegment,
   onChange,
   placeholder,
   suggestions,
@@ -42,25 +45,26 @@ const ComboInput: React.FC<ComboInputProps> = ({
       className={[styles.wrapper, className].filter(Boolean).join(" ")}
       onKeyDown={handleComboKeyDown}
     >
-      <input
-        type="text"
+      <TextField
         value={value}
         onChange={(e) => handleInputChange(e.target.value)}
         placeholder={placeholder}
-        className={styles.input}
+        className={styles.field}
+        isSegment={isSegment}
         aria-label={ariaLabel}
         aria-autocomplete="list"
         aria-expanded={open}
-      />
-      {adornment && <span className={styles.adornment}>{adornment}</span>}
-      <button
-        type="button"
-        tabIndex={-1}
-        onClick={handleTriggerClick}
-        disabled={suggestions.length === 0}
-        className={`${styles.trigger} ${open ? styles.triggerOpen : ""}`}
-        aria-label="Show suggestions"
-      />
+      >
+        {adornment && <span className={styles.adornment}>{adornment}</span>}
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={handleTriggerClick}
+          disabled={suggestions.length === 0}
+          className={`${styles.trigger} ${open ? styles.triggerOpen : ""}`}
+          aria-label="Show suggestions"
+        />
+      </TextField>
       {open && shown.length > 0 && (
         <div
           className={dropdownStyles.list}

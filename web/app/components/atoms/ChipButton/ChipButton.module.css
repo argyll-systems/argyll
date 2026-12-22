@@ -15,7 +15,6 @@
   border-radius: var(--radius-md);
   color: var(--color-info);
   font-size: var(--text-xs);
-  font-family: inherit;
   white-space: nowrap;
 }
 

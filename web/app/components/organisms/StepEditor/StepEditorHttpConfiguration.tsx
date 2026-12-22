@@ -1,5 +1,6 @@
 import React from "react";
 import DurationInput from "@/app/components/molecules/DurationInput";
+import TextField from "@/app/components/molecules/TextField";
 import SegmentedGroup from "@/app/components/molecules/SegmentedGroup";
 import type { ActionMode, Handling, HTTPMethod, StepType } from "@/app/api";
 import { useT } from "@/app/i18n";
@@ -137,12 +138,10 @@ const StepEditorHttpActionFields: React.FC<StepEditorHttpActionFieldsProps> = ({
           </span>
           {t(endpointLabelKey)}
         </label>
-        <input
-          type="text"
+        <TextField
           value={endpointValue}
           onChange={(e) => onEndpointChange(e.target.value)}
           placeholder={t(endpointPlaceholderKey)}
-          className={formStyles.formControl}
         />
       </div>
       {timeout && (

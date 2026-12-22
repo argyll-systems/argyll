@@ -1,4 +1,5 @@
 import React from "react";
+import TextField from "@/app/components/molecules/TextField";
 import { useT } from "@/app/i18n";
 import formStyles from "@/app/styles/components/form.module.css";
 import { SpaceDraft } from "./spaceManagerUtils";
@@ -24,9 +25,7 @@ const SpaceManagerDetailsStep: React.FC<SpaceManagerDetailsStepProps> = ({
         className={`${styles.field} ${isIdLocked ? formStyles.disabledField : ""}`}
       >
         <label className={styles.label}>{t("spaceManager.idLabel")}</label>
-        <input
-          type="text"
-          className={styles.input}
+        <TextField
           value={draft.id}
           disabled={isIdLocked}
           onChange={(e) => onPatch({ id: e.target.value })}
@@ -36,9 +35,7 @@ const SpaceManagerDetailsStep: React.FC<SpaceManagerDetailsStepProps> = ({
 
       <div className={styles.field}>
         <label className={styles.label}>{t("spaceManager.nameLabel")}</label>
-        <input
-          type="text"
-          className={styles.input}
+        <TextField
           value={draft.name}
           onChange={(e) => onPatch({ name: e.target.value })}
           placeholder={t("spaceManager.namePlaceholder")}
@@ -49,9 +46,7 @@ const SpaceManagerDetailsStep: React.FC<SpaceManagerDetailsStepProps> = ({
         <label className={styles.label}>
           {t("spaceManager.descriptionLabel")}
         </label>
-        <input
-          type="text"
-          className={styles.input}
+        <TextField
           value={draft.description}
           onChange={(e) => onPatch({ description: e.target.value })}
           placeholder={

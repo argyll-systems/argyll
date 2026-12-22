@@ -41,6 +41,10 @@
   min-height: var(--form-icon-button-size);
 }
 
+.mappingIcon {
+  composes: controlIcon from "@/app/styles/components/icon.module.css";
+}
+
 .controls > .durationField,
 .mappingNameField {
   flex: 0 0 200px;

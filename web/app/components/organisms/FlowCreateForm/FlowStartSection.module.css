@@ -54,16 +54,10 @@
   min-width: 0;
 }
 
-.idInputInline {
+.idField {
+  --field-text: var(--text-sm);
   flex: 1;
   min-width: 0;
-  height: 100%;
-  padding: 0 var(--control-inset);
-  border: 0;
-  background-color: transparent;
-  color: var(--panel-text);
-  font-size: var(--text-sm);
-  box-sizing: border-box;
 }
 
 .buttonGenerateSegment {

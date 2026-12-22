@@ -115,7 +115,6 @@
   align-items: center;
   min-width: 0;
   height: 33px;
-  padding: 0 var(--spacing-sm);
   border-left: 1px solid var(--panel-border);
   border-bottom: 1px solid var(--panel-border);
   transition: background-color var(--transition-fast);
@@ -125,19 +124,10 @@
   background-color: var(--panel-hover);
 }
 
-.attributeValueInput {
-  width: 100%;
+.attributeValueField {
+  --field-text: var(--text-sm);
+  flex: 1;
   min-width: 0;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  border: none;
-  background-color: transparent;
-  box-shadow: none;
-  box-sizing: border-box;
-  line-height: 1;
-  color: var(--panel-text);
-  font-size: var(--text-sm);
 }
 
 .jsonError {

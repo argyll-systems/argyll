@@ -1,26 +1,11 @@
 .wrapper {
-  composes: focusWithinRing from "@/app/styles/components/interaction.module.css";
   position: relative;
   display: flex;
-  height: 32px;
-  background-color: var(--control-face-bg);
-  border: 1px solid var(--panel-border);
-  border-radius: var(--radius-md);
-  box-sizing: border-box;
-  transition: var(--transition-fast);
 }
 
-.input {
+.field {
   flex: 1;
   min-width: 0;
-  height: 100%;
-  padding: 0 0 0 var(--control-inset);
-  border: none;
-  background: transparent;
-  color: var(--panel-text);
-  font-size: var(--text-xs);
-  font-family: inherit;
-  box-sizing: border-box;
 }
 
 .adornment {

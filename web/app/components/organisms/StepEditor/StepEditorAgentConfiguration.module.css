@@ -18,7 +18,6 @@
 }
 
 .numberInput {
-  composes: formControl from "./StepEditorForm.module.css";
   width: 92px;
 }
 

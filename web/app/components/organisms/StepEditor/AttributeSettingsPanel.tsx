@@ -1,11 +1,12 @@
 import React from "react";
 import AttributeCollectControl from "@/app/components/molecules/AttributeCollectControl";
 import DurationInput from "@/app/components/molecules/DurationInput";
+import TextField from "@/app/components/molecules/TextField";
 import ScriptInlineInput from "@/app/components/molecules/ScriptInlineInput";
 import SegmentedGroup from "@/app/components/molecules/SegmentedGroup";
 import { useT } from "@/app/i18n";
 import SegmentedControl from "@/app/components/atoms/SegmentedControl";
-import { IconAttributeMatch } from "@/utils/iconRegistry";
+import { IconAttributeMatch, IconMapping } from "@/utils/iconRegistry";
 import AttributeValueInput from "./AttributeValueInput";
 import formStyles from "./StepEditorForm.module.css";
 import styles from "./AttributeSettingsPanel.module.css";
@@ -100,10 +101,12 @@ const AttributeSettingsPanel: React.FC<AttributeSettingsPanelProps> = ({
   ): InlineSelectOption[] => {
     const isReserved = (name: string) =>
       mapping.used.has(name) && mapping.used.get(name) !== id;
+    const icon = <IconMapping className={styles.mappingIcon} />;
     const options: InlineSelectOption[] = [
       {
         value: "",
         label: mappingNameHint,
+        icon,
         disabled: isReserved(mappingNameHint),
       },
     ];
@@ -113,6 +116,7 @@ const AttributeSettingsPanel: React.FC<AttributeSettingsPanelProps> = ({
       options.push({
         value: name,
         label: name,
+        icon,
         highlight: typeof option !== "string" && option.required,
         disabled: isReserved(name),
       });
@@ -133,13 +137,13 @@ const AttributeSettingsPanel: React.FC<AttributeSettingsPanelProps> = ({
           />
         </SegmentedGroup>
       ) : (
-        <input
-          type="text"
+        <TextField
           aria-label={mappingLabel}
           value={attr.mappingName || ""}
           onChange={(e) => onUpdateAttribute(id, "mappingName", e.target.value)}
           placeholder={mappingNameHint}
-          className={`${formStyles.formControl} ${styles.mappingNameField}`}
+          className={styles.mappingNameField}
+          icon={<IconMapping />}
         />
       )}
       <ScriptInlineInput
@@ -188,7 +192,7 @@ const AttributeSettingsPanel: React.FC<AttributeSettingsPanelProps> = ({
             hint: t("stepEditor.scriptValue.candidate"),
             example: t("stepEditor.matchScriptPlaceholder"),
           })}
-          placeholderIcon={<IconAttributeMatch />}
+          icon={<IconAttributeMatch />}
           script={attr.matchScript || ""}
           title={t("stepEditor.attributeMatchTitle")}
         />

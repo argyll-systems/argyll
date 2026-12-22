@@ -23,7 +23,6 @@
   border: none;
   color: var(--panel-text);
   font-size: var(--text-xs);
-  font-family: inherit;
   text-align: left;
   box-sizing: border-box;
   white-space: nowrap;

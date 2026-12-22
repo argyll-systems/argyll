@@ -1,4 +1,5 @@
 import React from "react";
+import TextField from "@/app/components/molecules/TextField";
 import SelectField from "@/app/components/molecules/SelectField";
 import TagInput from "@/app/components/molecules/TagInput";
 import ScriptConfigEditor from "@/app/components/organisms/StepEditor/ScriptConfigEditor";
@@ -34,9 +35,7 @@ const FeedManagerForm: React.FC<FeedManagerFormProps> = ({ editor }) => {
           className={`${styles.field} ${feedStyles.flex1} ${isIdLocked ? formStyles.disabledField : ""}`}
         >
           <label className={styles.label}>{t("feedManager.idLabel")}</label>
-          <input
-            type="text"
-            className={styles.input}
+          <TextField
             value={draft.id}
             disabled={isIdLocked}
             onChange={(e) => patchDraft({ id: e.target.value })}
@@ -45,9 +44,7 @@ const FeedManagerForm: React.FC<FeedManagerFormProps> = ({ editor }) => {
         </div>
         <div className={`${styles.field} ${feedStyles.flex2}`}>
           <label className={styles.label}>{t("feedManager.nameLabel")}</label>
-          <input
-            type="text"
-            className={styles.input}
+          <TextField
             value={draft.name}
             onChange={(e) => patchDraft({ name: e.target.value })}
             placeholder={t("feedManager.namePlaceholder")}
@@ -59,9 +56,7 @@ const FeedManagerForm: React.FC<FeedManagerFormProps> = ({ editor }) => {
         <label className={styles.label}>
           {t("feedManager.descriptionLabel")}
         </label>
-        <input
-          type="text"
-          className={styles.input}
+        <TextField
           value={draft.description}
           onChange={(e) => patchDraft({ description: e.target.value })}
           placeholder={t("feedManager.descriptionPlaceholder")}
@@ -71,9 +66,7 @@ const FeedManagerForm: React.FC<FeedManagerFormProps> = ({ editor }) => {
       <div className={feedStyles.row}>
         <div className={`${styles.field} ${feedStyles.flex1}`}>
           <label className={styles.label}>{t("feedManager.seedLabel")}</label>
-          <input
-            type="text"
-            className={styles.input}
+          <TextField
             value={draft.seed}
             onChange={(e) => patchDraft({ seed: e.target.value })}
             placeholder={t("feedManager.seedPlaceholder")}

@@ -36,33 +36,13 @@
 
 /* Dropdown Search */
 .dropdownSearch {
-  position: relative;
   padding: var(--spacing-sm);
   border-bottom: 1px solid var(--color-neutral-border);
 }
 
-.dropdownSearchIcon {
-  position: absolute;
-  left: calc(var(--spacing-sm) + var(--spacing-sm));
-  top: 50%;
-  transform: translateY(-50%);
-  height: 1rem;
-  width: 1rem;
-  color: var(--color-pending);
-  pointer-events: none;
-}
-
-.dropdownSearchInput {
-  composes: focusRing from "@/app/styles/components/interaction.module.css";
-  width: 100%;
-  padding: var(--spacing-xs) var(--spacing-sm) var(--spacing-xs) 2.25rem;
-  border: 1px solid var(--color-neutral-border);
-  border-radius: var(--spacing-xs);
-  font-size: var(--text-sm);
-  background: transparent;
-  color: var(--color-neutral-text);
-  transition: var(--transition-all);
-  appearance: none;
+.dropdownSearchField {
+  --field-radius: var(--spacing-xs);
+  --field-text: var(--text-sm);
 }
 
 /* Dropdown Menu */

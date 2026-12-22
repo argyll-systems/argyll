@@ -1,6 +1,7 @@
 import React from "react";
 import { IconAttributes } from "@/utils/iconRegistry";
 import ScriptEditor from "@/app/components/molecules/ScriptEditor";
+import TextField from "@/app/components/molecules/TextField";
 import EditorModeToggle from "@/app/components/atoms/EditorModeToggle";
 import useArrowFocus from "@/app/hooks/useArrowFocus";
 import { useT } from "@/app/i18n";
@@ -101,8 +102,8 @@ const FlowAttributesSection: React.FC<FlowAttributesSectionProps> = ({
                           </span>
                         </div>
                         <div className={styles.attributeValueCell}>
-                          <input
-                            type="text"
+                          <TextField
+                            isSegment
                             data-arrow-focus-item="true"
                             value={value}
                             onChange={(e) =>
@@ -118,7 +119,7 @@ const FlowAttributesSection: React.FC<FlowAttributesSectionProps> = ({
                             onFocus={() =>
                               onFocusedPreviewAttributeChange(option.name)
                             }
-                            className={styles.attributeValueInput}
+                            className={styles.attributeValueField}
                             placeholder={getFlowInputPlaceholder(option)}
                           />
                         </div>

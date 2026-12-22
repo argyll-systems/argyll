@@ -27,6 +27,7 @@ const AttributeNameControl: React.FC<AttributeNameControlProps> = ({
         adornment={nameAdornment}
         ariaLabel={t("stepEditor.attributeNamePlaceholder")}
         className={styles.nameCombo}
+        isSegment
         onChange={onNameChange}
         placeholder={t("stepEditor.attributeNamePlaceholder")}
         suggestions={suggestions}

@@ -22,6 +22,13 @@ textarea,
   user-select: text;
 }
 
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 code {
   font-family: var(--font-mono);
 }

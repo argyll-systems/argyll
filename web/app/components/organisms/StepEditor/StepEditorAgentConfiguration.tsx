@@ -1,6 +1,7 @@
 import React from "react";
 import type { AgentConfig, MCPServer } from "@/app/api";
 import DurationInput from "@/app/components/molecules/DurationInput";
+import TextField from "@/app/components/molecules/TextField";
 import ScriptEditor from "@/app/components/molecules/ScriptEditor";
 import SelectField, {
   textOptions,
@@ -53,7 +54,7 @@ const AgentNumberField: React.FC<AgentNumberFieldProps> = ({
 }) => (
   <div className={formStyles.fieldNoFlex}>
     <label className={formStyles.label}>{label}</label>
-    <input
+    <TextField
       type="number"
       min={1}
       value={value || ""}

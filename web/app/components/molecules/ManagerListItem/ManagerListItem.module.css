@@ -10,7 +10,6 @@
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   color: var(--panel-text);
-  font-family: inherit;
   font-size: var(--text-xs);
   text-align: left;
   cursor: pointer;

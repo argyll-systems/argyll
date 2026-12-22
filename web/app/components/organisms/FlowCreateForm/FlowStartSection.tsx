@@ -1,6 +1,7 @@
 import React from "react";
 import { IconRetry, IconStartFlow } from "@/utils/iconRegistry";
 import Spinner from "@/app/components/atoms/Spinner";
+import TextField from "@/app/components/molecules/TextField";
 import SegmentedGroup from "@/app/components/molecules/SegmentedGroup";
 import { useT } from "@/app/i18n";
 import styles from "./FlowStartSection.module.css";
@@ -36,12 +37,12 @@ const FlowStartSection: React.FC<FlowStartSectionProps> = ({
       </div>
       <div className={styles.footerRow}>
         <SegmentedGroup className={styles.idGroup}>
-          <input
-            type="text"
+          <TextField
+            isSegment
             value={flowId}
             onChange={(e) => onFlowIdChange(e.target.value)}
             placeholder={t("flowCreate.flowIdPlaceholder")}
-            className={styles.idInputInline}
+            className={styles.idField}
           />
           <button
             type="button"

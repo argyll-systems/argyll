@@ -1,5 +1,6 @@
 import React from "react";
 import ComboInput from "@/app/components/molecules/ComboInput";
+import TextField from "@/app/components/molecules/TextField";
 import ScriptEditor from "@/app/components/molecules/ScriptEditor";
 import TagList from "@/app/components/molecules/TagList";
 import { useT } from "@/app/i18n";
@@ -51,9 +52,7 @@ const SchemaManagerForm: React.FC<SchemaManagerFormProps> = ({ editor }) => {
       >
         <label className={styles.label}>{t("schemaManager.nameLabel")}</label>
         {editingName ? (
-          <input
-            type="text"
-            className={styles.input}
+          <TextField
             value={draft.name}
             aria-label={t("schemaManager.nameLabel")}
             disabled

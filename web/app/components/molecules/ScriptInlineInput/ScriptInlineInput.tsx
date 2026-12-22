@@ -1,14 +1,15 @@
 import React from "react";
+import TextField from "@/app/components/molecules/TextField";
 import SegmentedGroup from "@/app/components/molecules/SegmentedGroup";
 import styles from "./ScriptInlineInput.module.css";
 
 export interface ScriptInlineInputProps {
   ariaLabel?: string;
   className?: string;
+  icon?: React.ReactNode;
   leading?: React.ReactNode;
   onScriptChange: (script: string) => void;
   placeholder: string;
-  placeholderIcon?: React.ReactNode;
   script: string;
   title?: string;
 }
@@ -16,29 +17,25 @@ export interface ScriptInlineInputProps {
 const ScriptInlineInput: React.FC<ScriptInlineInputProps> = ({
   ariaLabel,
   className,
+  icon,
   leading,
   onScriptChange,
   placeholder,
-  placeholderIcon,
   script,
   title,
 }) => (
   <SegmentedGroup className={className}>
     {leading}
-    <span className={styles.inputWrapper}>
-      {!script && placeholderIcon && (
-        <span className={styles.placeholderIcon}>{placeholderIcon}</span>
-      )}
-      <input
-        aria-label={ariaLabel}
-        type="text"
-        value={script}
-        onChange={(e) => onScriptChange(e.target.value)}
-        placeholder={placeholder}
-        className={styles.input}
-        title={title}
-      />
-    </span>
+    <TextField
+      aria-label={ariaLabel}
+      className={styles.field}
+      icon={icon}
+      isSegment
+      value={script}
+      onChange={(e) => onScriptChange(e.target.value)}
+      placeholder={placeholder}
+      title={title}
+    />
   </SegmentedGroup>
 );
 

@@ -10,7 +10,6 @@
   flex: 1;
   min-width: 0;
   padding: var(--spacing-sm);
-  font-family: inherit;
   font-size: var(--text-sm);
   color: var(--panel-text);
   background-color: var(--panel-surface);

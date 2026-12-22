@@ -828,7 +828,7 @@ describe("StepEditorAttributesSection", () => {
     expect(screen.getByText(/"type": "object"/)).toBeInTheDocument();
   });
 
-  test("shows the match icon in the empty match field hint", () => {
+  test("keeps the match icon when filled", () => {
     const { rerender } = render(<StepEditorAttributesSection {...baseProps} />);
     openSettings("request");
     const matchInput = () =>
@@ -845,6 +845,29 @@ describe("StepEditorAttributesSection", () => {
     );
     expect(
       matchInput().parentElement?.querySelector(".lucide-filter")
-    ).not.toBeInTheDocument();
+    ).toBeInTheDocument();
+  });
+
+  test("shows chip icons in default and mapping fields", () => {
+    render(
+      <StepEditorAttributesSection
+        {...baseProps}
+        attributes={[{ ...attributes[0], role: "optional" }]}
+      />
+    );
+    openSettings("request");
+    const fieldOf = (name: string) =>
+      screen.getByRole("textbox", { name }).parentElement;
+
+    expect(
+      fieldOf(t("stepEditor.settings.default"))?.querySelector(
+        ".lucide-circle-dot"
+      )
+    ).toBeInTheDocument();
+    expect(
+      fieldOf(t("stepEditor.settings.mapTo"))?.querySelector(
+        ".lucide-arrow-right-left"
+      )
+    ).toBeInTheDocument();
   });
 });
