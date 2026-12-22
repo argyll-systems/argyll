@@ -114,6 +114,30 @@ describe("TagInput", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(["beta"]));
   });
 
+  test("fades the edges its tags overflow", () => {
+    const { container } = render(
+      <TagInput
+        Icon={IconAttributeLabel}
+        onChange={onChange}
+        placeholder="add tag"
+        removeLabel="Remove"
+        suggestions={suggestions}
+        tags={["alpha", "beta"]}
+      />
+    );
+    const scroller = container.querySelector(".tagify")!.parentElement!;
+    Object.defineProperties(scroller, {
+      scrollWidth: { value: 500, configurable: true },
+      clientWidth: { value: 100, configurable: true },
+      scrollLeft: { value: 50, configurable: true },
+    });
+
+    fireEvent.scroll(scroller);
+
+    expect(scroller).toHaveAttribute("data-fade-left");
+    expect(scroller).toHaveAttribute("data-fade-right");
+  });
+
   test("takes tags added from outside", () => {
     const { container, rerender } = renderInput(["alpha"]);
 

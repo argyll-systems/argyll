@@ -2,15 +2,11 @@
 
 /* Icon sizes */
 .iconSm {
-  composes: iconBoxSm from "@/app/styles/components/icon.module.css";
+  composes: controlIcon from "@/app/styles/components/icon.module.css";
 }
 
 .iconMd {
   composes: iconBox from "@/app/styles/components/icon.module.css";
-}
-
-.controlIcon {
-  composes: controlIcon from "@/app/styles/components/icon.module.css";
 }
 
 .footerControls {

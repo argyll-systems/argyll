@@ -99,7 +99,7 @@ const AttributeRow: React.FC<AttributeRowProps> = ({
             <SchemaInfo
               name={attr.name}
               className={rowStyles.schemaInfoIcon}
-              iconClassName={styles.controlIcon}
+              iconClassName={styles.iconSm}
             />
           }
           onNameChange={(name) => onUpdateAttribute(attr.id, "name", name)}

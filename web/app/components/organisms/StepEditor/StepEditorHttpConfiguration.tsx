@@ -31,20 +31,12 @@ const ACTION_MODE_ICONS: Record<ActionMode, LucideIcon> = {
   async: IconActionModeAsync,
 };
 
-const actionModeOptions = (
-  t: (key: string) => string
-): InlineSelectOption[] => [
-  {
-    value: "sync",
-    label: t("stepEditor.actionMode.sync"),
-    icon: <IconActionModeSync className={localStyles.actionModeOptionIcon} />,
-  },
-  {
-    value: "async",
-    label: t("stepEditor.actionMode.async"),
-    icon: <IconActionModeAsync className={localStyles.actionModeOptionIcon} />,
-  },
-];
+const actionModeOptions = (t: (key: string) => string): InlineSelectOption[] =>
+  Object.entries(ACTION_MODE_ICONS).map(([value, Icon]) => ({
+    value,
+    label: t(`stepEditor.actionMode.${value}`),
+    icon: <Icon className={localStyles.actionModeOptionIcon} />,
+  }));
 
 interface ModeControl {
   mode: ActionMode;

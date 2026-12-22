@@ -138,7 +138,7 @@
   --form-icon-button-size: 32px;
   --control-inset: var(--spacing-md);
   --control-icon-gap: 5px;
-  --control-icon-size: 0.875rem;
+  --control-icon-size: 1rem;
 
   /* Component Dimensions */
   --step-widget-width: 16rem; /* 256px */
