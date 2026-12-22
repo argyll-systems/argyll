@@ -136,6 +136,9 @@
   --spacing-padding-lg: calc(1.25rem * var(--spacing-density)); /* 20px base */
   --label-gap: 6px;
   --form-icon-button-size: 32px;
+  --control-inset: var(--spacing-md);
+  --control-icon-gap: 5px;
+  --control-icon-size: 0.875rem;
 
   /* Component Dimensions */
   --step-widget-width: 16rem; /* 256px */

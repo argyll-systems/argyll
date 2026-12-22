@@ -16,7 +16,7 @@
 
 .schemaInfoIcon {
   display: flex;
-  padding: 0 6px;
+  padding: 0 var(--control-inset);
   color: var(--panel-text-muted);
   cursor: help;
 }

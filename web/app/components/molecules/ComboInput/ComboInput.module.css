@@ -14,7 +14,7 @@
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0 0 0 10px;
+  padding: 0 0 0 var(--control-inset);
   border: none;
   background: transparent;
   color: var(--panel-text);
@@ -31,7 +31,6 @@
 
 .trigger {
   composes: chevron from "@/app/styles/components/control.module.css";
-  --chevron-inset: 8px;
   width: 28px;
   flex-shrink: 0;
   height: 100%;

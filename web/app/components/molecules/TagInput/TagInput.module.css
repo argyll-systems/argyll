@@ -26,9 +26,9 @@
   display: flex;
   align-items: center;
   /* Same lead-in as a select field, so the icons line up down the row */
-  gap: var(--spacing-xs);
+  gap: var(--control-icon-gap);
   min-height: var(--tag-control-height);
-  padding: 0 var(--spacing-md);
+  padding: 0 var(--control-inset);
   background-color: var(--control-face-bg);
   border: 1px solid var(--panel-border);
   border-radius: var(--radius-md);
@@ -43,7 +43,7 @@
 }
 
 .fieldIcon {
-  composes: iconBox from "@/app/styles/components/icon.module.css";
+  composes: controlIcon from "@/app/styles/components/icon.module.css";
   flex-shrink: 0;
   color: var(--panel-text);
 }
@@ -85,14 +85,27 @@
   animation: none;
 }
 
-.fieldInline :global(.tagify) {
-  flex-wrap: nowrap;
+.scroller {
+  composes: fadeHorizontal from "@/app/styles/components/scrollFade.module.css";
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  align-items: center;
+  min-width: 0;
+}
+
+.fieldInline .scroller {
   overflow-x: auto;
   scrollbar-width: none;
 }
 
-.fieldInline :global(.tagify)::-webkit-scrollbar {
+.fieldInline .scroller::-webkit-scrollbar {
   display: none;
+}
+
+.fieldInline :global(.tagify) {
+  flex: 1 0 auto;
+  flex-wrap: nowrap;
 }
 
 .fieldInline :global(.tagify__tag) {
@@ -106,6 +119,10 @@
   padding: 0 var(--spacing-2xs);
   min-height: var(--tag-line);
   line-height: var(--tag-line);
+}
+
+.field :global(.tagify__input:first-child) {
+  padding-left: 0;
 }
 
 .field :global(.tagify__input:not(:first-child)) {

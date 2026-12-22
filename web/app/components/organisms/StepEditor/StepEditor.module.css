@@ -9,6 +9,10 @@
   composes: iconBox from "@/app/styles/components/icon.module.css";
 }
 
+.controlIcon {
+  composes: controlIcon from "@/app/styles/components/icon.module.css";
+}
+
 .footerControls {
   display: flex;
   align-items: center;

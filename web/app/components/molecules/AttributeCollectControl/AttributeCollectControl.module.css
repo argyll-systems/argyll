@@ -7,10 +7,9 @@
 }
 
 .icon {
-  composes: iconBoxSm from "@/app/styles/components/icon.module.css";
+  composes: controlIcon from "@/app/styles/components/icon.module.css";
 }
 
 .collectIcon {
-  width: 20px;
-  height: 20px;
+  composes: controlIcon from "@/app/styles/components/icon.module.css";
 }

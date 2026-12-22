@@ -1,5 +1,6 @@
 import React from "react";
 import "@yaireo/tagify/dist/tagify.css";
+import { useHorizontalScrollFade } from "@/app/hooks/useScrollFade";
 import { type LucideIcon } from "@/utils/iconRegistry";
 import styles from "./TagInput.module.css";
 import { useTagify } from "./useTagify";
@@ -28,6 +29,7 @@ const TagInput: React.FC<TagInputProps> = ({
 }) => {
   const { placeholder, readOnly = false, tags } = tagifyOptions;
   const inputRef = useTagify(tagifyOptions);
+  const { scrollRef, showLeftFade, showRightFade } = useHorizontalScrollFade();
 
   return (
     // Unlabelled inputs are rows inside someone else's section, so they skip
@@ -53,12 +55,19 @@ const TagInput: React.FC<TagInputProps> = ({
             <Icon aria-hidden="true" />
           </span>
         )}
-        <input
-          ref={inputRef}
-          aria-label={placeholder}
-          readOnly={readOnly}
-          defaultValue={tags.join(",")}
-        />
+        <div
+          ref={scrollRef}
+          className={styles.scroller}
+          data-fade-left={showLeftFade || undefined}
+          data-fade-right={showRightFade || undefined}
+        >
+          <input
+            ref={inputRef}
+            aria-label={placeholder}
+            readOnly={readOnly}
+            defaultValue={tags.join(",")}
+          />
+        </div>
       </div>
     </div>
   );

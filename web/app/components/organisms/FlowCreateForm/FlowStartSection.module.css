@@ -58,7 +58,7 @@
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0 var(--spacing-sm);
+  padding: 0 var(--control-inset);
   border: 0;
   background-color: transparent;
   color: var(--panel-text);

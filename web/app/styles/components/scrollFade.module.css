@@ -16,6 +16,30 @@
   );
 }
 
+.fadeHorizontal {
+  --fade-width: min(16px, 15%);
+  scroll-padding-inline: var(--fade-width);
+}
+
+.fadeHorizontal[data-fade-left] {
+  --left-edge: transparent;
+}
+
+.fadeHorizontal[data-fade-right] {
+  --right-edge: transparent;
+}
+
+.fadeHorizontal[data-fade-left],
+.fadeHorizontal[data-fade-right] {
+  mask-image: linear-gradient(
+    to right,
+    var(--left-edge, black),
+    black var(--fade-width),
+    black calc(100% - var(--fade-width)),
+    var(--right-edge, black)
+  );
+}
+
 .fadeTop.fadeBottom {
   mask-image: linear-gradient(
     to bottom,

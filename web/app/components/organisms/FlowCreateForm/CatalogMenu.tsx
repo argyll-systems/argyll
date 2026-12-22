@@ -56,7 +56,7 @@ const CatalogMenu: React.FC = () => {
               <DropdownOption
                 key={value}
                 role="menuitem"
-                icon={<Icon className={styles.spaceManageIcon} />}
+                icon={<Icon className={styles.catalogItemIcon} />}
                 isHighlighted={index === highlightedIndex}
                 onHover={() => setHighlightedIndex(index)}
                 onSelect={() => selectManager(value)}

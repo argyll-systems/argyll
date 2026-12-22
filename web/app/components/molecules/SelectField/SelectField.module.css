@@ -21,7 +21,7 @@
   --control-focus-border: var(--color-info);
   height: 32px;
   width: 100%;
-  padding: 0 var(--spacing-2xl) 0 var(--spacing-md);
+  padding: 0 var(--spacing-2xl) 0 var(--control-inset);
   background-color: var(--control-face-bg);
   border: 1px solid var(--panel-border);
   border-radius: var(--radius-md);
@@ -31,7 +31,7 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--control-icon-gap);
   text-align: left;
 }
 
@@ -52,5 +52,5 @@
 }
 
 .icon {
-  composes: iconBoxSm from "@/app/styles/components/icon.module.css";
+  composes: controlIcon from "@/app/styles/components/icon.module.css";
 }

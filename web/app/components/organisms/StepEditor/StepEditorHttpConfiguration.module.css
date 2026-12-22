@@ -9,3 +9,7 @@
 .actionModeIcon {
   composes: iconBox from "@/app/styles/components/icon.module.css";
 }
+
+.actionModeOptionIcon {
+  composes: controlIcon from "@/app/styles/components/icon.module.css";
+}

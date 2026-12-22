@@ -73,7 +73,7 @@ export const useAttributeRow = ({
     return {
       value: type,
       label: t(`stepEditor.attrRole.${type}`),
-      icon: <Icon className={`${styles.iconSm} ${className}`} />,
+      icon: <Icon className={`${styles.controlIcon} ${className}`} />,
     };
   });
 

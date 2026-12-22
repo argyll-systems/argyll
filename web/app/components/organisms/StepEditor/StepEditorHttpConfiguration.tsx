@@ -26,18 +26,23 @@ const METHOD_OPTIONS: InlineSelectOption[] = [
   { value: "DELETE", label: "DELETE" },
 ];
 
+const ACTION_MODE_ICONS: Record<ActionMode, LucideIcon> = {
+  sync: IconActionModeSync,
+  async: IconActionModeAsync,
+};
+
 const actionModeOptions = (
   t: (key: string) => string
 ): InlineSelectOption[] => [
   {
     value: "sync",
     label: t("stepEditor.actionMode.sync"),
-    icon: <IconActionModeSync className={localStyles.actionModeIcon} />,
+    icon: <IconActionModeSync className={localStyles.actionModeOptionIcon} />,
   },
   {
     value: "async",
     label: t("stepEditor.actionMode.async"),
-    icon: <IconActionModeAsync className={localStyles.actionModeIcon} />,
+    icon: <IconActionModeAsync className={localStyles.actionModeOptionIcon} />,
   },
 ];
 
@@ -104,15 +109,14 @@ const StepEditorHttpActionFields: React.FC<StepEditorHttpActionFieldsProps> = ({
   const t = useT();
   const modeOptions = actionModeOptions(t);
   const current = mode?.mode ?? "sync";
-  const selectedMode =
-    modeOptions.find((o) => o.value === current) ?? modeOptions[0];
+  const ModeIcon = ACTION_MODE_ICONS[current] ?? IconActionModeSync;
 
   return (
     <div className={formStyles.row}>
       <SegmentedGroup className={formStyles.iconDropdownGroup}>
         <InlineSelectDropdown
           ariaLabel={t("stepEditor.actionModeLabel")}
-          faceIcon={selectedMode.icon}
+          faceIcon={<ModeIcon className={localStyles.actionModeIcon} />}
           value={current}
           options={mode ? modeOptions : [modeOptions[0]]}
           onChange={(v) => mode?.onChange(v as ActionMode)}

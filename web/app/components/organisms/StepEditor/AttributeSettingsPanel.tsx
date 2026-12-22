@@ -207,7 +207,7 @@ const AttributeSettingsPanel: React.FC<AttributeSettingsPanelProps> = ({
           showAllUnits
           value={attr.deadline || 0}
           onChange={(ms) => onUpdateAttribute(id, "deadline", ms || undefined)}
-          className={`${formStyles.argInput} ${styles.durationField}`}
+          className={styles.durationField}
         />
       </SettingLine>
       <SettingLine

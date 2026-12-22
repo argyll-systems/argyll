@@ -15,10 +15,10 @@
   composes: interactive focusRing from "./interaction.module.css";
   width: 100%;
   height: 32px;
-  padding: 0 var(--spacing-md);
+  padding: 0 var(--control-inset);
   display: flex;
   align-items: center;
-  gap: var(--spacing-sm);
+  gap: var(--control-icon-gap);
   background: transparent;
   border: none;
   color: var(--panel-text);

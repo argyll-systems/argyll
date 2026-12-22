@@ -201,7 +201,7 @@
   display: flex;
   align-items: center;
   border: 0;
-  padding: 0 var(--spacing-md);
+  padding: 0 var(--control-inset);
   font-size: var(--text-sm);
   color: var(--color-neutral-text);
   cursor: pointer;

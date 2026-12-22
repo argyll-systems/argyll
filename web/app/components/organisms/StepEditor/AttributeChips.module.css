@@ -1,33 +1,13 @@
 .chips {
-  --fade-width: min(16px, 15%);
+  composes: fadeHorizontal from "@/app/styles/components/scrollFade.module.css";
   display: flex;
   flex: 0 1 auto;
   gap: var(--spacing-xs);
   min-width: 0;
   /* Keep the focus ring inside the clip. */
   padding: 1px;
-  scroll-padding-inline: var(--fade-width);
   overflow-x: auto;
   scrollbar-width: none;
-}
-
-.chips[data-fade-left] {
-  --left-edge: transparent;
-}
-
-.chips[data-fade-right] {
-  --right-edge: transparent;
-}
-
-.chips[data-fade-left],
-.chips[data-fade-right] {
-  mask-image: linear-gradient(
-    to right,
-    var(--left-edge, black),
-    black var(--fade-width),
-    black calc(100% - var(--fade-width)),
-    var(--right-edge, black)
-  );
 }
 
 .chips::-webkit-scrollbar {
@@ -35,5 +15,5 @@
 }
 
 .icon {
-  composes: iconBoxSm from "@/app/styles/components/icon.module.css";
+  composes: controlIcon from "@/app/styles/components/icon.module.css";
 }

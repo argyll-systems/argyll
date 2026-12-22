@@ -82,6 +82,10 @@
   composes: iconBox from "@/app/styles/components/icon.module.css";
 }
 
+.catalogItemIcon {
+  composes: controlIcon from "@/app/styles/components/icon.module.css";
+}
+
 .catalogMenu {
   flex-shrink: 0;
 }

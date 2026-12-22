@@ -16,3 +16,9 @@
   width: 0.875rem;
   height: 0.875rem;
 }
+
+.controlIcon {
+  composes: iconBox;
+  width: var(--control-icon-size);
+  height: var(--control-icon-size);
+}

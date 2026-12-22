@@ -11,7 +11,7 @@
 .chevron::after {
   content: "";
   position: absolute;
-  right: var(--chevron-inset, 10px);
+  right: var(--control-inset);
   top: 50%;
   transform: translateY(-50%);
   width: 12px;
