@@ -73,11 +73,11 @@ func (tx *flowTx) prepareStep(sid api.StepID) error {
 	st := fl.Plan.Steps[sid]
 	gate, err := tx.matchGate(st, &fl)
 	if err != nil {
-		return tx.handlePredicateFailure(sid, ex.Inputs, err)
+		return tx.failUnstartedStep(sid, ex.Inputs, err)
 	}
 	inputs, err := tx.collectStepInputs(st, &fl)
 	if err != nil {
-		return tx.handlePredicateFailure(sid, ex.Inputs, err)
+		return tx.failUnstartedStep(sid, ex.Inputs, err)
 	}
 	if policy.MatchAllowsStepSkip(gate.Status) {
 		return tx.performSkip(sid, policy.RequiredMatchSkipReason, inputs, gate.Unmatched)
@@ -85,13 +85,13 @@ func (tx *flowTx) prepareStep(sid api.StepID) error {
 
 	items, err := computeWorkItems(st, inputs)
 	if err != nil {
-		return err
+		return tx.failUnstartedStep(sid, inputs, err)
 	}
 	work := map[api.Token]api.Args{}
 	for _, args := range items {
 		run, err := tx.evaluateStepPredicate(st, inputs.Apply(args))
 		if err != nil {
-			return tx.handlePredicateFailure(sid, inputs, err)
+			return tx.failUnstartedStep(sid, inputs, err)
 		}
 		if !run {
 			continue
@@ -115,6 +115,21 @@ func (tx *flowTx) prepareStep(sid api.StepID) error {
 	}
 
 	return tx.continueStepWork(sid)
+}
+
+func (tx *flowTx) failUnstartedStep(sid api.StepID, inputs api.Args, err error) error {
+	if raiseErr := events.Raise(tx.FlowAggregator, api.EventTypeStepFailed,
+		api.StepFailedEvent{
+			FlowID: tx.flowID,
+			StepID: sid,
+			Error:  err.Error(),
+			Inputs: inputs,
+		},
+	); raiseErr != nil {
+		return raiseErr
+	}
+
+	return tx.advanceFlow()
 }
 
 func (tx *flowTx) performSkip(

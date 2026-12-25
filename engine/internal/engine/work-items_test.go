@@ -1,7 +1,6 @@
 package engine_test
 
 import (
-	"errors"
 	"fmt"
 	"strconv"
 	"testing"
@@ -278,10 +277,11 @@ func TestWorkItemCountOverflow(t *testing.T) {
 			Steps:      api.Steps{st.ID: st},
 			Attributes: attrGraph,
 		}
-		err := env.Engine.StartPlan("overflow-each", pl.SetInit(init))
-		assert.ErrorIs(t, err, engine.ErrTooManyWorkItems)
-		_, err = env.Engine.GetFlowState("overflow-each")
-		assert.ErrorIs(t, err, api.ErrFlowNotFound)
+		assert.NoError(t, env.Engine.StartPlan("overflow-each", pl.SetInit(init)))
+		fl, err := env.Engine.GetFlowState("overflow-each")
+		assert.NoError(t, err)
+		assert.Equal(t, api.FlowFailed, fl.Status)
+		assert.Contains(t, fl.Executions[st.ID].Error, engine.ErrTooManyWorkItems.Error())
 		assert.Empty(t, env.MockClient.GetInvocations())
 	})
 }
@@ -330,12 +330,58 @@ func TestTooManyWorkItems(t *testing.T) {
 				"y": &api.AttributeEdges{Consumers: []api.StepID{st.ID}},
 			},
 		}
-		err := env.Engine.StartPlan("wf-too-many", pl.SetInit(api.InitArgs{
+		assert.NoError(t, env.Engine.StartPlan("wf-too-many", pl.SetInit(api.InitArgs{
 			"x": xArr,
 			"y": yArr,
-		}),
-		)
-		assert.True(t, errors.Is(err, engine.ErrTooManyWorkItems))
+		})))
+		fl, err := env.Engine.GetFlowState("wf-too-many")
+		assert.NoError(t, err)
+		assert.Equal(t, api.FlowFailed, fl.Status)
+		assert.Contains(t, fl.Executions[st.ID].Error, engine.ErrTooManyWorkItems.Error())
+	})
+}
+
+func TestTooManyDownstream(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		assert.NoError(t, env.Engine.Start())
+
+		source := helpers.NewStepWithOutputs("source", "ready")
+		env.MockClient.SetResponse(source.ID, api.Args{"ready": true})
+
+		fan := helpers.NewStepWithOutputs("fan", "result")
+		fan.Attributes["ready"] = &api.AttributeSpec{Role: api.RoleRequired}
+		fan.Attributes["item"] = &api.AttributeSpec{
+			Role: api.RoleRequired,
+			Required: &api.RequiredConfig{
+				ForEach: true,
+				Collect: api.InputCollectAll,
+			},
+		}
+
+		pl := &api.ExecutionPlan{
+			Goals: api.Goals{Steps: []api.StepID{fan.ID}},
+			Steps: api.Steps{
+				source.ID: source,
+				fan.ID:    fan,
+			},
+			Attributes: api.AttributeGraph{
+				"ready": &api.AttributeEdges{
+					Providers: []api.StepID{source.ID},
+					Consumers: []api.StepID{fan.ID},
+				},
+				"item": &api.AttributeEdges{Consumers: []api.StepID{fan.ID}},
+			},
+			Init: api.InitArgs{"item": make([]any, engine.MaxWorkItemsPerStep+1)},
+		}
+
+		fl := env.WaitForFlowStatus("too-many-downstream", func() {
+			assert.NoError(t, env.Engine.StartPlan("too-many-downstream", pl))
+		})
+		assert.Equal(t, api.FlowFailed, fl.Status)
+		assert.Equal(t, api.StepCompleted, fl.Executions[source.ID].Status)
+		assert.Equal(t, api.StepFailed, fl.Executions[fan.ID].Status)
+		assert.Contains(t, fl.Executions[fan.ID].Error, engine.ErrTooManyWorkItems.Error())
+		assert.False(t, env.MockClient.WasInvoked(fan.ID))
 	})
 }
 

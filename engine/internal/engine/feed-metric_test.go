@@ -242,6 +242,71 @@ func TestFeedFoldsWholeMetrics(t *testing.T) {
 	})
 }
 
+func TestAttemptsCountStarts(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		st := newMeasuredStep("charge", api.AttributeSpecs{
+			"work": metricSpec("work"),
+			"item": {
+				Role: api.RoleRequired,
+				Required: &api.RequiredConfig{
+					ForEach: true,
+					Collect: api.InputCollectAll,
+				},
+			},
+		})
+		st.HTTP.Invoke.Mode = api.ActionModeAsync
+		st.WorkConfig = &api.WorkConfig{
+			Parallelism: 2,
+			MaxRetries:  3,
+			InitBackoff: api.Minute,
+			MaxBackoff:  api.Minute,
+		}
+		assert.NoError(t, env.Engine.RegisterStep(st))
+
+		id := api.FlowID("attempts")
+		assert.NoError(t, env.Engine.StartFlow(api.CreateFlowRequest{
+			ID:    id,
+			Goals: api.Goals{Steps: []api.StepID{st.ID}},
+			Init:  api.InitArgs{"item": {1, 2, 3, 4}},
+		}))
+		fl, err := env.Engine.GetFlowState(id)
+		assert.NoError(t, err)
+		var active []api.Token
+		for tkn, work := range fl.Executions[st.ID].WorkItems {
+			if work.Status == api.WorkActive {
+				active = append(active, tkn)
+			}
+		}
+		if !assert.Len(t, active, 2) {
+			return
+		}
+
+		fs := api.FlowStep{
+			FlowID: id,
+			StepID: st.ID,
+		}
+		assert.NoError(t, env.Engine.RetryWork(fs, active[0], errors.New("busy"), nil))
+		assert.NoError(t, env.Engine.FailWork(fs, active[1], errors.New("boom"), nil))
+
+		fl, err = env.Engine.GetFlowState(id)
+		assert.NoError(t, err)
+		assert.Equal(t, api.StepFailed, fl.Executions[st.ID].Status)
+		assert.Equal(t, map[string]any{
+			"step": "charge",
+			"value": map[string]any{
+				"items":  4.0,
+				"failed": 1.0,
+				"attempts": map[string]any{
+					"total":   3.0,
+					"average": 1.0,
+					"min":     1.0,
+					"max":     1.0,
+				},
+			},
+		}, fl.GetAttributes()["work"])
+	})
+}
+
 func TestFeedOmitsFailedSelector(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		charge := newMeasuredStep("charge", api.AttributeSpecs{

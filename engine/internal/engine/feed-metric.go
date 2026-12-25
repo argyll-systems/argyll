@@ -108,11 +108,16 @@ func sumUsage(items api.WorkItems) api.Usage {
 }
 
 func attemptsMetric(items api.WorkItems) map[string]any {
+	started := 0
 	total := 0
 	lo := 0
 	hi := 0
 	for _, work := range items {
-		n := work.RetryCount + 1
+		n := workAttempts(&work)
+		if n == 0 {
+			continue
+		}
+		started++
 		total += n
 		if lo == 0 || n < lo {
 			lo = n
@@ -120,8 +125,8 @@ func attemptsMetric(items api.WorkItems) map[string]any {
 		hi = max(hi, n)
 	}
 	avg := 0.0
-	if len(items) > 0 {
-		avg = float64(total) / float64(len(items))
+	if started > 0 {
+		avg = float64(total) / float64(started)
 	}
 	return map[string]any{
 		api.MetricTotal:   float64(total),
@@ -129,4 +134,14 @@ func attemptsMetric(items api.WorkItems) map[string]any {
 		api.MetricMin:     float64(lo),
 		api.MetricMax:     float64(hi),
 	}
+}
+
+func workAttempts(work *api.WorkState) int {
+	if work.StartedAt.IsZero() {
+		return 0
+	}
+	if !work.NextRetryAt.IsZero() {
+		return work.RetryCount
+	}
+	return work.RetryCount + 1
 }

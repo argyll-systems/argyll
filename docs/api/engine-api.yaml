@@ -2534,8 +2534,9 @@ components:
               fails
             - `work`: `items` and `failed` work items, and `attempts` with
               `total` invocations across all work items, retries included, and
-              `average`, `min`, and `max` per work item. When work reported
-              usage, `usage` holds it summed over every attempt
+              `average`, `min`, and `max` over the work items that started.
+              When work reported usage, `usage` holds it summed over every
+              attempt
             The metric folds when its selector evaluates successfully.
           example:
             language: argyll

@@ -120,21 +120,6 @@ func (tx *flowTx) consumedOutputs(st *api.Step, outputs api.Args, fl *api.FlowSt
 	return res
 }
 
-func (tx *flowTx) handlePredicateFailure(sid api.StepID, inputs api.Args, err error) error {
-	if raiseErr := events.Raise(tx.FlowAggregator, api.EventTypeStepFailed,
-		api.StepFailedEvent{
-			FlowID: tx.flowID,
-			StepID: sid,
-			Error:  err.Error(),
-			Inputs: inputs,
-		},
-	); raiseErr != nil {
-		return raiseErr
-	}
-
-	return tx.advanceFlow()
-}
-
 func (tx *flowTx) settleStep(sid api.StepID) error {
 	var completed bool
 	if policy.StepActive(tx.Value().Executions[sid].Status) {
