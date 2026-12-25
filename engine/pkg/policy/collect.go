@@ -177,9 +177,9 @@ func InputSatisfiable(collect api.InputCollect, o InputOutlook) bool {
 // RequiredCompletion anchors a fulfilled first input to its first matching value. Other collection
 // modes wait for the last provider
 func RequiredCompletion(
-	collect api.InputCollect, values []*api.AttributeValue, last api.Completion,
+	collect api.InputCollect, values []*api.AttributeValue, last api.Position,
 	executions api.Executions,
-) api.Completion {
+) api.Position {
 	if collect == api.InputCollectFirst && len(values) > 0 {
 		return executions[values[0].Step].Completion
 	}
@@ -236,23 +236,32 @@ func CollectWindow(
 // collect:some and collect:all resolve zero values to an empty list. Callers apply any deadline
 // cutoff or match filtering first
 func ResolveInputValue(collect api.InputCollect, values []*api.AttributeValue) (any, bool) {
-	switch collect {
-	case api.InputCollectAll, api.InputCollectSome:
-		res := make([]any, 0, len(values))
-		for _, v := range values {
+	resolved := ResolvedValues(collect, values)
+	if CollectsList(collect) {
+		res := make([]any, 0, len(resolved))
+		for _, v := range resolved {
 			res = append(res, v.Value)
 		}
 		return res, true
+	}
+	if len(resolved) == 0 {
+		return nil, false
+	}
+	return resolved[0].Value, true
+}
+
+// ResolvedValues returns the already-filtered values that a collect mode's argument draws from
+func ResolvedValues(collect api.InputCollect, values []*api.AttributeValue) []*api.AttributeValue {
+	if CollectsList(collect) || len(values) == 0 {
+		return values
+	}
+	switch collect {
 	case api.InputCollectNone:
-		return nil, false
+		return nil
+	case api.InputCollectLast:
+		return values[len(values)-1:]
 	}
-	if len(values) == 0 {
-		return nil, false
-	}
-	if collect == api.InputCollectLast {
-		return values[len(values)-1].Value, true
-	}
-	return values[0].Value, true
+	return values[:1]
 }
 
 func lastSetAt(values []*api.AttributeValue) time.Time {

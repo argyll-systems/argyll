@@ -7,12 +7,12 @@ import (
 )
 
 // Providers summarizes all planned providers at the current Flow state
-func Providers(fl *api.FlowState, name api.Name) (ProviderSummary, api.Completion) {
+func Providers(fl *api.FlowState, name api.Name) (ProviderSummary, api.Position) {
 	return ProvidersAt(fl, name, math.MaxInt64)
 }
 
 // ProvidersAt returns the provider outcomes visible through seq and their latest completion
-func ProvidersAt(fl *api.FlowState, name api.Name, seq int64) (ProviderSummary, api.Completion) {
+func ProvidersAt(fl *api.FlowState, name api.Name, seq int64) (ProviderSummary, api.Position) {
 	deps, ok := fl.Plan.Attributes[name]
 	res := ProviderSummary{
 		Terminal:       true,
@@ -20,9 +20,9 @@ func ProvidersAt(fl *api.FlowState, name api.Name, seq int64) (ProviderSummary, 
 		AllCollectable: ok,
 	}
 	if !ok || len(deps.Providers) == 0 {
-		return res, api.Completion{At: fl.CreatedAt}
+		return res, api.Position{At: fl.CreatedAt}
 	}
-	var last api.Completion
+	var last api.Position
 	for _, sid := range deps.Providers {
 		ex := fl.Executions[sid]
 		if !StepTerminal(ex.Status) || !ex.Completion.Within(seq) {

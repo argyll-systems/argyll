@@ -90,6 +90,7 @@ const (
 	ProblemExists        ProblemType = "urn:argyll:problem:already-exists"
 	ProblemInvalid       ProblemType = "urn:argyll:problem:invalid-request"
 	ProblemInUse         ProblemType = "urn:argyll:problem:in-use"
+	ProblemRejected      ProblemType = "urn:argyll:problem:result-rejected"
 	ProblemUnauthorized  ProblemType = "urn:argyll:problem:unauthorized"
 	ProblemForbidden     ProblemType = "urn:argyll:problem:forbidden"
 	ProblemTooLarge      ProblemType = "urn:argyll:problem:too-large"
@@ -114,6 +115,7 @@ var problemKinds = map[ProblemType]problemKind{
 	ProblemExists:        {title: "Already exists", status: http.StatusConflict},
 	ProblemInvalid:       {title: "Invalid request", status: http.StatusBadRequest},
 	ProblemInUse:         {title: "In use", status: http.StatusConflict},
+	ProblemRejected:      {title: "Result rejected", status: http.StatusConflict},
 	ProblemUnauthorized:  {title: "Unauthorized", status: http.StatusUnauthorized},
 	ProblemForbidden:     {title: "Forbidden", status: http.StatusForbidden},
 	ProblemTooLarge:      {title: "Too large", status: http.StatusRequestEntityTooLarge},

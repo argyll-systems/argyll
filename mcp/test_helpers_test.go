@@ -191,6 +191,18 @@ func assertFormattedGo(t *testing.T, code string) {
 	assert.Equal(t, string(formatted), code)
 }
 
+func assertCompiledGo(t *testing.T, code string) {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "main.go")
+	err := os.WriteFile(path, []byte(code), 0o600)
+	assert.NoError(t, err)
+	cmd := exec.Command("go", "vet", path)
+	cmd.Dir = filepath.Join("..", "sdk", "go")
+	out, err := cmd.CombinedOutput()
+	assert.NoError(t, err, string(out))
+}
+
 func jsonResponse(status int, body []byte) *http.Response {
 	return &http.Response{
 		StatusCode: status,

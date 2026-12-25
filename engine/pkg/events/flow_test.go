@@ -305,6 +305,7 @@ func TestStepStarted(t *testing.T) {
 		Timestamp:   now,
 		AggregateID: events.FlowKey("test-flow"),
 		Type:        timebox.EventType(api.EventTypeStepStarted),
+		Sequence:    2,
 		Data:        data,
 	}
 
@@ -313,7 +314,8 @@ func TestStepStarted(t *testing.T) {
 
 	ex := result.Executions["step1"]
 	assert.Equal(t, api.StepActive, ex.Status)
-	assert.True(t, ex.StartedAt.Equal(now))
+	assert.True(t, ex.Start.At.Equal(now))
+	assert.Equal(t, event.Sequence, ex.Start.Seq)
 	assert.Equal(t, "value", ex.Inputs["input"])
 	assert.Len(t, ex.WorkItems, 1)
 }

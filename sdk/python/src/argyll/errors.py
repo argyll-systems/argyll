@@ -41,6 +41,12 @@ class WebhookError(ArgyllError):
     pass
 
 
+class ResultRejectedError(WebhookError):
+    """Engine rejected the result of an async step."""
+
+    pass
+
+
 class HTTPError(ArgyllError):
     """Custom HTTP error for step handlers."""
 

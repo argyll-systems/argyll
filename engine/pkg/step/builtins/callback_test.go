@@ -147,6 +147,25 @@ func TestCallbackInvokeErrors(t *testing.T) {
 	assert.NotErrorIs(t, err, builtins.ErrInvalidCallback)
 }
 
+func TestCallbackSettled(t *testing.T) {
+	for _, tt := range []struct {
+		status  api.WorkStatus
+		problem *api.ProblemDetails
+		want    error
+	}{
+		{status: api.WorkFailed, want: builtins.ErrCallbackRejected},
+		{status: api.WorkFailed, problem: &api.ProblemDetails{Status: 422}},
+		{status: api.WorkSucceeded},
+		{status: api.WorkCompensated},
+	} {
+		eng := newCallbackEngine(tt.status)
+		eng.workErr = api.ErrInvalidWorkTransition
+		req := invokeRequest(api.Args{})
+		req.Problem = tt.problem
+		assert.ErrorIs(t, builtins.Callback(eng, req), tt.want)
+	}
+}
+
 func TestCallbackCompensate(t *testing.T) {
 	eng := newCallbackEngine(api.WorkActive)
 	err := builtins.Callback(eng, compensateRequest(nil))

@@ -30,7 +30,7 @@ func (tx *flowTx) checkStepCompletion(sid api.StepID) (bool, error) {
 	produced := tx.collectStepOutputs(ex.WorkItems, st)
 	metrics := tx.stepMetrics(st, outcomeSucceeded)
 	outputs := tx.consumedOutputs(st, produced.Apply(metrics), &fl)
-	dur := max(tx.Now().Sub(ex.StartedAt).Milliseconds(), int64(0))
+	dur := max(tx.Now().Sub(ex.Start.At).Milliseconds(), int64(0))
 
 	if err := tx.recordAttributes(st, outputs); err != nil {
 		return false, err
@@ -161,5 +161,5 @@ func (tx *flowTx) settleStep(sid api.StepID) error {
 	if policy.StepActive(ex.Status) {
 		return tx.continueStepWork(sid)
 	}
-	return nil
+	return tx.compensateFlow()
 }

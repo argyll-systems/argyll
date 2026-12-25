@@ -144,8 +144,20 @@ func TestAsyncContextWebhookRetry(t *testing.T) {
 		failures  int32
 		status    int
 		wantCalls int32
-		wantErr   bool
+		wantErr   error
 	}{
+		{
+			name:      "retries dropped connections",
+			failures:  1,
+			wantCalls: 2,
+		},
+		{
+			name:      "refuses other origins",
+			failures:  10,
+			status:    http.StatusTemporaryRedirect,
+			wantCalls: 1,
+			wantErr:   argyll.ErrWebhookDelivery,
+		},
 		{
 			name:      "retries unavailable until delivered",
 			failures:  2,
@@ -157,14 +169,14 @@ func TestAsyncContextWebhookRetry(t *testing.T) {
 			failures:  10,
 			status:    http.StatusServiceUnavailable,
 			wantCalls: 4,
-			wantErr:   true,
+			wantErr:   argyll.ErrWebhookError,
 		},
 		{
 			name:      "does not retry other errors",
 			failures:  10,
 			status:    http.StatusInternalServerError,
 			wantCalls: 1,
-			wantErr:   true,
+			wantErr:   argyll.ErrWebhookError,
 		},
 	}
 
@@ -177,11 +189,15 @@ func TestAsyncContextWebhookRetry(t *testing.T) {
 					var outputs api.Args
 					assert.NoError(t, json.NewDecoder(r.Body).Decode(&outputs))
 					assert.Equal(t, api.Args{"key": "value"}, outputs)
-					if calls.Add(1) <= tt.failures {
-						w.WriteHeader(tt.status)
+					if calls.Add(1) > tt.failures {
+						w.WriteHeader(http.StatusOK)
 						return
 					}
-					w.WriteHeader(http.StatusOK)
+					if tt.status == 0 {
+						panic(http.ErrAbortHandler)
+					}
+					w.Header().Set("Location", "http://elsewhere.test/")
+					w.WriteHeader(tt.status)
 				},
 			))
 			defer server.Close()
@@ -192,11 +208,7 @@ func TestAsyncContextWebhookRetry(t *testing.T) {
 			assert.NoError(t, err)
 
 			err = ac.Success(api.Args{"key": "value"})
-			if tt.wantErr {
-				assert.ErrorIs(t, err, argyll.ErrWebhookError)
-			} else {
-				assert.NoError(t, err)
-			}
+			assert.ErrorIs(t, err, tt.wantErr)
 			assert.Equal(t, tt.wantCalls, calls.Load())
 		})
 	}

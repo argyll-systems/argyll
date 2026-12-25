@@ -90,7 +90,6 @@ func TestLateSuccessCompensates(t *testing.T) {
 		assert.NoError(t, env.Engine.Start())
 		st := newCompensatingStep("late-success")
 		st.WorkConfig = &api.WorkConfig{Parallelism: 2}
-		st.HTTP.Invoke.Mode = api.ActionModeAsync
 		st.HTTP.Compensate.Mode = api.ActionModeAsync
 		st.Attributes["items"] = &api.AttributeSpec{
 			Role: api.RoleRequired,
@@ -100,7 +99,17 @@ func TestLateSuccessCompensates(t *testing.T) {
 			},
 		}
 		assert.NoError(t, env.Engine.RegisterStep(st))
-		env.MockClient.SetResponse(st.ID, api.Args{})
+		release := make(chan struct{})
+		env.MockClient.SetInvoke(
+			st.ID,
+			func(_ *api.Step, args api.Args, _ api.Metadata) (api.Args, error) {
+				if args["items"] == "fail" {
+					return nil, errors.New("failed")
+				}
+				<-release
+				return api.Args{}, nil
+			},
+		)
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{st.ID}},
 			Steps: api.Steps{st.ID: st},
@@ -110,29 +119,25 @@ func TestLateSuccessCompensates(t *testing.T) {
 				},
 			},
 		}
-		assert.NoError(t,
-			env.Engine.StartPlan("late-success", pl.SetInit(api.InitArgs{
-				"items": {"fail", "late"},
-			})))
-		fl, err := env.Engine.GetFlowState("late-success")
-		assert.NoError(t, err)
-		var failed api.Token
+		fl := env.WaitForFlowStatus("late-success", func() {
+			assert.NoError(t,
+				env.Engine.StartPlan("late-success", pl.SetInit(api.InitArgs{
+					"items": {"fail", "late"},
+				})))
+		})
 		var late api.Token
 		for tkn, work := range fl.Executions[st.ID].WorkItems {
-			assert.Equal(t, api.WorkActive, work.Status)
-			if work.Inputs["items"] == "fail" {
-				failed = tkn
-			} else {
+			if work.Inputs["items"] == "late" {
 				late = tkn
+				assert.Equal(t, api.WorkActive, work.Status)
 			}
 		}
 		fs := api.FlowStep{
 			FlowID: fl.ID,
 			StepID: st.ID,
 		}
-		assert.NoError(t, env.Engine.FailWork(fs, failed, errors.New("failed"), nil))
-		assert.NoError(t, env.Engine.CompleteWork(fs, late, api.Args{}, nil))
-		fl, err = env.Engine.GetFlowState(fl.ID)
+		env.WaitFor(wait.CompStarted(fs), func() { close(release) })
+		fl, err := env.Engine.GetFlowState(fl.ID)
 		assert.NoError(t, err)
 		assert.Equal(t, api.FlowFailed, fl.Status)
 		assert.True(t, fl.DeactivatedAt.IsZero())
@@ -1283,6 +1288,64 @@ func TestFlowCompensation(t *testing.T) {
 			fl, err := env.Engine.GetFlowState(id)
 			assert.NoError(t, err)
 			assert.Equal(t, api.WorkCompensated, fl.Executions[first.ID].WorkItems[tkn].Status)
+		})
+	})
+
+	t.Run("unwinds unused work after restart", func(t *testing.T) {
+		helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+			winner := newCompensatingStep("winner")
+			loser := newCompensatingStep("loser")
+			for _, st := range []*api.Step{winner, loser} {
+				st.Attributes["one"] = &api.AttributeSpec{Role: api.RoleOutput}
+				st.HTTP.Invoke.Mode = api.ActionModeAsync
+			}
+			goal := helpers.NewSimpleStep("goal")
+			goal.Attributes["one"] = &api.AttributeSpec{Role: api.RoleRequired}
+			goal.HTTP.Invoke.Mode = api.ActionModeAsync
+			assert.NoError(t, env.Engine.RegisterSteps(winner, loser, goal))
+			id := api.FlowID("wf-race-resume")
+			assert.NoError(t, env.Engine.StartFlow(api.CreateFlowRequest{
+				ID:    id,
+				Goals: api.Goals{Steps: []api.StepID{goal.ID}},
+			}))
+			fl, err := env.Engine.GetFlowState(id)
+			assert.NoError(t, err)
+			fs := api.FlowStep{
+				FlowID: id,
+				StepID: winner.ID,
+			}
+			assert.NoError(t,
+				env.Engine.CompleteWork(fs, firstToken(&fl, winner.ID), api.Args{"one": "a"}, nil))
+			assert.NoError(t, env.Engine.Stop())
+
+			eng, err := env.NewEngineInstance()
+			assert.NoError(t, err)
+			defer func() { assert.NoError(t, eng.Stop()) }()
+			assert.NoError(t, eng.Start())
+			fl, err = eng.GetFlowState(id)
+			assert.NoError(t, err)
+			assert.Equal(t, "a", fl.Executions[goal.ID].Inputs["one"])
+			assert.Greater(t,
+				fl.Executions[goal.ID].Start.Seq, fl.Executions[winner.ID].Completion.Seq)
+			fs.StepID = goal.ID
+			assert.NoError(t, eng.CompleteWork(fs, firstToken(&fl, goal.ID), nil, nil))
+			fs.StepID = loser.ID
+			assert.NoError(t,
+				eng.CompleteWork(fs, firstToken(&fl, loser.ID), api.Args{"one": "b"}, nil))
+			fl = helpers.WaitForFlowState(t, eng, helpers.FlowStateQuery{
+				FlowID:  id,
+				Timeout: wait.DefaultTimeout,
+				Accept: func(fl api.FlowState) bool {
+					return !fl.DeactivatedAt.IsZero()
+				},
+			})
+			for sid, status := range map[api.StepID]api.WorkStatus{
+				winner.ID: api.WorkSucceeded,
+				goal.ID:   api.WorkSucceeded,
+				loser.ID:  api.WorkCompensated,
+			} {
+				assert.Equal(t, status, fl.Executions[sid].WorkItems[firstToken(&fl, sid)].Status)
+			}
 		})
 	})
 

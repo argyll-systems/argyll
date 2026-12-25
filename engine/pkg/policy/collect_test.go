@@ -80,11 +80,11 @@ func TestOptionalFallback(t *testing.T) {
 }
 
 func TestRequiredCompletion(t *testing.T) {
-	first := api.Completion{Seq: 1}
-	last := api.Completion{Seq: 2}
+	first := api.Position{Seq: 1}
+	last := api.Position{Seq: 2}
 	ex := api.Executions{"a": {Completion: first}}
 	values := []*api.AttributeValue{{Step: "a"}}
-	for collect, want := range map[api.InputCollect]api.Completion{
+	for collect, want := range map[api.InputCollect]api.Position{
 		api.InputCollectFirst: first,
 		api.InputCollectAll:   last,
 	} {
@@ -225,6 +225,25 @@ func TestRequiredInputMissing(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.missing, policy.RequiredInputMissing(tt.input))
+		})
+	}
+}
+
+func TestResolvedValues(t *testing.T) {
+	values := []*api.AttributeValue{{Step: "a"}, {Step: "b"}, {Step: "c"}}
+	for _, tt := range []struct {
+		collect  api.InputCollect
+		expected []*api.AttributeValue
+	}{
+		{collect: api.InputCollectFirst, expected: values[:1]},
+		{collect: api.InputCollectLast, expected: values[2:]},
+		{collect: api.InputCollectSome, expected: values},
+		{collect: api.InputCollectAll, expected: values},
+		{collect: api.InputCollectNone},
+	} {
+		t.Run(string(tt.collect), func(t *testing.T) {
+			assert.Equal(t, tt.expected, policy.ResolvedValues(tt.collect, values))
+			assert.Empty(t, policy.ResolvedValues(tt.collect, nil))
 		})
 	}
 }

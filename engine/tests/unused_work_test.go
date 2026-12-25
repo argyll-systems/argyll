@@ -1,0 +1,821 @@
+package tests_test
+
+import (
+	"strconv"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/argyll-systems/timebox"
+	"github.com/argyll-systems/timebox/memory"
+	"github.com/stretchr/testify/assert"
+
+	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
+	"github.com/argyll-systems/argyll/engine/internal/assert/wait"
+	"github.com/argyll-systems/argyll/engine/internal/engine"
+	"github.com/argyll-systems/argyll/engine/pkg/api"
+	"github.com/argyll-systems/argyll/engine/pkg/config"
+)
+
+type run struct {
+	test        *testing.T
+	environment *helpers.TestEngineEnv
+	flowID      api.FlowID
+	elapsed     *atomic.Int64
+}
+
+const (
+	windowMS           = 250
+	parallelItems      = 2
+	benchmarkConsumers = 100
+)
+
+// BenchmarkUnusedWork measures Flow advancement through a race and two compensation waves
+func BenchmarkUnusedWork(b *testing.B) {
+	for _, handling := range []api.Handling{api.HandlingStandard, api.HandlingCompensated} {
+		b.Run(string(handling), func(b *testing.B) {
+			env := &helpers.TestEngineEnv{MockClient: helpers.NewMockClient()}
+			deps := env.Dependencies()
+			defer deps.EventHub.Close()
+			open := func(pub timebox.Publisher) (timebox.Backend, error) {
+				return memory.Open(memory.Config{Publisher: pub}), nil
+			}
+			eng, err := engine.New(config.NewDefaultConfig(), deps, open)
+			assert.NoError(b, err)
+			defer func() { assert.NoError(b, eng.Stop()) }()
+			build := func(sid api.StepID, name api.Name) *api.Step {
+				if handling == api.HandlingCompensated {
+					return provider(sid, name)
+				}
+				return service(sid, name)
+			}
+			late := build("late", "x")
+			late.Attributes["a"] = &api.AttributeSpec{Role: api.RoleRequired}
+			steps := []*api.Step{build("source", "a"), build("winner", "x"), late}
+			var targets api.Goals
+			for i := range benchmarkConsumers {
+				g := service(api.StepID("goal" + strconv.Itoa(i)))
+				g.Attributes["x"] = &api.AttributeSpec{
+					Role:  api.RoleRequired,
+					Match: helpers.ArgEx("value > 0"),
+				}
+				steps = append(steps, g)
+				targets.Steps = append(targets.Steps, g.ID)
+			}
+			assert.NoError(b, eng.RegisterSteps(steps...))
+			pl, err := eng.CreatePlan(api.ExecutionPlanRequest{Goals: targets})
+			assert.NoError(b, err)
+			var id int
+			for b.Loop() {
+				id++
+				fs := api.FlowStep{FlowID: api.FlowID(strconv.Itoa(id))}
+				assert.NoError(b, eng.StartPlan(fs.FlowID, pl))
+				for _, sid := range []api.StepID{"source", "winner", "late"} {
+					fs.StepID = sid
+					fl, err := eng.GetFlowState(fs.FlowID)
+					assert.NoError(b, err)
+					assert.Len(b, fl.Executions[sid].WorkItems, 1)
+					for token := range fl.Executions[sid].WorkItems {
+						out := api.Args{"a": true, "x": 1}
+						assert.NoError(b, eng.CompleteWork(fs, token, out, nil))
+					}
+				}
+				if handling == api.HandlingStandard {
+					continue
+				}
+				for _, sid := range []api.StepID{"late", "source"} {
+					fs.StepID = sid
+					fl, err := eng.GetFlowState(fs.FlowID)
+					assert.NoError(b, err)
+					assert.Len(b, fl.Executions[sid].WorkItems, 1)
+					for token, work := range fl.Executions[sid].WorkItems {
+						assert.Equal(b, api.WorkCompensating, work.Status)
+						assert.NoError(b, eng.CompleteCompensation(fs, token))
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestUnusedWork(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		name := "unwinds the late provider before its source"
+		if shared {
+			name = "keeps the source a second consumer used"
+		}
+		t.Run(name, func(t *testing.T) {
+			source := provider("source", "a")
+			late := provider("late", "x")
+			late.Attributes["a"] = &api.AttributeSpec{Role: api.RoleRequired}
+			goal := optional("goal", "x", api.InputCollectFirst)
+			if shared {
+				goal.Attributes["a"] = &api.AttributeSpec{Role: api.RoleRequired}
+			}
+			r := start(t, goals("goal"), nil, source, late, goal)
+			r.complete("source", api.Args{"a": "used"})
+			r.expire()
+			assert.Equal(t, "fallback", r.step("goal").Inputs["x"])
+			r.complete("goal", nil)
+			r.check("source", api.WorkSucceeded)
+			r.check("late", api.WorkActive)
+			r.complete("late", api.Args{"x": "late"})
+			r.check("source", api.WorkSucceeded)
+			r.undo("late")
+			if shared {
+				assert.Equal(t, "used", r.step("goal").Inputs["a"])
+				r.check("source", api.WorkSucceeded)
+			} else {
+				r.undo("source")
+			}
+			r.settled()
+		})
+	}
+	for _, mode := range []api.InputCollect{
+		api.InputCollectSome, api.InputCollectAll, api.InputCollectLast,
+	} {
+		t.Run("discards partial "+string(mode), func(t *testing.T) {
+			r := start(t,
+				goals("goal"), nil, provider("early", "x"), provider("late", "x"),
+				optional("goal", "x", mode))
+			r.complete("early", api.Args{"x": "partial"})
+			assert.Len(t, r.state().Attributes["x"], 1)
+			assert.Equal(t, api.StepPending, r.step("goal").Status)
+			r.expire()
+			assert.Equal(t, "fallback", r.step("goal").Inputs["x"])
+			r.complete("goal", nil)
+			r.complete("late", api.Args{"x": "late"})
+			r.undo("early")
+			r.undo("late")
+			r.settled()
+		})
+	}
+}
+
+func TestCollectionUsage(t *testing.T) {
+	for _, role := range []api.AttributeRole{api.RoleRequired, api.RoleOptional} {
+		for _, tt := range []struct {
+			mode  api.InputCollect
+			value any
+			loser api.StepID
+		}{
+			{mode: api.InputCollectFirst, value: "a", loser: "b"},
+			{mode: api.InputCollectLast, value: "b", loser: "a"},
+			{mode: api.InputCollectSome, value: []any{"a", "b"}},
+			{mode: api.InputCollectAll, value: []any{"a", "b"}},
+			{mode: api.InputCollectNone},
+		} {
+			t.Run(string(role)+" "+string(tt.mode), func(t *testing.T) {
+				goal := optional("goal", "x", tt.mode)
+				if role == api.RoleRequired {
+					goal.Attributes["x"] = &api.AttributeSpec{
+						Role:     role,
+						Required: &api.RequiredConfig{Collect: tt.mode},
+					}
+				}
+				r := start(t, goals("goal"), nil, provider("a", "x"), provider("b", "x"), goal)
+				for _, sid := range []api.StepID{"a", "b"} {
+					var out api.Args
+					if tt.mode != api.InputCollectNone {
+						out = api.Args{"x": string(sid)}
+					}
+					r.complete(sid, out)
+				}
+				assert.Equal(t, tt.value, r.step("goal").Inputs["x"])
+				if tt.loser != "" {
+					r.check(tt.loser, api.WorkCompensating)
+				}
+				r.complete("goal", nil)
+				for _, sid := range []api.StepID{"a", "b"} {
+					if sid == tt.loser {
+						r.undo(sid)
+						continue
+					}
+					r.check(sid, api.WorkSucceeded)
+				}
+				r.settled()
+			})
+		}
+	}
+}
+
+func TestFrozenUsage(t *testing.T) {
+	for _, mode := range []api.InputCollect{api.InputCollectFirst, api.InputCollectNone} {
+		t.Run(string(mode), func(t *testing.T) {
+			goal := optional("goal", "x", mode)
+			if mode == api.InputCollectFirst {
+				goal.Attributes["x"] = &api.AttributeSpec{
+					Role:  api.RoleRequired,
+					Match: helpers.ArgEx("value > 0"),
+				}
+			}
+			other := optional("other", "x", api.InputCollectSome)
+			other.Attributes["x"].Match = helpers.ArgEx("false")
+			r := start(t,
+				goals("goal", "other"), nil, provider("a", "x"), provider("b", "x"), goal, other)
+			r.complete("a", api.Args{"x": 1})
+			assert.Equal(t, api.StepActive, r.step("goal").Status)
+			if mode == api.InputCollectFirst {
+				assert.EqualValues(t, 1, r.step("goal").Inputs["x"])
+			} else {
+				assert.Equal(t, "fallback", r.step("goal").Inputs["x"])
+			}
+			r.complete("b", api.Args{"x": "not a number"})
+			assert.Len(t, r.state().Attributes["x"], 2)
+			assert.Equal(t, "fallback", r.step("other").Inputs["x"])
+			r.complete("goal", nil)
+			r.complete("other", nil)
+			r.check("a", api.WorkSucceeded)
+			r.undo("b")
+			r.settled()
+		})
+	}
+	t.Run("zero deadline observes required readiness within a timestamp", func(t *testing.T) {
+		goal := optional("goal", "x", api.InputCollectFirst)
+		goal.Attributes["x"].Optional.Deadline = 0
+		goal.Attributes["ready"] = &api.AttributeSpec{Role: api.RoleRequired}
+		goal.Attributes["wait"] = optional("wait", "wait", api.InputCollectFirst).Attributes["wait"]
+		other := optional("other", "x", api.InputCollectSome)
+		other.Attributes["x"].Match = helpers.ArgEx("false")
+		r := start(t,
+			goals("goal", "other"), nil, provider("a", "x"), service("ready", "ready"),
+			service("wait", "wait"), goal, other)
+		r.complete("ready", api.Args{"ready": true})
+		r.complete("a", api.Args{"x": "late"})
+		r.check("a", api.WorkSucceeded)
+		r.complete("wait", api.Args{"wait": true})
+		assert.Equal(t, "fallback", r.step("goal").Inputs["x"])
+		r.complete("goal", nil)
+		r.complete("other", nil)
+		r.undo("a")
+		r.settled()
+	})
+}
+
+func TestSkipUsage(t *testing.T) {
+	kinds := []string{"predicate", "match", "failure", "unreachable", "error", "unneeded"}
+	for _, kind := range kinds {
+		t.Run(kind, func(t *testing.T) {
+			s := service("s", "y")
+			s.Attributes["x"] = &api.AttributeSpec{Role: api.RoleRequired}
+			m := optional("m", "y", api.InputCollectFirst)
+			m.Attributes["z"] = &api.AttributeSpec{Role: api.RoleOutput}
+			g := optional("g", "z", api.InputCollectFirst)
+			if kind == "predicate" || kind == "match" || kind == "unneeded" {
+				g.Attributes["z"].Match = helpers.ArgEx("false")
+			}
+			steps := []*api.Step{provider("a", "x"), s, m, g}
+			switch kind {
+			case "predicate":
+				s.Predicate = helpers.ArgEx(`x != "a"`)
+			case "match":
+				s.Attributes["x"].Match = helpers.ArgEx(`value != "a"`)
+			case "error":
+				s.Attributes["x"].Match = helpers.ArgEx("value > 0")
+			case "unreachable", "unneeded":
+				s.Attributes["other"] = &api.AttributeSpec{Role: api.RoleRequired}
+				steps = append(steps, service("other", "other"))
+			}
+			r := start(t, goals("g"), nil, steps...)
+			r.complete("a", api.Args{"x": "a"})
+			switch kind {
+			case "failure":
+				r.fail("s")
+				assert.False(t, r.step("s").Start.At.IsZero())
+			case "unreachable":
+				r.fail("other")
+				assert.True(t, r.step("s").Start.At.IsZero())
+			case "error":
+				assert.Contains(t, r.step("s").Error, engine.ErrMatchEvalFailed.Error())
+				assert.True(t, r.step("s").Start.At.IsZero())
+			case "unneeded":
+				r.expire()
+				r.complete("other", api.Args{"other": true})
+			}
+			if kind == "unneeded" {
+				assert.Equal(t, api.StepSkipped, r.step("s").Status)
+			} else {
+				assert.Equal(t, "fallback", r.step("m").Inputs["y"])
+				r.complete("m", api.Args{"z": "result"})
+			}
+			if kind == "failure" || kind == "unreachable" || kind == "error" {
+				assert.Equal(t, api.StepFailed, r.step("s").Status)
+				assert.Equal(t, "result", r.step("g").Inputs["z"])
+			}
+			r.restart()
+			r.complete("g", nil)
+			if kind == "predicate" || kind == "match" {
+				assert.Equal(t, api.StepSkipped, r.step("s").Status)
+				r.check("a", api.WorkSucceeded)
+			} else {
+				r.undo("a")
+			}
+			r.settled()
+		})
+	}
+}
+
+func TestChildUsage(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		mapping api.MappingConfig
+		want    any
+		used    bool
+	}{
+		{name: "rename", mapping: api.MappingConfig{Name: "x"}, want: "a", used: true},
+		{name: "unrelated output", mapping: api.MappingConfig{Name: "y"}, want: "child"},
+		{
+			name:    "selector",
+			mapping: api.MappingConfig{Selector: helpers.ArgEx("export.x")},
+			want:    "a",
+			used:    true,
+		},
+		{
+			name:    "selector with required mapped key",
+			mapping: api.MappingConfig{Name: "x", Selector: helpers.ArgEx("42")},
+			want:    42,
+			used:    true,
+		},
+		{
+			name: "dynamic key",
+			mapping: api.MappingConfig{
+				Selector: helpers.ArgEx("export[export.key]"),
+			},
+			want: "a",
+			used: true,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			parent := &api.Step{
+				ID:   "parent",
+				Name: "Parent",
+				Type: api.StepTypeFlow,
+				Flow: &api.FlowConfig{Goals: goals("child")},
+				Attributes: api.AttributeSpecs{
+					"export": {
+						Role:   api.RoleOutput,
+						Output: &api.OutputConfig{Mapping: &tt.mapping},
+					},
+				},
+			}
+			g := service("child", "y", "key")
+			g.Attributes["x"] = &api.AttributeSpec{
+				Role:     api.RoleRequired,
+				Required: &api.RequiredConfig{Collect: api.InputCollectLast},
+			}
+			r := start(t,
+				goals("parent"), nil, provider("a", "x"), provider("b", "x"),
+				provider("c", "x"), g, parent)
+			_, token := r.item("parent")
+			child := *r
+			child.flowID = r.flowID + ":parent:" + api.FlowID(token)
+			for _, sid := range []api.StepID{"a", "b", "c"} {
+				child.complete(sid, api.Args{"x": string(sid)})
+			}
+			assert.Equal(t, "c", child.step("child").Inputs["x"])
+			child.restart()
+			child.complete("child", api.Args{"y": "child", "key": "x"})
+			assert.EqualValues(t, tt.want, r.step("parent").Outputs["export"])
+			child.undo("b")
+			if tt.used {
+				child.check("a", api.WorkSucceeded)
+			} else {
+				child.undo("a")
+			}
+			child.check("c", api.WorkSucceeded)
+			child.settled()
+			r.settled()
+		})
+	}
+}
+
+func TestParallelUsage(t *testing.T) {
+	for _, outcome := range []string{"failure", "abandoned", "late", "success"} {
+		t.Run(outcome, func(t *testing.T) {
+			b := provider("b", "y")
+			b.WorkConfig = &api.WorkConfig{Parallelism: parallelItems}
+			b.Attributes["x"] = &api.AttributeSpec{Role: api.RoleRequired}
+			b.Attributes["items"] = &api.AttributeSpec{
+				Role: api.RoleRequired,
+				Required: &api.RequiredConfig{
+					Collect: api.InputCollectAll,
+					ForEach: true,
+				},
+			}
+			r := start(t,
+				goals("g"), api.InitArgs{"items": {"one", "two"}}, provider("a", "x"), b,
+				optional("g", "y", api.InputCollectFirst))
+			r.complete("a", api.Args{"x": "a"})
+			fs := api.FlowStep{
+				FlowID: r.flowID,
+				StepID: "b",
+			}
+			var first, second api.Token
+			for token, item := range r.step("b").WorkItems {
+				if item.Inputs["items"] == "one" {
+					first = token
+				} else {
+					second = token
+				}
+			}
+			eng := r.environment.Engine
+			if outcome == "success" {
+				r.expire()
+				assert.NoError(t, eng.CompleteWork(fs, first, api.Args{"y": "first"}, nil))
+			} else {
+				assert.NoError(t, eng.FailWork(fs, first, assert.AnError, nil))
+			}
+			if outcome == "abandoned" {
+				assert.NoError(t, eng.RetryWork(fs, second, assert.AnError, nil))
+				assert.Equal(t, api.WorkFailed, r.step("b").WorkItems[second].Status)
+				r.undo("a")
+				assert.Equal(t, api.FlowActive, r.state().Status)
+				r.complete("g", nil)
+				r.settled()
+				return
+			}
+			r.complete("g", nil)
+			assert.Equal(t, api.WorkActive, r.step("b").WorkItems[second].Status)
+			r.check("a", api.WorkSucceeded)
+			if outcome != "success" {
+				if outcome == "late" {
+					assert.NoError(t, eng.RetryWork(fs, second, assert.AnError, nil))
+				} else {
+					usage := api.Usage{"cost": 1}
+					err := eng.CompleteWork(fs, second, api.Args{"y": "late"}, usage)
+					assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
+					assert.Equal(t, usage, r.step("b").WorkItems[second].Usage)
+				}
+				assert.Equal(t, api.WorkFailed, r.step("b").WorkItems[second].Status)
+				r.undo("a")
+				r.settled()
+				return
+			}
+			assert.NoError(t, eng.CompleteWork(fs, second, api.Args{"y": "late"}, nil))
+			assert.Equal(t, api.WorkCompensating, r.step("b").WorkItems[second].Status)
+			assert.Equal(t, api.FlowCompleted, r.state().Status)
+			assert.True(t, r.state().DeactivatedAt.IsZero())
+			r.restart()
+			eng = r.environment.Engine
+			assert.Equal(t, api.WorkCompensating, r.step("b").WorkItems[first].Status)
+			assert.NoError(t, eng.CompleteCompensation(fs, first))
+			assert.True(t, r.state().DeactivatedAt.IsZero())
+			r.check("a", api.WorkSucceeded)
+			assert.NoError(t, eng.CompleteCompensation(fs, second))
+			r.undo("a")
+			r.settled()
+		})
+	}
+}
+
+func TestTerminalRetry(t *testing.T) {
+	b := service("b")
+	b.Attributes["x"] = &api.AttributeSpec{Role: api.RoleRequired}
+	r := start(t, goals("b", "g"), nil, provider("a", "x"), b, service("g"))
+	r.complete("a", api.Args{"x": "a"})
+	r.fail("g")
+	r.check("a", api.WorkSucceeded)
+	fs, token := r.item("b")
+	assert.NoError(t, r.environment.Engine.RetryWork(fs, token, assert.AnError, nil))
+	assert.NoError(t, r.environment.Engine.RecoverFlow(r.flowID))
+	r.undo("a")
+	r.check("b", api.WorkFailed)
+	assert.Equal(t, api.FlowFailed, r.state().Status)
+	deactivated := r.state().DeactivatedAt
+	assert.False(t, deactivated.IsZero())
+	assert.ErrorIs(t,
+		r.environment.Engine.CompleteWork(fs, token, nil, nil), api.ErrInvalidWorkTransition)
+	assert.Equal(t, deactivated, r.state().DeactivatedAt)
+}
+
+func TestFallbackUsage(t *testing.T) {
+	for _, kind := range []string{"succeeds", "fails"} {
+		t.Run(kind, func(t *testing.T) {
+			primary := service("primary")
+			primary.Attributes["x"] = &api.AttributeSpec{Role: api.RoleRequired}
+			fallback := service("fallback")
+			fallback.Attributes["x"] = &api.AttributeSpec{
+				Role:     api.RoleRequired,
+				Required: &api.RequiredConfig{Collect: api.InputCollectLast},
+			}
+			targets := goals("primary")
+			next := goals("fallback")
+			targets.Else = &next
+			r := start(t, targets, nil, provider("a", "x"), provider("b", "x"), primary, fallback)
+			r.complete("a", api.Args{"x": "a"})
+			r.complete("b", api.Args{"x": "b"})
+			r.check("b", api.WorkSucceeded)
+			assert.Equal(t, api.StepPending, r.step("fallback").Status)
+			r.restart()
+			if kind == "succeeds" {
+				r.complete("primary", nil)
+				r.undo("b")
+				r.check("a", api.WorkSucceeded)
+			} else {
+				r.fail("primary")
+				assert.Equal(t, "b", r.step("fallback").Inputs["x"])
+				r.complete("fallback", nil)
+				r.undo("a")
+				r.check("b", api.WorkSucceeded)
+			}
+			r.settled()
+		})
+	}
+}
+
+func TestInitUsage(t *testing.T) {
+	a := provider("a", "x")
+	a.Attributes["y"] = &api.AttributeSpec{Role: api.RoleOutput}
+	g := optional("g", "y", api.InputCollectFirst)
+	g.Attributes["x"] = &api.AttributeSpec{Role: api.RoleRequired}
+	r := start(t, goals("g"), api.InitArgs{"x": {"init"}}, a, g)
+	r.expire()
+	r.complete("a", api.Args{"x": "ignored", "y": "late"})
+	assert.Equal(t, "init", r.step("g").Inputs["x"])
+	r.complete("g", nil)
+	r.undo("a")
+	r.settled()
+}
+
+func TestOptionalUsage(t *testing.T) {
+	for _, kind := range []string{"immediate", "init", "equal default", "no default"} {
+		t.Run(kind, func(t *testing.T) {
+			g := optional("g", "x", api.InputCollectFirst)
+			g.Attributes["ready"] = &api.AttributeSpec{Role: api.RoleRequired}
+			cfg := g.Attributes["x"].Optional
+			var init api.InitArgs
+			a := provider("a", "x")
+			switch kind {
+			case "immediate":
+				cfg.Deadline = 0
+			case "init":
+				cfg.Deadline = 0
+				init = api.InitArgs{"x": {"init"}}
+				a.Attributes["extra"] = &api.AttributeSpec{Role: api.RoleOutput}
+				extra := optional("g", "extra", api.InputCollectFirst)
+				g.Attributes["extra"] = extra.Attributes["extra"]
+			case "no default":
+				cfg.Default = ""
+			}
+			r := start(t, goals("g"), init, a, service("ready", "ready"), g)
+			if kind == "immediate" || kind == "equal default" {
+				r.complete("a", api.Args{"x": "fallback"})
+				r.complete("ready", api.Args{"ready": true})
+				assert.Equal(t, "fallback", r.step("g").Inputs["x"])
+				r.complete("g", nil)
+				r.check("a", api.WorkSucceeded)
+				r.settled()
+				return
+			}
+			r.complete("ready", api.Args{"ready": true})
+			r.expire()
+			if kind == "init" {
+				assert.Equal(t, "init", r.step("g").Inputs["x"])
+			} else {
+				assert.NotContains(t, r.step("g").Inputs, "x")
+			}
+			r.complete("a", api.Args{"x": "late"})
+			r.complete("g", nil)
+			r.undo("a")
+			r.settled()
+		})
+	}
+}
+
+func TestUnusedRetry(t *testing.T) {
+	a := provider("a", "x")
+	a.HTTP.Compensate.Mode = api.ActionModeSync
+	a.WorkConfig = &api.WorkConfig{
+		MaxRetries:  1,
+		InitBackoff: windowMS,
+		MaxBackoff:  windowMS,
+		BackoffType: api.BackoffTypeFixed,
+	}
+	r := start(t, goals("g"), nil, a, optional("g", "x", api.InputCollectFirst))
+	var calls atomic.Int32
+	r.environment.MockClient.SetCompensate("a",
+		func(*api.Step, api.Args, api.Metadata) error {
+			if calls.Add(1) == 1 {
+				return api.ErrWorkNotCompleted
+			}
+			return nil
+		},
+	)
+	r.expire()
+	r.restart()
+	r.complete("g", nil)
+	fs, token := r.item("a")
+	r.environment.WaitFor(wait.CompRetryScheduled(fs), func() {
+		r.complete("a", api.Args{"x": "late"})
+	})
+	r.check("a", api.WorkCompPending)
+	r.restart()
+	assert.True(t, r.state().DeactivatedAt.IsZero())
+	assert.EqualValues(t, 1, calls.Load())
+	r.elapsed.Add(windowMS)
+	r.environment.WaitFor(wait.FlowDeactivated(r.flowID), func() {
+		assert.NoError(t, r.environment.Engine.Start())
+	})
+	r.check("a", api.WorkCompensated)
+	assert.Equal(t, 1, r.step("a").WorkItems[token].RetryCount)
+	assert.EqualValues(t, 2, calls.Load())
+	r.settled()
+}
+
+func TestUnusedFailure(t *testing.T) {
+	r := start(t, goals("g"), nil, provider("a", "x"), optional("g", "x", api.InputCollectFirst))
+	r.expire()
+	r.complete("g", nil)
+	r.complete("a", api.Args{"x": "late"})
+	fs, token := r.item("a")
+	assert.NoError(t, r.environment.Engine.NotCompleteCompensation(fs, token, "retry"))
+	assert.NoError(t, r.environment.Engine.RecoverFlow(r.flowID))
+	r.check("a", api.WorkCompPending)
+	assert.True(t, r.state().DeactivatedAt.IsZero())
+	assert.NoError(t, r.environment.Engine.FailCompensation(fs, token, "permanent"))
+	assert.NoError(t, r.environment.Engine.CompleteCompensation(fs, token))
+	r.check("a", api.WorkCompFailed)
+	r.settled()
+}
+
+func TestPendingUsage(t *testing.T) {
+	g := service("goal")
+	g.Attributes["x"] = &api.AttributeSpec{Role: api.RoleRequired}
+	g.Attributes["ready"] = &api.AttributeSpec{Role: api.RoleRequired}
+	r := start(t,
+		goals("goal"), nil, provider("a", "x"), provider("b", "x"), service("ready", "ready"), g)
+	r.complete("a", api.Args{"x": "first"})
+	r.complete("b", api.Args{"x": "second"})
+	assert.Equal(t, api.StepPending, r.step("goal").Status)
+	r.check("a", api.WorkSucceeded)
+	r.check("b", api.WorkSucceeded)
+	r.complete("ready", api.Args{"ready": true})
+	assert.Equal(t, "first", r.step("goal").Inputs["x"])
+	r.check("b", api.WorkCompensating)
+	r.complete("goal", nil)
+	r.undo("b")
+	r.check("a", api.WorkSucceeded)
+	r.settled()
+}
+
+func TestNoneUsage(t *testing.T) {
+	t.Run("presence makes required none impossible", func(t *testing.T) {
+		g := service("goal")
+		g.Attributes["x"] = &api.AttributeSpec{
+			Role:     api.RoleRequired,
+			Required: &api.RequiredConfig{Collect: api.InputCollectNone},
+		}
+		r := start(t, goals("goal"), nil, provider("a", "x"), g)
+		r.complete("a", api.Args{"x": true})
+		assert.Equal(t, api.StepFailed, r.step("goal").Status)
+		r.undo("a")
+		assert.Equal(t, api.FlowFailed, r.state().Status)
+		assert.False(t, r.state().DeactivatedAt.IsZero())
+	})
+	t.Run("expiry does not establish absence", func(t *testing.T) {
+		g := optional("goal", "x", api.InputCollectNone)
+		r := start(t, goals("goal"), nil, provider("a", "x"), g)
+		r.expire()
+		assert.Equal(t, "fallback", r.step("goal").Inputs["x"])
+		r.complete("a", nil)
+		r.complete("goal", nil)
+		r.undo("a")
+		r.settled()
+	})
+}
+
+func (r *run) restart() {
+	r.test.Helper()
+	env := r.environment
+	deps := env.Dependencies()
+	r.test.Cleanup(deps.EventHub.Close)
+	deps.Clock = env.Engine.Now
+	assert.NoError(r.test, env.Engine.Stop())
+	eng, err := engine.New(env.Config, deps, env.OpenBackend)
+	assert.NoError(r.test, err)
+	env.Engine = eng
+	assert.NoError(r.test, eng.RecoverFlow(r.flowID))
+}
+
+func (r *run) state() api.FlowState {
+	r.test.Helper()
+	fl, err := r.environment.Engine.GetFlowState(r.flowID)
+	assert.NoError(r.test, err)
+	return fl
+}
+
+func (r *run) step(sid api.StepID) api.ExecutionState {
+	r.test.Helper()
+	return r.state().Executions[sid]
+}
+
+func (r *run) item(sid api.StepID) (api.FlowStep, api.Token) {
+	r.test.Helper()
+	items := r.step(sid).WorkItems
+	assert.Len(r.test, items, 1)
+	for token := range items {
+		return api.FlowStep{
+			FlowID: r.flowID,
+			StepID: sid,
+		}, token
+	}
+	return api.FlowStep{}, ""
+}
+
+func (r *run) complete(sid api.StepID, out api.Args) {
+	r.test.Helper()
+	fs, token := r.item(sid)
+	assert.NoError(r.test, r.environment.Engine.CompleteWork(fs, token, out, nil))
+}
+
+func (r *run) fail(sid api.StepID) {
+	r.test.Helper()
+	fs, token := r.item(sid)
+	assert.NoError(r.test, r.environment.Engine.FailWork(fs, token, assert.AnError, nil))
+}
+
+func (r *run) expire() {
+	r.test.Helper()
+	r.elapsed.Add(windowMS)
+	assert.NoError(r.test, r.environment.Engine.RecoverFlow(r.flowID))
+}
+
+func (r *run) check(sid api.StepID, status api.WorkStatus) {
+	r.test.Helper()
+	_, token := r.item(sid)
+	assert.Equal(r.test, status, r.step(sid).WorkItems[token].Status)
+}
+
+func (r *run) undo(sid api.StepID) {
+	r.test.Helper()
+	r.check(sid, api.WorkCompensating)
+	assert.True(r.test, r.state().DeactivatedAt.IsZero())
+	fs, token := r.item(sid)
+	assert.NoError(r.test, r.environment.Engine.CompleteCompensation(fs, token))
+	r.check(sid, api.WorkCompensated)
+}
+
+func (r *run) settled() {
+	r.test.Helper()
+	fl := r.state()
+	assert.Equal(r.test, api.FlowCompleted, fl.Status)
+	assert.False(r.test, fl.DeactivatedAt.IsZero())
+}
+
+func start(t *testing.T, targets api.Goals, init api.InitArgs, steps ...*api.Step) *run {
+	t.Helper()
+	elapsed := &atomic.Int64{}
+	base := time.Now().UTC()
+	env := helpers.NewTestEngineWithDeps(t, engine.Dependencies{
+		Clock: func() time.Time {
+			return base.Add(time.Duration(elapsed.Load()) * time.Millisecond)
+		},
+	})
+	t.Cleanup(env.Cleanup)
+	assert.NoError(t, env.Engine.RegisterSteps(steps...))
+	r := &run{
+		test:        t,
+		environment: env,
+		flowID:      "usage",
+		elapsed:     elapsed,
+	}
+	assert.NoError(t, r.environment.Engine.StartFlow(api.CreateFlowRequest{
+		ID:    r.flowID,
+		Goals: targets,
+		Init:  init,
+	}))
+	return r
+}
+
+func goals(ids ...api.StepID) api.Goals {
+	return api.Goals{Steps: ids}
+}
+
+func service(sid api.StepID, outputs ...api.Name) *api.Step {
+	st := helpers.NewStepWithOutputs(sid, outputs...)
+	st.HTTP.Invoke.Mode = api.ActionModeAsync
+	return st
+}
+
+func provider(sid api.StepID, output api.Name) *api.Step {
+	st := service(sid, output)
+	st.Handling = api.HandlingCompensated
+	st.HTTP.Compensate = &api.HTTPAction{
+		Endpoint: "http://test:8080/undo",
+		Mode:     api.ActionModeAsync,
+	}
+	return st
+}
+
+func optional(sid api.StepID, name api.Name, mode api.InputCollect) *api.Step {
+	st := service(sid)
+	st.Attributes[name] = &api.AttributeSpec{
+		Role: api.RoleOptional,
+		Optional: &api.OptionalConfig{
+			Collect:  mode,
+			Default:  `"fallback"`,
+			Deadline: windowMS,
+		},
+	}
+	return st
+}

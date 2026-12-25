@@ -94,8 +94,8 @@ type (
 
 	// ExecutionState contains the state of a step execution
 	ExecutionState struct {
-		StartedAt   time.Time  `json:"started_at"`
-		Completion  Completion `json:"completion"`
+		Start       Position   `json:"start"`
+		Completion  Position   `json:"completion"`
 		Inputs      Args       `json:"inputs"`
 		Outputs     Args       `json:"outputs,omitempty"`
 		WorkItems   WorkItems  `json:"work_items,omitempty"`
@@ -105,8 +105,8 @@ type (
 		Duration    int64      `json:"duration,omitempty"`
 	}
 
-	// Completion records when a step reached a terminal state
-	Completion struct {
+	// Position records an event's timestamp and sequence within a Flow
+	Position struct {
 		At  time.Time `json:"at"`
 		Seq int64     `json:"seq"`
 	}
@@ -448,29 +448,29 @@ func (e ExecutionState) SetStatus(s StepStatus) ExecutionState {
 	return e
 }
 
-// SetStartedAt returns a new ExecutionState with the start timestamp set
-func (e ExecutionState) SetStartedAt(t time.Time) ExecutionState {
-	e.StartedAt = t
+// SetStart returns a new ExecutionState with its start position set
+func (e ExecutionState) SetStart(p Position) ExecutionState {
+	e.Start = p
 	return e
 }
 
-// SetCompletion returns a new ExecutionState with its completion set
-func (e ExecutionState) SetCompletion(c Completion) ExecutionState {
-	e.Completion = c
+// SetCompletion returns a new ExecutionState with its completion position set
+func (e ExecutionState) SetCompletion(p Position) ExecutionState {
+	e.Completion = p
 	return e
 }
 
-// Within reports whether the completion happened at or before seq
-func (c Completion) Within(seq int64) bool {
-	return c.Seq <= seq
+// Within reports whether the position is at or before seq
+func (p Position) Within(seq int64) bool {
+	return p.Seq <= seq
 }
 
-// Latest returns whichever completion happened later in the event order
-func (c Completion) Latest(other Completion) Completion {
-	if other.Seq > c.Seq {
+// Latest returns the later position in event order
+func (p Position) Latest(other Position) Position {
+	if other.Seq > p.Seq {
 		return other
 	}
-	return c
+	return p
 }
 
 // SetInputs returns a new ExecutionState with the input arguments set

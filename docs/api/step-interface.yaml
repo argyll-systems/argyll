@@ -43,11 +43,19 @@ paths:
         `mode: async` action also receive `Argyll-Webhook-URL` and complete
         later by POSTing to that URL.
 
-        A compensation call undoes a succeeded work item, either when its step
-        fails or when the Flow rolls back. It receives the attributes marked
-        `compensated` so the handler can undo the work. A `mode: async`
-        compensation also receives `Argyll-Webhook-URL`. POST an empty success
-        response or Problem Details to that URL when rollback finishes.
+        A compensation call undoes a succeeded work item when its step fails,
+        when the Flow rolls back, or when the step is outside retained goals
+        and no consumer used or can still use its outputs. It receives the
+        attributes marked `compensated` so the handler can undo the work. A
+        `mode: async` compensation also receives `Argyll-Webhook-URL`. POST an
+        empty success response or Problem Details to that URL when rollback
+        finishes.
+
+        The engine compensates only successes it accepts. A success POSTed to
+        `Argyll-Webhook-URL` receives 409 when its work item already failed, or
+        when its Step or Flow has ended. The reporting system must then undo its
+        own side effects. A sync handler that succeeds before its attempt times
+        out is accepted, and the engine compensates it if needed.
 
         Use `Argyll-Flow-ID`, `Argyll-Step-ID`, and `Argyll-Work-Token` as
         the idempotency key for side effects.

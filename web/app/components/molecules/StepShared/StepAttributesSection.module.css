@@ -186,14 +186,11 @@
   background-color: var(--color-success);
 }
 
-.argStatusBadge.notWinner {
-  background-color: var(--color-neutral-border);
-}
-
 .argStatusBadge.failed {
   background-color: var(--color-error);
 }
 
+.argStatusBadge.notWinner,
 .argStatusBadge.skipped {
   background-color: var(--color-neutral-border);
   opacity: var(--opacity-muted);

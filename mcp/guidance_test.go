@@ -152,6 +152,18 @@ func TestStepTemplateFormat(t *testing.T) {
 			},
 		},
 		{
+			name: "go_script",
+			args: map[string]any{
+				"language":        "go",
+				"step_name":       "Double",
+				"step_type":       "script",
+				"script_language": "argyll",
+				"script_body":     "{ doubled: value * 2 }",
+				"inputs":          []string{"value"},
+				"outputs":         []string{"doubled"},
+			},
+		},
+		{
 			name: "python_sync",
 			args: map[string]any{
 				"language":  "python",
@@ -184,6 +196,7 @@ func TestStepTemplateFormat(t *testing.T) {
 			assert.NotContains(t, code, "localhost")
 			if tt.args["language"] == "go" {
 				assertFormattedGo(t, code)
+				assertCompiledGo(t, code)
 				return
 			}
 			assertPython(t, tt.name, code)

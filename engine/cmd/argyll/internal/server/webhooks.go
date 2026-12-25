@@ -130,6 +130,8 @@ func callbackProblem(err error) api.ProblemType {
 		return api.ProblemInvalid
 	case errors.Is(err, builtins.ErrCallbackSecret):
 		return api.ProblemForbidden
+	case errors.Is(err, builtins.ErrCallbackRejected):
+		return api.ProblemRejected
 	default:
 		return api.ProblemInternalError
 	}

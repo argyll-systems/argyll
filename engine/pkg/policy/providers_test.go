@@ -16,8 +16,8 @@ func TestProvidersAt(t *testing.T) {
 			"x": {Providers: []api.StepID{"a", "b"}},
 		}},
 		Executions: api.Executions{
-			"a": {Status: api.StepCompleted, Completion: api.Completion{Seq: 1}},
-			"b": {Status: api.StepCompleted, Completion: api.Completion{Seq: 2}},
+			"a": {Status: api.StepCompleted, Completion: api.Position{Seq: 1}},
+			"b": {Status: api.StepCompleted, Completion: api.Position{Seq: 2}},
 		},
 		Attributes: api.AttributeValues{"x": {{Step: "a"}}},
 	}
@@ -42,7 +42,7 @@ func TestProvidersAt(t *testing.T) {
 			fl.Attributes = tt.values
 			fl.Executions["b"] = api.ExecutionState{
 				Status:     tt.status,
-				Completion: api.Completion{Seq: 2},
+				Completion: api.Position{Seq: 2},
 			}
 			current, last := policy.Providers(fl, "x")
 			assert.Equal(t, fl.Executions["b"].Completion, last)

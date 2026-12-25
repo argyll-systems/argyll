@@ -554,7 +554,7 @@ func TestWorkPredicate(t *testing.T) {
 		assert.Equal(t, api.StepFailed, ex.Status)
 		assert.Contains(t, ex.Error, "predicate")
 		assert.Empty(t, ex.WorkItems)
-		assert.True(t, ex.StartedAt.IsZero())
+		assert.True(t, ex.Start.At.IsZero())
 		assert.Equal(t, api.FlowFailed, fl.Status)
 	})
 }

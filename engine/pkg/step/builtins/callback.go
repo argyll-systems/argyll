@@ -41,12 +41,13 @@ var (
 	ErrCallbackExecutionNotFound = errors.New("execution not found")
 	ErrCallbackNotCompensating   = errors.New("work item is not compensating")
 	ErrCallbackSecret            = errors.New("callback secret does not match")
+	ErrCallbackRejected          = errors.New("work item already failed")
 )
 
 var callbackActions = util.SetOf(api.ActionInvoke, api.ActionAgent, api.ActionCompensate)
 
-// Callback records the outcome an async step reported. An outcome its work item already settled is
-// accepted as a duplicate
+// Callback records the outcome an async step reported. A success for a failed work item returns
+// ErrCallbackRejected. Any other outcome its work item already settled is accepted as a duplicate
 func Callback(eng CallbackEngine, req *CallbackRequest) error {
 	if !callbackActions.Contains(req.Action) {
 		return fmt.Errorf("%w: %s", ErrInvalidCallbackAction, req.Action)
@@ -58,7 +59,11 @@ func Callback(eng CallbackEngine, req *CallbackRequest) error {
 	if req.Action == api.ActionCompensate {
 		return compensateCallback(eng, req, work.Status)
 	}
-	return ignoreDuplicate(invokeCallback(eng, req))
+	err = invokeCallback(eng, req)
+	if !errors.Is(err, api.ErrInvalidWorkTransition) {
+		return err
+	}
+	return settledCallback(eng, req)
 }
 
 func lookupWork(eng CallbackEngine, req *CallbackRequest) (api.WorkState, error) {
@@ -108,9 +113,16 @@ func compensateCallback(eng CallbackEngine, req *CallbackRequest, status api.Wor
 	return eng.FailCompensation(req.FlowStep, req.Token, req.Problem.Error())
 }
 
-func ignoreDuplicate(err error) error {
-	if errors.Is(err, api.ErrInvalidWorkTransition) {
+func settledCallback(eng CallbackEngine, req *CallbackRequest) error {
+	if req.Problem != nil {
 		return nil
 	}
-	return err
+	work, err := lookupWork(eng, req)
+	if err != nil {
+		return err
+	}
+	if work.Status == api.WorkFailed {
+		return fmt.Errorf("%w: %s", ErrCallbackRejected, req.Token)
+	}
+	return nil
 }

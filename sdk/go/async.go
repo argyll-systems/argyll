@@ -12,12 +12,24 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// AsyncContext provides functionality to manage asynchronous step execution and embeds StepContext
-// with the webhook URL for result delivery
-type AsyncContext struct {
-	StepContext
-	webhookURL string
-}
+type (
+	// AsyncContext provides functionality to manage asynchronous step execution and embeds
+	// StepContext with the webhook URL for result delivery
+	AsyncContext struct {
+		StepContext
+		compensate rejectedHandler
+		webhookURL string
+	}
+
+	rejectedHandler func(api.Args) error
+
+	rejectedKey struct{}
+)
+
+const (
+	initialWebhookBackoff = time.Second
+	maxWebhookRetries     = 3
+)
 
 var (
 	ErrMetadataNotFound   = errors.New("metadata not found in step context")
@@ -25,11 +37,8 @@ var (
 	ErrWebhookError       = errors.New("webhook returned error status")
 	ErrWebhookBody        = errors.New("could not encode webhook body")
 	ErrWebhookDelivery    = errors.New("could not deliver webhook")
-)
-
-const (
-	initialWebhookBackoff = time.Second
-	maxWebhookRetries     = 3
+	ErrResultRejected     = errors.New("result rejected")
+	ErrCompensateRejected = errors.New("could not compensate rejected result")
 )
 
 // NewAsyncContext creates a new async context from a StepContext and extracts webhook_url from the
@@ -45,15 +54,25 @@ func NewAsyncContext(ctx StepContext) (*AsyncContext, error) {
 		return nil, ErrWebhookURLNotFound
 	}
 
+	compensate, _ := ctx.Value(rejectedKey{}).(rejectedHandler)
 	return &AsyncContext{
 		StepContext: ctx,
+		compensate:  compensate,
 		webhookURL:  webhookURL,
 	}, nil
 }
 
-// Success marks an async step as successfully completed with the given outputs
+// Success marks an async step as successfully completed with the given outputs. If the engine
+// rejects them, it runs the step's compensate handler and returns ErrResultRejected
 func (c *AsyncContext) Success(outputs api.Args) error {
-	return c.sendWebhook(api.JSONContentType, outputs)
+	err := c.sendWebhook(api.JSONContentType, outputs)
+	if c.compensate == nil || !errors.Is(err, ErrResultRejected) {
+		return err
+	}
+	if compErr := c.compensate(outputs); compErr != nil {
+		return fmt.Errorf("%w: %w: %w", err, ErrCompensateRejected, compErr)
+	}
+	return err
 }
 
 // Complete sends output arguments to the orchestrator via webhook
@@ -91,7 +110,9 @@ func (c *AsyncContext) sendWebhook(contentType string, body any) error {
 	cl := &http.Client{CheckRedirect: api.SameOriginRedirect}
 	for i := 0; ; i++ {
 		status, err := c.postWebhook(cl, contentType, jsonData)
-		if status != http.StatusServiceUnavailable || i == maxWebhookRetries {
+		retry := status == http.StatusServiceUnavailable ||
+			errors.Is(err, ErrWebhookDelivery) && !errors.Is(err, api.ErrCrossOriginRedirect)
+		if !retry || i == maxWebhookRetries {
 			return err
 		}
 		time.Sleep(initialWebhookBackoff << i)
@@ -109,9 +130,11 @@ func (c *AsyncContext) postWebhook(
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return resp.StatusCode, fmt.Errorf(
-			"%w: status %d: %s", ErrWebhookError, resp.StatusCode, string(body),
-		)
+		err := fmt.Errorf("%w: status %d: %s", ErrWebhookError, resp.StatusCode, string(body))
+		if resp.StatusCode == http.StatusConflict {
+			err = fmt.Errorf("%w: %w", ErrResultRejected, err)
+		}
+		return resp.StatusCode, err
 	}
 
 	return resp.StatusCode, nil

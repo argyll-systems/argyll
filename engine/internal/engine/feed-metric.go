@@ -59,7 +59,7 @@ func (tx *flowTx) measureMetrics(ex *api.ExecutionState, outcome stepOutcome) ap
 	}
 	elapsed := 0.0
 	if outcome != outcomeSkipped {
-		elapsed = float64(max(end.Sub(ex.StartedAt).Milliseconds(), 0))
+		elapsed = float64(max(end.Sub(ex.Start.At).Milliseconds(), 0))
 	}
 	return api.Args{
 		api.MetricSucceeded: outcome == outcomeSucceeded,

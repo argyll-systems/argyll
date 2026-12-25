@@ -911,6 +911,7 @@ describe("flowStore", () => {
             status: "completed",
             inputs: { arg: "val" },
             outputs: { out: "result" },
+            start: { at: "2024-01-01T00:00:00Z", seq: 2 },
             completion: { at: "2024-01-01T00:00:01Z", seq: 3 },
           },
         },
@@ -925,6 +926,7 @@ describe("flowStore", () => {
       });
       expect(state.executions).toHaveLength(1);
       expect(state.executions[0].status).toBe("completed");
+      expect(state.executions[0].started_at).toBe("2024-01-01T00:00:00Z");
       expect(state.executions[0].completed_at).toBe("2024-01-01T00:00:01Z");
       expect(state.resolvedAttributes).toContain("result");
       expect(state.resolvedAttributes).toContain("out");

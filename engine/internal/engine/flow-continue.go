@@ -17,7 +17,10 @@ var (
 
 func (tx *flowTx) advanceFlow() error {
 	return call.Perform(
-		tx.settlePending, tx.checkTerminal, tx.compensateFlow, tx.startReadyPendingSteps,
+		tx.settlePending,
+		tx.checkTerminal,
+		tx.startReadyPendingSteps,
+		tx.compensateFlow,
 		tx.scheduleTimeouts,
 	)
 }

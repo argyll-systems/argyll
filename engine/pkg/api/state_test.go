@@ -286,19 +286,22 @@ func TestSetExecStatus(t *testing.T) {
 
 func TestSetStarted(t *testing.T) {
 	original := &api.ExecutionState{}
-	startTime := scheduler.Now()
+	start := api.Position{
+		At:  scheduler.Now(),
+		Seq: 2,
+	}
 
-	result := original.SetStartedAt(startTime)
+	result := original.SetStart(start)
 
-	assert.True(t, result.StartedAt.Equal(startTime))
-	assert.True(t, original.StartedAt.IsZero())
+	assert.Equal(t, start, result.Start)
+	assert.Equal(t, api.Position{}, original.Start)
 }
 
 func TestSetExecCompleted(t *testing.T) {
 	original := &api.ExecutionState{}
 	completedTime := scheduler.Now()
 
-	completion := api.Completion{
+	completion := api.Position{
 		At:  completedTime,
 		Seq: 7,
 	}
@@ -306,22 +309,22 @@ func TestSetExecCompleted(t *testing.T) {
 	result := original.SetCompletion(completion)
 
 	assert.Equal(t, completion, result.Completion)
-	assert.Equal(t, api.Completion{}, original.Completion)
+	assert.Equal(t, api.Position{}, original.Completion)
 }
 
-func TestCompletionWithin(t *testing.T) {
-	c := api.Completion{Seq: 5}
+func TestPositionWithin(t *testing.T) {
+	c := api.Position{Seq: 5}
 	assert.True(t, c.Within(5))
 	assert.True(t, c.Within(6))
 	assert.False(t, c.Within(4))
 }
 
-func TestCompletionLatest(t *testing.T) {
-	early := api.Completion{
+func TestPositionLatest(t *testing.T) {
+	early := api.Position{
 		At:  time.Unix(1, 0),
 		Seq: 1,
 	}
-	late := api.Completion{
+	late := api.Position{
 		At:  time.Unix(1, 0),
 		Seq: 2,
 	}
@@ -560,15 +563,15 @@ func TestExecChain(t *testing.T) {
 
 	result := original.
 		SetStatus(api.StepActive).
-		SetStartedAt(startTime).
+		SetStart(api.Position{At: startTime}).
 		SetInputs(api.Args{"input": "value"}).
 		SetStatus(api.StepCompleted).
 		SetOutputs(api.Args{"output": "result"}).
-		SetCompletion(api.Completion{At: completedTime}).
+		SetCompletion(api.Position{At: completedTime}).
 		SetDuration(1000)
 
 	assert.Equal(t, api.StepCompleted, result.Status)
-	assert.True(t, result.StartedAt.Equal(startTime))
+	assert.True(t, result.Start.At.Equal(startTime))
 	assert.EqualValues(t, 1000, result.Duration)
 	assert.Equal(t, api.StepPending, original.Status)
 }

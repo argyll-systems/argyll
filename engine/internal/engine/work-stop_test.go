@@ -293,20 +293,18 @@ func TestLateResultsAfterFlowFails(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, api.FlowFailed, fl.Status)
 
-		// The terminal flow leaves a late not-completed report at rest
+		assert.True(t, fl.DeactivatedAt.IsZero())
+
+		// The terminal flow settles a late not-completed report as failed
 		assert.NoError(t, env.Engine.RetryWork(fs, tokens[1], errors.New("not yet"), nil))
+		err = env.Engine.CompleteWork(fs, tokens[1], api.Args{}, nil)
+		assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
 		fl, err = env.Engine.GetFlowState(id)
 		assert.NoError(t, err)
 		late := fl.Executions[st.ID].WorkItems[tokens[1]]
-		assert.Equal(t, api.WorkNotCompleted, late.Status)
-
-		// A later success is still recorded, for the audit trail
-		assert.NoError(t, env.Engine.CompleteWork(fs, tokens[1], api.Args{}, nil))
-		fl, err = env.Engine.GetFlowState(id)
-		assert.NoError(t, err)
-		late = fl.Executions[st.ID].WorkItems[tokens[1]]
-		assert.Equal(t, api.WorkSucceeded, late.Status)
+		assert.Equal(t, api.WorkFailed, late.Status)
 		assert.Equal(t, api.FlowFailed, fl.Status)
+		assert.False(t, fl.DeactivatedAt.IsZero())
 	})
 }
 

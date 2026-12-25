@@ -14,7 +14,7 @@ Flow:
 
 Step execution:
     status = PENDING | ACTIVE | COMPLETED | FAILED | SKIPPED
-    startedAt, completion = { At, Seq }
+    start, completion: Position
     frozen inputs, retained outputs, work items, error, unsatisfied inputs
 
 Work item:
@@ -27,8 +27,8 @@ Attribute value:
     value, producing step, SetAt
     init values have no producing step
 
-Completion:
-    At  = timestamp of the step's terminal event
+Position:
+    At  = timestamp of the event
     Seq = sequence of that event within its flow
 
 TERMINAL_STEP(status): status IN {COMPLETED, FAILED, SKIPPED}
@@ -36,7 +36,7 @@ COMPLETE_STEP(status): status IN {COMPLETED, SKIPPED}
 SUCCEEDED_STEP(status): status = COMPLETED
 TERMINAL_FLOW(status): status IN {COMPLETED, FAILED}
 
-WITHIN(completion, seq): completion.Seq <= seq
+WITHIN(position, seq): position.Seq <= seq
 LATEST(a, b): b IF b.Seq > a.Seq ELSE a
 
 VALID_WORK_TRANSITIONS:
@@ -93,7 +93,7 @@ REDUCE(flow, event):
         set createdAt and lastUpdated
     step_started:
         freeze step inputs and create PENDING work items with assigned tokens
-        set step ACTIVE and startedAt
+        set step ACTIVE, start = { At: event.timestamp, Seq: event.sequence }
     attribute_set:
         append { value, producing step, SetAt: event.timestamp }
     step_completed | step_failed | step_skipped:
@@ -349,10 +349,10 @@ INPUT_VALUES(name, input):
 PROVIDER_SUMMARY(name, cutoff = INFINITY):
     IF name has no planned providers:
         RETURN { terminal: TRUE, allSucceeded: TRUE },
-               Completion(STATE.createdAt, 0)
+               Position(STATE.createdAt, 0)
 
     summary := { terminal: TRUE, allSucceeded: TRUE }
-    last := zero Completion
+    last := zero Position
     FOR each planned provider:
         execution := STATE.executions[provider]
         terminal := execution exists AND TERMINAL_STEP(execution.status)
@@ -428,7 +428,7 @@ Sources: [step-start.go](../engine/internal/engine/step-start.go), [collect.go](
 
 ```text
 REQUIRED_READY_AT(step):
-    anchor := Completion(STATE.createdAt, 0)
+    anchor := Position(STATE.createdAt, 0)
     FOR each required input:
         values := INPUT_VALUES(input.name, input)
         providers, last := PROVIDER_SUMMARY(input.name)
@@ -436,7 +436,7 @@ REQUIRED_READY_AT(step):
             RETURN NOT_READY
         IF input.collect = FIRST:
             last := completion of the first matched value's producing step
-                or zero Completion for an init value
+                or zero Position for an init value
         anchor := LATEST(anchor, last)
     RETURN anchor
 
@@ -601,8 +601,8 @@ Source: [flow-continue.go](../engine/internal/engine/flow-continue.go).
 ADVANCE_FLOW():
     SETTLE_PENDING()
     CHECK_TERMINAL()
-    COMPENSATE_FLOW()
     START_READY_PENDING_STEPS()
+    COMPENSATE_FLOW()
     SCHEDULE_OPTIONAL_TIMEOUTS()
 
 SETTLE_PENDING():
@@ -822,7 +822,7 @@ ON_DISPATCH_WAKEUP(step):
 
 The engine uses the Flow ID, Step ID, and work token to locate the work item. It checks the callback secret against the hashes recorded for the requested phase, invocation or compensation. A late callback from an earlier attempt in the same phase can still settle the work item. The Raft leader, or a standalone node, rejects a callback that names an unknown Flow, execution, work item, or secret. A follower answers such a callback with 503, since it may still be applying that work item, and the caller retries.
 
-An invocation callback completes the work item with its outputs. A problem with a retryable status schedules a retry. A permanent problem fails the work item. Agent callbacks send a JSON envelope with either `outputs` or `problem` and the attempt's `usage`. The engine acknowledges stale invocation transitions as duplicates.
+An invocation callback completes the work item with its outputs. A problem with a retryable status schedules a retry. A permanent problem fails the work item. Agent callbacks send a JSON envelope with either `outputs` or `problem` and the attempt's `usage`. A success for a work item that already failed, or whose step or flow has ended, is rejected with 409, and the system that reported it compensates for its own work. A synchronous handler has already returned its response by then, so the engine accepts its late success and compensates it. The same applies to a success accepted just before its step fails. The engine acknowledges every other stale invocation transition as a duplicate.
 
 Each settlement carries the usage its attempt reported. `work_succeeded`, `work_failed`, and `work_not_completed` record it, and applying each adds it to the work item's usage, so failed attempts count. A duplicate report fails the transition check and is never counted twice.
 
@@ -833,6 +833,12 @@ Sources: [work-stop.go](../engine/internal/engine/work-stop.go), [work-memo.go](
 ```text
 COMPLETE_WORK(step, token, outputs, optional usage):
     TRANSACT or reuse the current inline/parent-child transaction:
+        IF item reports by callback AND its step or flow is terminal:
+            IF handling is memoized and MEMO_LOOKUP(step, item inputs) misses:
+                schedule keyed memo_expired task carrying raw outputs at MEMO_DEADLINE(step)
+            FAIL_WORK(step, token, "execution no longer active", usage)
+            commit, then report an invalid work transition
+            RETURN
         validate work transition to SUCCEEDED
         IF handling is memoized and MEMO_LOOKUP(step, item inputs) misses:
             schedule keyed memo_expired task carrying raw outputs at MEMO_DEADLINE(step)
@@ -850,7 +856,10 @@ RETRY_WORK(step, token, error, optional usage):
     IF flow is terminal:
         MAYBE_DEACTIVATE()
         RETURN
-    IF step is not ACTIVE: RETURN
+    IF step is not ACTIVE:
+        FAIL_ABANDONED_WORK()
+        COMPENSATE_FLOW()
+        RETURN
     SCHEDULE_RETRY(step, token)
     CONTINUE_STEP_WORK(step)
     SETTLE_STEP(step)
@@ -869,6 +878,8 @@ SETTLE_STEP(step):
         ADVANCE_FLOW()
     ELSE IF step is ACTIVE:
         CONTINUE_STEP_WORK(step)
+    ELSE:
+        COMPENSATE_FLOW()
 
 CHECK_STEP_COMPLETION(step):
     require step ACTIVE
@@ -888,7 +899,7 @@ CHECK_STEP_COMPLETION(step):
     FOR each retained declared output:
         EMIT attribute_set(step, name, value)
     EMIT step_completed(retained outputs,
-                        duration = MAX(0, tx.now - step.startedAt))
+                        duration = MAX(0, tx.now - step.start.At))
     FOLD_COMPLETED_FEEDS(step, outputs)
     RETURN SETTLED
 
@@ -1089,7 +1100,7 @@ FLOW_COMPLETE():
 
 FAIL_ABANDONED_WORK():
     FOR each execution whose step or flow is terminal:
-        FOR each PENDING work item:
+        FOR each PENDING or NOT_COMPLETED work item:
             EMIT work_failed("execution no longer active")
 
 CHECK_TERMINAL():
@@ -1126,6 +1137,8 @@ PARENT_RELEASED(child, parent):
 ```
 
 A terminal flow has an outcome. A deactivated flow also has no outstanding work, compensation, or parent retention. Successful child flows can remain retained while the parent may still request rollback.
+
+Deactivation is final and happens once every work item has settled. When a Step or Flow is terminal, an item that reports `not_completed` settles as failed, and a later result for its token fails the transition check.
 
 ## Feeds
 
@@ -1218,12 +1231,41 @@ Source: [work-compensate.go](../engine/internal/engine/work-compensate.go).
 ```text
 FLOW_ROLLS_BACK(step):
     IF flow FAILED: RETURN TRUE
-    RETURN step is outside GOAL_SCOPE(KEPT_GOALS())
+    roots := KEPT_GOALS()
+    IF this is a child flow:
+        read the parent Flow Step from the parent's saved plan in this transaction
+        FOR each declared parent output:
+            IF no selector: keys := the mapped name
+            ELSE: keys := all keys in the child output map supplied to the selector
+            FOR each key: add the first recorded value's provider to roots, if any
+    add skipped steps in GOAL_SCOPE(roots) to roots
+    RETURN step is not reached from roots by following RETAINED_PROVIDERS
+
+RETAINED_PROVIDERS(step):
+    IF step is PENDING: RETURN every planned provider of its inputs
+    decision := step.start or step.completion for a skip
+    evaluate USED_PROVIDERS at decision.At, restricting candidates and provider
+        outcomes to decision.Seq before matching or computing optional windows
+    IF evaluation fails: RETURN every planned provider
+    RETURN the resulting providers
+
+USED_PROVIDERS(step):
+    IF a required match skipped step:
+        RETURN providers of the values at its unsatisfied inputs
+    IF step never started AND its predicate did not skip it: RETURN none
+    FOR each required or optional input:
+        IF input.collect = NONE:
+            IF absence satisfied it: add every planned provider
+            ELSE: add providers of the values that ruled it out
+        ELSE IF it fell back: add none
+        ELSE: add providers of the values its collect mode resolved,
+              so FIRST and LAST each add one
 
 COMPENSATE_FLOW():
     IF any compensation item is COMP_PENDING or COMPENSATING: RETURN
-    running := ACTIVE steps with FLOW_ROLLS_BACK(step)
-    pending := non-ACTIVE steps with SUCCEEDED work, a compensator,
+    running := steps with FLOW_ROLLS_BACK(step) and either an ACTIVE work item
+               or an ACTIVE step in a nonterminal flow
+    pending := steps outside running with SUCCEEDED work, a compensator,
                and FLOW_ROLLS_BACK(step)
     wave := pending steps with no downstream step in pending or running,
             including downstream steps reached transitively
@@ -1277,7 +1319,13 @@ ON_COMPENSATION_RETRY(step, token):
     AFTER_COMMIT invoke compensator using reconstructed compensation arguments
 ```
 
-Compensation is automatic wherever a step declares a compensator, including in child flows. Step failure compensates that step's already-succeeded work, independently of whole-flow rollback. Flow rollback proceeds from downstream consumers toward upstream providers, one settled wave at a time. Rollback starts before the flow is terminal: once a goal set fails, steps that no remaining fallback set can reach unwind while the fallback runs. Goal sets fail only forward, so that set of steps only grows, and every consumer of such a step belongs to it too. A step still running in that set holds back its own wave and its providers' waves until it settles. Ordinary work and compensation use the item's recorded retry counter and the same retry configuration.
+Compensation is automatic wherever a step declares a compensator, including in child flows. Step failure compensates that step's already-succeeded work, independently of whole-flow rollback. Flow rollback proceeds from downstream consumers toward upstream providers, one settled wave at a time. Rollback starts before the flow is terminal: once a goal set fails, steps that no remaining fallback set can reach unwind while the fallback runs.
+
+A successful Flow also unwinds compensatable work outside its retained goals when nothing used it. Examples include a late optional provider, a losing `first` or `last` candidate, and partial results discarded at expiry. The same rule applies upstream when a consumer fails or its own work goes unused. A pending consumer in the retained dependency graph keeps its planned providers. Values that decided match or predicate skips in the retained goals' planned scope remain used even when a later Step discards that branch's result.
+
+The engine derives use from existing events. A later value cannot alter a frozen choice, even when its timestamp equals the consumer's start time. Starting ready consumers before the compensation sweep releases losing providers in the same advance. Direct parent outputs retain the first child value under the mapped or declared name in the saved plan. An output selector receives the entire first-value map, so every provider in that map stays retained regardless of the selector's language or expression.
+
+A provider waits for downstream work and compensation to settle, including active siblings of a failed work item. Ordinary work and compensation use the item's recorded retry counter and the same retry configuration.
 
 ## Startup, replay, and recovery
 

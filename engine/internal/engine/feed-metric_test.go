@@ -3,11 +3,13 @@ package engine_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/internal/assert/wait"
+	"github.com/argyll-systems/argyll/engine/internal/engine"
 	"github.com/argyll-systems/argyll/engine/internal/event"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
@@ -31,6 +33,44 @@ func TestFeedFoldsMetric(t *testing.T) {
 		runChargeFlow(env, "flow-1", charge.ID)
 		runChargeFlow(env, "flow-2", charge.ID)
 		assert.EqualValues(t, map[string]any{"charge": 2.0}, feedTotal(t, env))
+	})
+}
+
+func TestUnusedFeed(t *testing.T) {
+	now := time.Now()
+	deps := engine.Dependencies{Clock: func() time.Time { return now }}
+	helpers.WithTestEnvDeps(t, deps, func(env *helpers.TestEngineEnv) {
+		charge := newCompensatedMeasuredStep("charge", api.AttributeSpecs{
+			"ok": metricSpec("succeeded"),
+		})
+		goal := newConsumerStep("goal", "amount")
+		goal.Attributes["amount"] = &api.AttributeSpec{
+			Role:     api.RoleOptional,
+			Match:    helpers.ArgEx("false"),
+			Optional: &api.OptionalConfig{Deadline: api.Second},
+		}
+		assert.NoError(t, env.Engine.RegisterSteps(charge, goal))
+		assert.NoError(t, env.Engine.RegisterFeed(newTestFeed()))
+		metrics := newMetricFeed("ok", "0", helpers.ArgEx("case { ok.value: feed + 1, feed }"))
+		metrics.ID = "successes"
+		assert.NoError(t, env.Engine.RegisterFeed(metrics))
+		env.MockClient.SetResponse(charge.ID, api.Args{"amount": testCharge})
+		id := api.FlowID("unused-charge")
+		env.WaitFor(wait.FlowDeactivated(id), func() {
+			assert.NoError(t, env.Engine.StartFlow(api.CreateFlowRequest{
+				ID:    id,
+				Goals: api.Goals{Steps: []api.StepID{goal.ID}},
+			}))
+		})
+		fl, err := env.Engine.GetFlowState(id)
+		assert.NoError(t, err)
+		assert.Equal(t, api.FlowCompleted, fl.Status)
+		work := fl.Executions[charge.ID].WorkItems[firstToken(&fl, charge.ID)]
+		assert.Equal(t, api.WorkCompensated, work.Status)
+		assert.EqualValues(t, 0, feedTotal(t, env))
+		res, err := env.Engine.GetFeed(metrics.ID)
+		assert.NoError(t, err)
+		assert.EqualValues(t, 1, res.State.Value)
 	})
 }
 

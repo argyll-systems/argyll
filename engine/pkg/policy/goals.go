@@ -58,35 +58,98 @@ func KeptGoals(fl *api.FlowState) []api.StepID {
 	return active.AllSteps()
 }
 
-// RollbackFilter selects Steps outside the retained goals' dependencies, or every Step if the Flow
-// failed. The filter applies only to this Flow snapshot
-func RollbackFilter(fl *api.FlowState) func(api.StepID) bool {
+// UnusedFilter follows the providers used by each consumer and protects parent exports
+func UnusedFilter(
+	fl *api.FlowState, parent *api.Step, used func(api.StepID) ([]api.StepID, bool),
+) func(api.StepID) bool {
 	if fl.Status == api.FlowFailed {
 		return func(api.StepID) bool { return true }
 	}
-	kept := GoalScope(fl.Plan, KeptGoals(fl))
+	roots := slices.Clone(KeptGoals(fl))
+	if parent != nil {
+		roots = appendExports(roots, fl, parent)
+	}
+
+	var scope util.Set[api.StepID]
+	for sid, ex := range fl.Executions {
+		if ex.Status != api.StepSkipped {
+			continue
+		}
+		if scope == nil {
+			scope = GoalScope(fl.Plan, roots)
+		}
+		if scope.Contains(sid) {
+			roots = append(roots, sid)
+		}
+	}
+	kept := reachableSteps(fl.Plan, roots, used)
 	return func(sid api.StepID) bool { return !kept.Contains(sid) }
 }
 
 // GoalScope returns the goals and every planned Step that can feed them
 func GoalScope(pl *api.ExecutionPlan, goals []api.StepID) util.Set[api.StepID] {
+	return reachableSteps(pl, slices.Clone(goals), nil)
+}
+
+// ProviderScope returns the transitive providers of the given Steps
+func ProviderScope(pl *api.ExecutionPlan, steps util.Set[api.StepID]) util.Set[api.StepID] {
+	var todo []api.StepID
+	for sid := range steps {
+		todo = appendPlanned(todo, pl, sid)
+	}
+	return reachableSteps(pl, todo, nil)
+}
+
+func appendExports(roots []api.StepID, child *api.FlowState, parent *api.Step) []api.StepID {
+	add := func(name api.Name) {
+		if v, ok := child.FirstAttribute(name); ok && v.Step != "" {
+			roots = append(roots, v.Step)
+		}
+	}
+	for _, name := range parent.GetOutputArgs() {
+		if m := parent.Attributes[name].Mapping(); m != nil && m.Selector != nil {
+			for key := range child.Attributes {
+				add(key)
+			}
+			return roots
+		}
+		mapped, _ := parent.MappedName(name)
+		add(mapped)
+	}
+	return roots
+}
+
+func reachableSteps(
+	pl *api.ExecutionPlan, todo []api.StepID, used func(api.StepID) ([]api.StepID, bool),
+) util.Set[api.StepID] {
 	res := util.Set[api.StepID]{}
-	todo := slices.Clone(goals)
 	for len(todo) > 0 {
 		sid := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
-		st, ok := pl.Steps[sid]
-		if !ok || res.Contains(sid) {
+		if _, ok := pl.Steps[sid]; !ok || res.Contains(sid) {
 			continue
 		}
 		res.Add(sid)
-		for name, attr := range st.Attributes {
-			if deps, ok := pl.Attributes[name]; ok && attr.IsConsumer() {
-				todo = append(todo, deps.Providers...)
-			}
+		if used == nil {
+			todo = appendPlanned(todo, pl, sid)
+			continue
 		}
+		if providers, ok := used(sid); ok {
+			todo = append(todo, providers...)
+			continue
+		}
+		todo = appendPlanned(todo, pl, sid)
 	}
 	return res
+}
+
+func appendPlanned(todo []api.StepID, pl *api.ExecutionPlan, sid api.StepID) []api.StepID {
+	for name, attr := range pl.Steps[sid].Attributes {
+		if deps, ok := pl.Attributes[name]; ok && attr.IsConsumer() {
+			todo = append(todo, deps.Providers...)
+		}
+	}
+	return todo
 }
 
 func activeGoals(fl *api.FlowState) *api.Goals {

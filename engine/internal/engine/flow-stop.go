@@ -71,8 +71,11 @@ func (tx *flowTx) maybeDeactivate() error {
 		return err
 	}
 	fl := tx.Value()
-	if hasActiveWork(&fl) || tx.compensationPending(&fl) {
+	if hasActiveWork(&fl) {
 		return nil
+	}
+	if pending, err := tx.compensationPending(&fl); pending || err != nil {
+		return err
 	}
 	return tx.deactivate(parent)
 }
@@ -84,10 +87,10 @@ func (tx *flowTx) failAbandonedWork() error {
 			continue
 		}
 		for tkn, work := range ex.WorkItems {
-			if !policy.WorkPending(work.Status) {
+			if !policy.WorkClaimableForRetry(work.Status) {
 				continue
 			}
-			err := tx.raiseWorkFailed(sid, tkn, "execution no longer active", nil)
+			err := tx.raiseWorkFailed(sid, tkn, abandonedReason, nil)
 			if err != nil {
 				return err
 			}

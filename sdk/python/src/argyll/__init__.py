@@ -8,6 +8,7 @@ from .errors import (
     ClientError,
     FlowError,
     HTTPError,
+    ResultRejectedError,
     StepRegistrationError,
     StepValidationError,
     WebhookError,
@@ -105,5 +106,6 @@ __all__ = [
     "StepValidationError",
     "FlowError",
     "WebhookError",
+    "ResultRejectedError",
     "HTTPError",
 ]

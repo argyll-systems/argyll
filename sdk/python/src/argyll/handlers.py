@@ -1,20 +1,39 @@
 """Step execution context and server setup."""
 
+import json
 import os
+import time
 import traceback
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
 import requests
 from flask import Flask, jsonify, request
 
-from .errors import HTTPError, WebhookError
-from .types import Args, Metadata, ProblemDetails, StepID
+from ._validation import _mapped_name
+from .errors import HTTPError, ResultRejectedError, WebhookError
+from .types import (
+    ActionMode,
+    Args,
+    AttributeRole,
+    Metadata,
+    ProblemDetails,
+    Step,
+    StepID,
+)
 
 if TYPE_CHECKING:
     from .builder import StepBuilder
     from .client import Client, FlowClient
+
+_INITIAL_WEBHOOK_BACKOFF = 1
+_MAX_WEBHOOK_RETRIES = 3
+_LOST_CONNECTION = (
+    requests.ConnectionError,
+    requests.Timeout,
+    requests.exceptions.ChunkedEncodingError,
+)
 
 
 @dataclass(frozen=True)
@@ -24,6 +43,9 @@ class StepContext:
     client: "FlowClient"
     step_id: StepID
     metadata: Metadata
+    _compensate: Optional[Callable[[Args], None]] = field(
+        default=None, repr=False, compare=False
+    )
 
 
 @dataclass(frozen=True)
@@ -54,8 +76,17 @@ class AsyncContext:
         return self.context.client.flow_id
 
     def success(self, outputs: Args) -> None:
-        """Mark async step as successful."""
-        self._send_webhook(outputs)
+        """Mark async step as successful.
+
+        If the engine rejects the outputs, runs the step's compensate handler
+        and raises ResultRejectedError.
+        """
+        try:
+            self._send_webhook(outputs)
+        except ResultRejectedError:
+            if self.context._compensate is not None:
+                self.context._compensate(outputs)
+            raise
 
     def fail(self, error: str) -> None:
         """Mark async step as failed."""
@@ -73,13 +104,7 @@ class AsyncContext:
     ) -> None:
         """Send webhook to engine."""
         try:
-            resp = requests.post(
-                self.webhook_url,
-                json=body,
-                headers={"Content-Type": content_type},
-                timeout=30,
-                allow_redirects=False,
-            )
+            resp = self._post_webhook(body, content_type)
             resp.raise_for_status()
             status = resp.status_code
             if not HTTPStatus.OK <= status < HTTPStatus.MULTIPLE_CHOICES:
@@ -95,7 +120,35 @@ class AsyncContext:
                 if response_status
                 else type(e).__name__
             )
-            raise WebhookError(f"Failed to send webhook: {detail}") from None
+            error = (
+                ResultRejectedError
+                if response_status == HTTPStatus.CONFLICT
+                else WebhookError
+            )
+            raise error(f"Failed to send webhook: {detail}") from None
+
+    def _post_webhook(self, body: Args, content_type: str) -> requests.Response:
+        """Post to the webhook, retrying lost connections and 503 responses."""
+        attempt = 0
+        while True:
+            try:
+                resp = requests.post(
+                    self.webhook_url,
+                    json=body,
+                    headers={"Content-Type": content_type},
+                    timeout=30,
+                    allow_redirects=False,
+                )
+                if (
+                    resp.status_code != HTTPStatus.SERVICE_UNAVAILABLE
+                    or attempt == _MAX_WEBHOOK_RETRIES
+                ):
+                    return resp
+            except _LOST_CONNECTION:
+                if attempt == _MAX_WEBHOOK_RETRIES:
+                    raise
+            time.sleep(_INITIAL_WEBHOOK_BACKOFF * 2**attempt)
+            attempt += 1
 
 
 InvokeHandler = Callable[[StepContext, Args], Args]
@@ -150,6 +203,13 @@ def create_step_server(
             ctx = StepContext(
                 client=flow_client, step_id=step_id, metadata=metadata
             )
+            if (
+                compensate_handler is not None
+                and step.http
+                and step.http.compensate
+                and step.http.compensate.mode == ActionMode.SYNC
+            ):
+                ctx = _with_compensate(ctx, step, compensate_handler, arguments)
 
             outputs = _invoke_with_recovery(ctx, invoke_handler, arguments)
 
@@ -197,6 +257,34 @@ def create_step_server(
     print(f"  Health: {health_endpoint}")
 
     app.run(host="0.0.0.0", port=port)
+
+
+def _with_compensate(
+    ctx: StepContext, step: Step, handler: CompensateHandler, args: Args
+) -> StepContext:
+    """Let an async success the engine rejects run the compensate handler."""
+    inputs = _compensated_args(step, args, output=False)
+    metadata = {k: v for k, v in ctx.metadata.items() if k != "webhook_url"}
+    comp_ctx = replace(ctx, metadata=metadata)
+
+    def compensate(outputs: Args) -> None:
+        decoded = json.loads(json.dumps(outputs))
+        selected = _compensated_args(step, decoded, output=True)
+        handler(comp_ctx, {**inputs, **selected})
+
+    return replace(ctx, _compensate=compensate)
+
+
+def _compensated_args(step: Step, args: Args, output: bool) -> Args:
+    """Select compensated arguments under their invocation names."""
+    names = [
+        _mapped_name(name, spec)
+        for name, spec in step.attributes.items()
+        if spec.compensated
+        and spec.role != AttributeRole.META
+        and (spec.role == AttributeRole.OUTPUT) == output
+    ]
+    return {name: args[name] for name in names if name in args}
 
 
 def _invoke_with_recovery(

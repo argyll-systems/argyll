@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"strconv"
@@ -106,7 +107,7 @@ func setupStepServer(client *Client, st Step, handle InvokeHandler) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", HealthHandler(api.Name(id)))
 
-	handler := makeInvokeHandler(id, handle)
+	handler := makeInvokeHandler(st, handle)
 	mux.HandleFunc("/"+string(id), handler)
 
 	if st.compensate != nil {
@@ -151,7 +152,7 @@ func makeCompensateHandler(id api.StepID, handler CompensateHandler) http.Handle
 	}
 }
 
-func makeInvokeHandler(id api.StepID, handler InvokeHandler) http.HandlerFunc {
+func makeInvokeHandler(st Step, handler InvokeHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			WriteProblem(w, http.StatusMethodNotAllowed, "Method not allowed")
@@ -164,7 +165,10 @@ func makeInvokeHandler(id api.StepID, handler InvokeHandler) http.HandlerFunc {
 			return
 		}
 
-		ctx := requestStepContext(r, id)
+		ctx := requestStepContext(r, st.step.ID)
+		if st.compensate != nil && !st.step.HTTP.Compensate.Async() {
+			ctx = attachRejectedHandler(ctx, st, args)
+		}
 		outputs, err := invokeWithRecovery(ctx, handler, args)
 		if err != nil {
 			WriteProblem(w, err.StatusCode, err.Message)
@@ -174,6 +178,49 @@ func makeInvokeHandler(id api.StepID, handler InvokeHandler) http.HandlerFunc {
 		w.Header().Set("Content-Type", api.JSONContentType)
 		_ = json.NewEncoder(w).Encode(outputs)
 	}
+}
+
+// attachRejectedHandler lets an AsyncContext made from the result run the step's compensate handler
+// with the arguments the engine would send
+func attachRejectedHandler(ctx StepContext, st Step, args api.Args) StepContext {
+	inputs := compensatedArgs(st.step, args, false)
+	meta := maps.Clone(ctx.Metadata())
+	delete(meta, api.MetaWebhookURL)
+	compCtx := NewStepContext(context.WithoutCancel(ctx), ctx.FlowID(), ctx.StepID(), meta)
+
+	var handle rejectedHandler = func(outputs api.Args) error {
+		data, err := json.Marshal(outputs)
+		if err != nil {
+			return err
+		}
+		var decoded api.Args
+		if err := json.Unmarshal(data, &decoded); err != nil {
+			return err
+		}
+		compArgs := compensatedArgs(st.step, decoded, true)
+		maps.Copy(compArgs, inputs)
+		if err := compensateWithRecovery(compCtx, st.compensate, compArgs); err != nil {
+			return err
+		}
+		return nil
+	}
+	return NewStepContext(
+		context.WithValue(ctx, rejectedKey{}, handle), ctx.FlowID(), ctx.StepID(), ctx.Metadata(),
+	)
+}
+
+func compensatedArgs(st *api.Step, args api.Args, output bool) api.Args {
+	res := api.Args{}
+	for name, attr := range st.Attributes {
+		if !attr.Compensated || attr.IsMeta() || attr.IsOutput() != output {
+			continue
+		}
+		mapped, _ := st.MappedName(name)
+		if v, ok := args[mapped]; ok {
+			res[mapped] = v
+		}
+	}
+	return res
 }
 
 func requestStepContext(r *http.Request, sid api.StepID) StepContext {

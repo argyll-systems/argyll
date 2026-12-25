@@ -34,6 +34,10 @@ An Attribute name accepts any JSON value until `register_schema` gives it a Sche
 
 `get_flow_status` and `query_flows` report `active` until the Flow deactivates, then `completed` or `failed`. `get_flow` reports the outcome as soon as the Flow turns terminal, while work, child Flows, or compensation may still be settling; `deactivated_at` is set once settlement finishes. `query_flows` lists root Flows only.
 
+Even a successful Flow compensates Steps outside the retained Goals when no remaining consumer can use their work and none used it. Examples include a late optional provider, discarded partial results, and losers of a `first` or `last` collection. This applies transitively, downstream first. A value that decided a match or predicate skip within the retained Goals' dependencies counts as used, as does the first child value exported by a parent Flow Step. Include a Step in every Goal set that needs its effect regardless of its outputs.
+
+Direct parent outputs retain the first child value under the mapped or declared name. An output selector receives the full map of first child values, so all of those values count as used.
+
 ## Feeds and metrics
 
 A plan captures, when it is created, the value of every Feed that a Step reachable from its Goals reads, and its child plans share that capture. Each Flow, including a child Flow, reads those values, so later Feed folds do not change its inputs. A `match` on a feed Attribute tests the captured value: when it fails, the Step is skipped, and the plan leaves out the providers of the Step's other inputs. A Step whose required or Feed `match` already fails against init values or a captured Feed value is never chosen as a provider, and `preview_plan` reports it as blocked. An optional `match` only filters the candidates the Step receives and never blocks it. Feed sources and Space membership are fixed by the plan. Changing a Feed's seed, fold, Attributes, or Space starts a new version at its seed; already planned Flows continue folding into the old version.

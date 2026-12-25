@@ -1315,9 +1315,9 @@ paths:
         Query non-child Flows by ID prefix, tags, and status based on
         deactivation. Results are paginated and ordered newest first.
 
-        A terminal flow remains indexed as `active` until
-        `flow_deactivated` records that no remaining work can produce external
-        side effects (changes outside flow state).
+        A terminal flow remains indexed as `active` until `flow_deactivated`
+        records that no remaining work can produce external side effects
+        (changes outside flow state).
       operationId: queryFlows
       tags:
         - Flows
@@ -1484,6 +1484,10 @@ paths:
         URL as a credential because its secret authorizes the callback. Each
         attempt receives a new secret. A late callback from an earlier attempt
         can still settle the work item.
+
+        A success is rejected with 409 when its work item already failed, or
+        when its Step or Flow has ended. The reporting system must then undo the
+        work's side effects itself.
       operationId: handleCallback
       tags:
         - Callbacks
@@ -1543,7 +1547,8 @@ paths:
                   detail: "Processing failed due to invalid input format"
       responses:
         "200":
-          description: Webhook processed successfully (empty body)
+          description: |
+            Outcome recorded, or a duplicate acknowledged (empty body)
         "400":
           description: Invalid webhook request, state, or token
           content:
@@ -1552,6 +1557,14 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "403":
           description: Secret matches no attempt of this work item
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: |
+            Success rejected because the work item, Step, or Flow has ended. The
+            reporting system compensates for its own work.
           content:
             application/problem+json:
               schema:
@@ -1664,6 +1677,10 @@ paths:
         the worker. Treat the URL as a credential because its secret authorizes
         the callback. A late callback from an earlier attempt can still settle
         the work item.
+
+        A success is rejected with 409 when its work item already failed, or
+        when its Step or Flow has ended. The reporting system must then undo the
+        work's side effects itself.
       operationId: handleAgentCallback
       tags:
         - Callbacks
@@ -1729,6 +1746,14 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "403":
           description: Secret matches no attempt of this work item
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: |
+            Success rejected because the work item, Step, or Flow has ended. The
+            reporting system compensates for its own work.
           content:
             application/problem+json:
               schema:
@@ -3218,7 +3243,13 @@ components:
         Starts a flow with automatic compensation. If the flow fails, succeeded
         work with a declared compensator is rolled back. Once a goal set fails,
         work that no remaining fallback set can use is rolled back while the
-        fallback runs.
+        fallback runs. Even on success, work outside retained goals rolls back
+        when no remaining consumer can use it and none used it. This includes
+        late optional providers and losing first or last candidates. Values
+        that decide a match or predicate skip in the retained goal scope or
+        supply a parent Flow Step's declared outputs count as used. Direct
+        mappings retain the first value under the mapped or declared name.
+        Output selectors receive and retain the full map of first child values.
       required:
         - id
         - goals
@@ -3507,24 +3538,28 @@ components:
             When this attribute value was set in flow state. For init-state
             attributes, this is the `flow_started` timestamp.
 
-    Completion:
+    Position:
       type: object
-      description: When a Step completed, failed, or was skipped (if finished)
+      description: |
+        An event's position within a Flow. Both fields are zero before the
+        event occurs.
+      required: [at, seq]
       properties:
         at:
           type: string
           format: date-time
-          description: Timestamp of the Step's terminal event
+          description: Timestamp of the event
         seq:
           type: integer
           format: int64
-          description: Flow event sequence of the Step's terminal event
+          description: Sequence of the event within the Flow
 
     ExecutionState:
       type: object
       required:
         - status
-        - started_at
+        - start
+        - completion
         - inputs
       properties:
         status:
@@ -3532,12 +3567,14 @@ components:
           enum: [pending, active, completed, skipped, failed]
           description: Current execution status
           example: "completed"
-        started_at:
-          type: string
-          format: date-time
-          description: When the step execution started
+        start:
+          allOf:
+            - $ref: "#/components/schemas/Position"
+          description: The step_started event that froze the Step's inputs
         completion:
-          $ref: "#/components/schemas/Completion"
+          allOf:
+            - $ref: "#/components/schemas/Position"
+          description: The event that completed, failed, or skipped the Step
         inputs:
           type: object
           description: Input arguments provided to the step
@@ -3666,6 +3703,7 @@ components:
         | `urn:argyll:problem:already-exists` | 409 | A different resource holds the ID |
         | `urn:argyll:problem:invalid-request` | 400 | The request or a value in it is invalid |
         | `urn:argyll:problem:in-use` | 409 | Registered resources depend on the resource |
+        | `urn:argyll:problem:result-rejected` | 409 | The reported success belongs to ended work |
         | `urn:argyll:problem:unauthorized` | 401 | The request needs a valid bearer token |
         | `urn:argyll:problem:forbidden` | 403 | The caller lacks the required role or secret |
         | `urn:argyll:problem:too-large` | 413 | The body exceeds the size limit |

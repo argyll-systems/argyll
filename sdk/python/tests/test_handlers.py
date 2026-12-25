@@ -1,11 +1,12 @@
 """Tests for handlers and execution context."""
 
 import pytest
+import requests
 import responses
 
-from argyll import Client, StepContext, handlers
+from argyll import ActionMode, Client, StepContext, handlers
 from argyll.builder import StepBuilder
-from argyll.errors import HTTPError, WebhookError
+from argyll.errors import HTTPError, ResultRejectedError, WebhookError
 from argyll.handlers import AsyncContext, _invoke_with_recovery
 
 
@@ -189,6 +190,41 @@ def test_async_context_webhook_error(status):
     with pytest.raises(WebhookError) as exc:
         async_ctx.success({"result": "done"})
     assert "/callbacks/" not in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    ("replies", "calls", "error"),
+    [
+        ([503, 200], 2, None),
+        ([requests.ConnectionError(), 409], 2, ResultRejectedError),
+        ([503] * 5, 4, WebhookError),
+        ([requests.Timeout()] * 5, 4, WebhookError),
+    ],
+)
+@responses.activate
+def test_async_context_webhook_retry(monkeypatch, replies, calls, error):
+    sleeps = []
+    monkeypatch.setattr(handlers.time, "sleep", sleeps.append)
+    url = "http://localhost:8080/callbacks/flow-123/step-1/token"
+    for reply in replies:
+        if isinstance(reply, int):
+            responses.add(responses.POST, url, json={}, status=reply)
+        else:
+            responses.add(responses.POST, url, body=reply)
+    async_ctx = AsyncContext(
+        context=StepContext(
+            client=Client().flow("flow-123"), step_id="step-1", metadata={}
+        ),
+        webhook_url=url,
+    )
+
+    if error is None:
+        async_ctx.success({"result": "done"})
+    else:
+        with pytest.raises(error):
+            async_ctx.success({"result": "done"})
+    assert len(responses.calls) == calls
+    assert sleeps == [1, 2, 4][: calls - 1]
 
 
 def test_invoke_with_recovery_success():
@@ -410,6 +446,84 @@ def test_step_server_compensate_handler(monkeypatch):
         "order": {"id": "order-1"},
         "reservation": {"reservation_id": "res-1"},
     }
+
+
+@pytest.mark.parametrize(
+    ("status", "mode", "comp_error", "calls", "error"),
+    [
+        (200, ActionMode.SYNC, None, 0, None),
+        (500, ActionMode.SYNC, None, 0, WebhookError),
+        (409, ActionMode.SYNC, None, 1, ResultRejectedError),
+        (409, ActionMode.SYNC, ValueError("boom"), 1, ValueError),
+        (409, ActionMode.ASYNC, None, 0, ResultRejectedError),
+    ],
+)
+@responses.activate
+def test_rejected_success(monkeypatch, status, mode, comp_error, calls, error):
+    captured = {}
+    webhook_url = "http://localhost:8080/callbacks/flow-1/test-step/token"
+    responses.add(responses.POST, webhook_url, json={}, status=status)
+
+    def fake_run(self, host, port):
+        captured["app"] = self
+
+    monkeypatch.setattr(handlers.Flask, "run", fake_run, raising=True)
+
+    builder = (
+        StepBuilder(client=_DummyClient(), name="Test Step")
+        .required("order")
+        .meta("flow", "flow_id")
+        .output("reservation")
+        .output("other")
+        .compensated("order", "flow", "reservation")
+        .with_compensate_mode(mode)
+    )
+    comp_calls = []
+
+    def handler(ctx, args):
+        captured["async"] = AsyncContext(
+            context=ctx, webhook_url=ctx.metadata["webhook_url"]
+        )
+        args.clear()
+        return {}
+
+    def compensate_handler(ctx, args):
+        comp_calls.append((ctx.metadata, args))
+        if comp_error is not None:
+            raise comp_error
+
+    handlers.create_step_server(
+        _DummyClient(), builder, handler, compensate_handler
+    )
+    resp = (
+        captured["app"]
+        .test_client()
+        .post(
+            "/test-step",
+            json={"order": {"id": "order-1"}, "flow": "flow-1"},
+            headers={
+                "Argyll-Flow-ID": "flow-1",
+                "Argyll-Work-Token": "token-1",
+                "Argyll-Webhook-URL": webhook_url,
+            },
+        )
+    )
+    assert resp.status_code == 200
+
+    outputs = {"reservation": ("res-1",), "other": "unselected"}
+    if error is None:
+        captured["async"].success(outputs)
+    else:
+        with pytest.raises(error) as exc:
+            captured["async"].success(outputs)
+        assert exc.type is error
+
+    assert len(comp_calls) == calls
+    if calls:
+        assert comp_calls[0] == (
+            {"flow_id": "flow-1", "work_token": "token-1"},
+            {"order": {"id": "order-1"}, "reservation": ["res-1"]},
+        )
 
 
 def test_step_server_compensate_bad_json(monkeypatch):

@@ -5,8 +5,8 @@ import (
 {{ end }}	"log"
 	"time"
 
-	"github.com/argyll-systems/argyll/engine/pkg/api"
-	"github.com/argyll-systems/argyll/sdk/go"
+{{ if not .IsExternal }}	"github.com/argyll-systems/argyll/engine/pkg/api"
+{{ end }}	"github.com/argyll-systems/argyll/sdk/go"
 )
 
 func main() {
@@ -15,15 +15,15 @@ func main() {
 		Default: argyll.DefaultURL,
 	}), 30*time.Second)
 {{ if and (not .IsExternal) (not .IsScript) }}
-	handler := func(
-		ctx *argyll.StepContext, args api.Args,
-	) (api.Args, error) {
+	handler := func(ctx argyll.StepContext, args api.Args) (api.Args, error) {
 {{ if .IsAsync }}		asyncCtx, err := argyll.NewAsyncContext(ctx)
 		if err != nil {
 			return nil, err
 		}
 		go func() {
-			asyncCtx.Success(api.Args{})
+			if err := asyncCtx.Success(api.Args{}); err != nil {
+				log.Print(err)
+			}
 		}()
 		return api.Args{}, nil
 {{ else }}		return api.Args{

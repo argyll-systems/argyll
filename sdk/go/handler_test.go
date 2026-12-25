@@ -380,6 +380,128 @@ func TestCompensatePanic(t *testing.T) {
 	assert.Contains(t, problem.Detail, argyll.ErrHandlerPanic.Error())
 }
 
+func TestRejectedSuccess(t *testing.T) {
+	order := map[string]any{"id": "order-1"}
+	cases := []struct {
+		name    string
+		status  int
+		mode    api.ActionMode
+		compErr error
+		calls   int
+		want    []error
+	}{
+		{
+			name:   "accepted",
+			status: http.StatusOK,
+		},
+		{
+			name:   "undelivered",
+			status: http.StatusInternalServerError,
+			want:   []error{argyll.ErrWebhookError},
+		},
+		{
+			name:   "rejected",
+			status: http.StatusConflict,
+			calls:  1,
+			want:   []error{argyll.ErrResultRejected, argyll.ErrWebhookError},
+		},
+		{
+			name:    "compensate-fails",
+			status:  http.StatusConflict,
+			compErr: assert.AnError,
+			calls:   1,
+			want:    []error{argyll.ErrResultRejected, argyll.ErrCompensateRejected},
+		},
+		{
+			name:   "async-compensate",
+			status: http.StatusConflict,
+			mode:   api.ActionModeAsync,
+			want:   []error{argyll.ErrResultRejected},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			engineServer := newHTTPTestServer(t, http.HandlerFunc(
+				func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/engine/steps" {
+						w.WriteHeader(http.StatusCreated)
+						return
+					}
+					w.WriteHeader(tc.status)
+				},
+			))
+
+			returned := make(chan struct{})
+			result := make(chan error, 1)
+			invoke := func(ctx argyll.StepContext, args api.Args) (api.Args, error) {
+				ac, err := argyll.NewAsyncContext(ctx)
+				if err != nil {
+					return nil, err
+				}
+				go func() {
+					<-returned
+					result <- ac.Success(api.Args{
+						"reservation": map[string]int{"count": 2},
+						"other":       "unselected",
+					})
+				}()
+				delete(args, "order")
+				return api.Args{}, nil
+			}
+			calls := 0
+			compensate := func(ctx argyll.StepContext, args api.Args) error {
+				calls++
+				assert.NoError(t, ctx.Err())
+				assert.Equal(t, api.FlowID("flow-1"), ctx.FlowID())
+				token, _ := ctx.Metadata().GetString[api.Token](api.MetaWorkToken)
+				assert.Equal(t, api.Token("token-1"), token)
+				assert.NotContains(t, ctx.Metadata(), api.MetaWebhookURL)
+				assert.Equal(t, api.Args{
+					"order":       order,
+					"reservation": map[string]any{"count": float64(2)},
+				}, args)
+				return tc.compErr
+			}
+
+			id := "rejected-" + tc.name
+			stepURL := startCompensatingServer(t, startCompensatingServerArgs{
+				engineURL:  engineServer.URL,
+				stepName:   api.Name(id),
+				stepID:     api.StepID(id),
+				invoke:     invoke,
+				compensate: compensate,
+				mode:       tc.mode,
+			})
+
+			body, err := json.Marshal(api.Args{
+				"order": order,
+				"flow":  "flow-1",
+			})
+			assert.NoError(t, err)
+			req, err := http.NewRequest(http.MethodPost, stepURL, bytes.NewBuffer(body))
+			assert.NoError(t, err)
+			req.Header.Set(api.HeaderFlowID, "flow-1")
+			req.Header.Set(api.HeaderWorkToken, "token-1")
+			req.Header.Set(api.HeaderWebhookURL, engineServer.URL+"/callback")
+			resp, err := http.DefaultClient.Do(req)
+			assert.NoError(t, err)
+			_ = resp.Body.Close()
+			assert.Equal(t, http.StatusOK, resp.StatusCode)
+			close(returned)
+
+			err = <-result
+			if len(tc.want) == 0 {
+				assert.NoError(t, err)
+			}
+			for _, want := range tc.want {
+				assert.ErrorIs(t, err, want)
+			}
+			assert.Equal(t, tc.calls, calls)
+		})
+	}
+}
+
 func getFreePort(t *testing.T) string {
 	t.Helper()
 
@@ -442,6 +564,7 @@ type startCompensatingServerArgs struct {
 	stepID     api.StepID
 	invoke     argyll.InvokeHandler
 	compensate argyll.CompensateHandler
+	mode       api.ActionMode
 }
 
 func startCompensatingServer(t *testing.T, args startCompensatingServerArgs) string {
@@ -466,10 +589,12 @@ func startCompensatingServer(t *testing.T, args startCompensatingServerArgs) str
 			WithID(string(args.stepID)).
 			WithSyncInvoke().
 			Required("order").
+			Meta("flow", api.MetaFlowID).
 			Output("reservation").
-			WithCompensated("order").
+			WithCompensated("order", "flow").
 			WithCompensated("reservation").
 			WithCompensateHandler(args.compensate).
+			WithCompensateMode(args.mode).
 			Start(args.invoke)
 	}()
 

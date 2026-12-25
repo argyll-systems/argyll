@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 	"uuid"
 
@@ -15,11 +16,12 @@ import (
 
 type (
 	stepEval struct {
-		when   time.Time
-		engine *Engine
-		step   *api.Step
-		flow   *api.FlowState
-		stepID api.StepID
+		through int64
+		when    time.Time
+		engine  *Engine
+		step    *api.Step
+		flow    *api.FlowState
+		stepID  api.StepID
 	}
 
 	optionalDecision struct {
@@ -143,11 +145,12 @@ func (tx *flowTx) canStartStepAt(
 
 func (e *Engine) newStepEval(sid api.StepID, fl *api.FlowState, when time.Time) *stepEval {
 	return &stepEval{
-		engine: e,
-		flow:   fl,
-		stepID: sid,
-		step:   fl.Plan.Steps[sid],
-		when:   when,
+		through: math.MaxInt64,
+		engine:  e,
+		flow:    fl,
+		stepID:  sid,
+		step:    fl.Plan.Steps[sid],
+		when:    when,
 	}
 }
 
@@ -282,7 +285,7 @@ func (s *stepEval) canStart() (bool, time.Time) {
 	return true, time.Time{}
 }
 
-func (s *stepEval) hasOptionalReady(anchor api.Completion) (bool, time.Time) {
+func (s *stepEval) hasOptionalReady(anchor api.Position) (bool, time.Time) {
 	blocked := false
 	var nextAt time.Time
 
@@ -312,7 +315,7 @@ func (s *stepEval) hasOptionalDecision(name api.Name, attr *api.AttributeSpec) b
 }
 
 func (s *stepEval) optionalDecisionAt(
-	name api.Name, attr *api.AttributeSpec, anchor api.Completion,
+	name api.Name, attr *api.AttributeSpec, anchor api.Position,
 ) optionalDecision {
 	if anchor.At.IsZero() {
 		return optionalDecision{}
@@ -328,7 +331,7 @@ func (s *stepEval) optionalDecisionAt(
 		return s.resolveImmediateOptional(name, attr, values, anchor)
 	}
 	values, at := policy.CollectWindow(anchor.At, attr.OptionalDeadline(), values)
-	providers, last := policy.Providers(s.flow, name)
+	providers, last := policy.ProvidersAt(s.flow, name, s.through)
 	fulfilled := policy.InputFulfilled(attr.Collect(), len(values), providers, s.flow.HasInit(name))
 	if fulfilled && policy.FulfilledAt(attr.Collect(), values, last.At).Before(at) {
 		return optionalDecision{
@@ -340,13 +343,14 @@ func (s *stepEval) optionalDecisionAt(
 		return optionalDecision{
 			ready:    true,
 			fallback: true,
+			values:   values,
 		}
 	}
 	return optionalDecision{nextAt: at}
 }
 
 func (s *stepEval) resolveImmediateOptional(
-	name api.Name, attr *api.AttributeSpec, values []*api.AttributeValue, anchor api.Completion,
+	name api.Name, attr *api.AttributeSpec, values []*api.AttributeValue, anchor api.Position,
 ) optionalDecision {
 	accepted := make([]*api.AttributeValue, 0, len(values))
 	// Init values have no producing execution, so their sequence is zero
@@ -365,24 +369,85 @@ func (s *stepEval) resolveImmediateOptional(
 	return optionalDecision{
 		ready:    true,
 		fallback: true,
+		values:   accepted,
 	}
+}
+
+func (s *stepEval) usedProviders() ([]api.StepID, error) {
+	ex := s.flow.Executions[s.stepID]
+	var res []api.StepID
+	if policy.StepPrunedByRequiredMatch(ex.Status, ex.Error) {
+		for _, name := range ex.Unsatisfied {
+			res = append(res, valueProviders(s.valuesAt(name))...)
+		}
+		return res, nil
+	}
+	rejected := ex.Status == api.StepSkipped && ex.Error == ErrPredicateFalse.Error()
+	if ex.Start.At.IsZero() && !rejected {
+		return nil, nil
+	}
+
+	var anchor api.Position
+	for name, attr := range s.step.Attributes {
+		if !attr.IsConsumer() {
+			continue
+		}
+		var err error
+		if attr.IsOptional() && anchor.At.IsZero() {
+			anchor, err = s.requiredReadyAt()
+		}
+		if err != nil {
+			return nil, err
+		}
+		used, err := s.usedInputProviders(name, attr, anchor)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, used...)
+	}
+	return res, nil
+}
+
+func (s *stepEval) usedInputProviders(
+	name api.Name, attr *api.AttributeSpec, anchor api.Position,
+) ([]api.StepID, error) {
+	var dec optionalDecision
+	if attr.IsOptional() {
+		dec = s.optionalDecisionAt(name, attr, anchor)
+	} else {
+		dec.values, dec.err = s.inputValues(name, attr)
+	}
+	if dec.err != nil {
+		return nil, dec.err
+	}
+
+	if attr.Collect() == api.InputCollectNone && dec.fallback {
+		return valueProviders(dec.values), nil
+	}
+	if deps, ok := s.flow.Plan.Attributes[name]; ok && attr.Collect() == api.InputCollectNone {
+		return deps.Providers, nil
+	}
+	if dec.fallback {
+		return nil, nil
+	}
+	return valueProviders(policy.ResolvedValues(attr.Collect(), dec.values)), nil
 }
 
 // requiredReadyAt returns when the required inputs became satisfied, or zero while any is
 // unsatisfied. collect:first counts from its first value
-func (s *stepEval) requiredReadyAt() (api.Completion, error) {
-	res := api.Completion{At: s.flow.CreatedAt}
+func (s *stepEval) requiredReadyAt() (api.Position, error) {
+	res := api.Position{At: s.flow.CreatedAt}
 	for name, attr := range s.step.Attributes {
 		if !attr.IsRequired() {
 			continue
 		}
 		values, err := s.inputValues(name, attr)
 		if err != nil {
-			return api.Completion{}, err
+			return api.Position{}, err
 		}
-		providers, last := policy.Providers(s.flow, name)
+		providers, last := policy.ProvidersAt(s.flow, name, s.through)
 		if !policy.InputFulfilled(attr.Collect(), len(values), providers, s.flow.HasInit(name)) {
-			return api.Completion{}, nil
+			return api.Position{}, nil
 		}
 		at := policy.RequiredCompletion(attr.Collect(), values, last, s.flow.Executions)
 		res = res.Latest(at)
@@ -393,9 +458,29 @@ func (s *stepEval) requiredReadyAt() (api.Completion, error) {
 func (s *stepEval) inputValues(
 	name api.Name, attr *api.AttributeSpec,
 ) ([]*api.AttributeValue, error) {
-	values := s.flow.AttributeValues(name)
+	values := s.valuesAt(name)
 	matched, _, err := policy.MatchCandidateValues(attr, values, s.engine.Matcher)
 	return matched, err
+}
+
+func (s *stepEval) valuesAt(name api.Name) []*api.AttributeValue {
+	values := s.flow.AttributeValues(name)
+	for i, v := range values {
+		if !s.flow.Executions[v.Step].Completion.Within(s.through) {
+			return values[:i]
+		}
+	}
+	return values
+}
+
+func valueProviders(values []*api.AttributeValue) []api.StepID {
+	res := make([]api.StepID, 0, len(values))
+	for _, value := range values {
+		if value.Step != "" {
+			res = append(res, value.Step)
+		}
+	}
+	return res
 }
 
 func parseDefaultValue(value string) any {

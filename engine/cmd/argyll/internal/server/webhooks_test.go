@@ -85,6 +85,34 @@ func TestCallbackRejectsMalformedProblem(t *testing.T) {
 	})
 }
 
+func TestCallbackRejectsLateSuccess(t *testing.T) {
+	for _, tc := range []struct {
+		stepType api.StepType
+		action   api.CallbackAction
+		body     string
+	}{
+		{stepType: api.StepTypeService, action: api.ActionInvoke, body: `{"result":"ok"}`},
+		{stepType: api.StepTypeAgent, action: api.ActionAgent, body: `{"outputs":{},"usage":{}}`},
+	} {
+		t.Run(string(tc.action), func(t *testing.T) {
+			withTestServerEnv(t, func(env *testServerEnv) {
+				fs, tkn := seedActiveWebhook(t, env, tc.stepType)
+				assert.NoError(t, env.Engine.FailWork(fs, tkn, assert.AnError, nil))
+				path := api.CallbackPath(fs, tkn, tc.action, helpers.CallbackSecret)
+				w := postCallback(env, path, bytes.NewBufferString(tc.body))
+
+				assert.Equal(t, http.StatusConflict, w.Code)
+				var problem api.ProblemDetails
+				assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
+				assert.Equal(t, api.ProblemRejected, problem.Type)
+				fl, err := env.Engine.GetFlowState(fs.FlowID)
+				assert.NoError(t, err)
+				assert.Equal(t, api.WorkFailed, fl.Executions[fs.StepID].WorkItems[tkn].Status)
+			})
+		})
+	}
+}
+
 func TestAgentCallbackUsage(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

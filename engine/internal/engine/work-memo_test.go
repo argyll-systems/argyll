@@ -87,6 +87,57 @@ func TestMemoizedPersistence(t *testing.T) {
 	}
 }
 
+func TestMemoizedRejection(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		assert.NoError(t, env.Engine.Start())
+		st := helpers.NewTestStep()
+		st.Handling = api.HandlingMemoized
+		st.HTTP.Invoke.Mode = api.ActionModeAsync
+		st.WorkConfig = &api.WorkConfig{Parallelism: 2}
+		st.Attributes["input"] = &api.AttributeSpec{
+			Role: api.RoleRequired,
+			Required: &api.RequiredConfig{
+				ForEach: true,
+				Collect: api.InputCollectAll,
+			},
+		}
+		pl := &api.ExecutionPlan{
+			Goals: api.Goals{Steps: []api.StepID{st.ID}},
+			Steps: api.Steps{st.ID: st},
+			Attributes: api.AttributeGraph{
+				"input": &api.AttributeEdges{
+					Consumers: []api.StepID{st.ID},
+				},
+			},
+		}
+		assert.NoError(t, env.Engine.RegisterStep(st))
+		assert.NoError(t, env.Engine.StartPlan("source", pl.SetInit(api.InitArgs{
+			"input": {"fail", "late"},
+		})))
+		fl, err := env.Engine.GetFlowState("source")
+		assert.NoError(t, err)
+		tokens := map[any]api.Token{}
+		for tkn, work := range fl.Executions[st.ID].WorkItems {
+			tokens[work.Inputs["input"]] = tkn
+		}
+		fs := api.FlowStep{
+			FlowID: fl.ID,
+			StepID: st.ID,
+		}
+		assert.NoError(t, env.Engine.FailWork(fs, tokens["fail"], assert.AnError, nil))
+		err = env.Engine.CompleteWork(fs, tokens["late"], api.Args{"output": "saved"}, nil)
+		assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
+
+		assert.NoError(t, env.Engine.StartPlan("reused", pl.SetInit(api.InitArgs{
+			"input": {"late"},
+		})))
+		fl, err = env.Engine.GetFlowState("reused")
+		assert.NoError(t, err)
+		assert.Equal(t, api.FlowCompleted, fl.Status)
+		assert.Equal(t, "saved", fl.Executions[st.ID].Outputs["output"])
+	})
+}
+
 func TestMemoizedConcurrentResults(t *testing.T) {
 	backend := memory.Open()
 	helpers.WithTestBackend(t, backend, func(env *helpers.TestEngineEnv) {

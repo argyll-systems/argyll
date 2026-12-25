@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"log/slog"
 	"time"
 
@@ -14,16 +15,9 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util/call"
 )
 
-type (
-	compRuntime struct {
-		*ExecContext
-	}
-
-	compensationWaveWalk struct {
-		blocking util.Set[api.StepID]
-		seen     util.Set[api.StepID]
-	}
-)
+type compRuntime struct {
+	*ExecContext
+}
 
 // CompleteCompensation marks a compensation as successfully completed
 func (e *Engine) CompleteCompensation(fs api.FlowStep, tkn api.Token) error {
@@ -65,7 +59,7 @@ func (r compRuntime) FailWork(tkn api.Token, cause error) error {
 // and compensation outcome to drive the next
 func (tx *flowTx) compensateFlow() error {
 	fl := tx.Value()
-	if compensationActive(&fl) {
+	if !hasCompensatableWork(&fl) || compensationActive(&fl) {
 		return nil
 	}
 	wave, err := tx.nextCompensationWave(&fl)
@@ -86,7 +80,10 @@ func (tx *flowTx) compensateFlow() error {
 func (tx *flowTx) nextCompensationWave(fl *api.FlowState) ([]api.StepID, error) {
 	pending := util.Set[api.StepID]{}
 	blocking := util.Set[api.StepID]{}
-	rollsBack := policy.RollbackFilter(fl)
+	rollsBack, err := tx.rollbackFilter(fl)
+	if err != nil {
+		return nil, err
+	}
 	for sid, ex := range fl.Executions {
 		st, ok := fl.Plan.Steps[sid]
 		if !ok || !rollsBack(sid) {
@@ -94,7 +91,8 @@ func (tx *flowTx) nextCompensationWave(fl *api.FlowState) ([]api.StepID, error) 
 		}
 		// A step still running may yet succeed or read upstream values, so it holds back its own
 		// wave and every provider's
-		if policy.StepActive(ex.Status) {
+		if policy.CountActiveWorkItems(ex.WorkItems) > 0 ||
+			policy.StepActive(ex.Status) && !policy.FlowTerminal(fl.Status) {
 			blocking.Add(sid)
 			continue
 		}
@@ -112,18 +110,51 @@ func (tx *flowTx) nextCompensationWave(fl *api.FlowState) ([]api.StepID, error) 
 		blocking.Add(sid)
 	}
 
+	if len(pending) == 0 {
+		return nil, nil
+	}
+	blocked := policy.ProviderScope(fl.Plan, blocking)
 	var wave []api.StepID
 	for sid := range pending {
-		walk := &compensationWaveWalk{
-			blocking: blocking,
-			seen:     util.SetOf(sid),
-		}
-		if walk.dependentPending(fl.Plan, sid) {
+		if blocked.Contains(sid) {
 			continue
 		}
 		wave = append(wave, sid)
 	}
 	return wave, nil
+}
+
+func (tx *flowTx) rollbackFilter(fl *api.FlowState) (func(api.StepID) bool, error) {
+	target := &parentWork{}
+	ok, err := parentMeta(fl, target)
+	if err != nil {
+		return nil, err
+	}
+	used := func(sid api.StepID) ([]api.StepID, bool) {
+		ex := fl.Executions[sid]
+		if policy.StepPending(ex.Status) {
+			return nil, false
+		}
+		at := ex.Start
+		if ex.Status == api.StepSkipped {
+			at = ex.Completion
+		}
+		ev := tx.newStepEval(sid, fl, at.At)
+		ev.through = at.Seq
+		providers, err := ev.usedProviders()
+		return providers, err == nil
+	}
+	if !ok || fl.Status == api.FlowFailed {
+		return policy.UnusedFilter(fl, nil, used), nil
+	}
+	parent, err := tx.flowTx(target.fs.FlowID, func(*flowTx) error { return nil })
+	if err != nil {
+		return nil, err
+	}
+	if parent.Plan == nil {
+		return nil, errors.Join(ErrGetFlowState, api.ErrFlowNotFound)
+	}
+	return policy.UnusedFilter(fl, parent.Plan.Steps[target.fs.StepID], used), nil
 }
 
 func (tx *flowTx) startPendingCompensations(st *api.Step, ex api.ExecutionState) error {
@@ -301,7 +332,10 @@ func (tx *flowTx) recoverCompensations() error {
 		}
 		if rollsBack == nil || seq != tx.NextSequence() {
 			fl := tx.Value()
-			rollsBack = policy.RollbackFilter(&fl)
+			rollsBack, err = tx.rollbackFilter(&fl)
+			if err != nil {
+				return err
+			}
 			seq = tx.NextSequence()
 		}
 		if err := tx.recoverStepCompensations(sid, rollsBack(sid)); err != nil {
@@ -414,8 +448,14 @@ func (tx *flowTx) raiseCompRetryScheduled(args raiseCompRetryScheduledArgs) erro
 
 // compensationPending reports whether succeeded work still owes an unstarted compensation, which a
 // terminal flow must not deactivate out from under
-func (e *Engine) compensationPending(fl *api.FlowState) bool {
-	rollsBack := policy.RollbackFilter(fl)
+func (tx *flowTx) compensationPending(fl *api.FlowState) (bool, error) {
+	if !hasCompensatableWork(fl) {
+		return false, nil
+	}
+	rollsBack, err := tx.rollbackFilter(fl)
+	if err != nil {
+		return false, err
+	}
 	for sid, ex := range fl.Executions {
 		st, ok := fl.Plan.Steps[sid]
 		if !ok || !hasSucceededWork(&ex) {
@@ -424,26 +464,11 @@ func (e *Engine) compensationPending(fl *api.FlowState) bool {
 		if !policy.StepFailed(ex.Status) && !rollsBack(sid) {
 			continue
 		}
-		if comp, err := e.steps.Compensator(st); err == nil && comp != nil {
-			return true
+		if comp, err := tx.steps.Compensator(st); err == nil && comp != nil {
+			return true, nil
 		}
 	}
-	return false
-}
-
-// dependentPending walks consumers transitively, since a direct dependent with no compensator can
-// still sit upstream of one that has
-func (w *compensationWaveWalk) dependentPending(pl *api.ExecutionPlan, sid api.StepID) bool {
-	for _, dep := range dependents(pl, sid) {
-		if w.seen.Contains(dep) {
-			continue
-		}
-		w.seen.Add(dep)
-		if w.blocking.Contains(dep) || w.dependentPending(pl, dep) {
-			return true
-		}
-	}
-	return false
+	return false, nil
 }
 
 func compensationActive(fl *api.FlowState) bool {
@@ -476,6 +501,15 @@ func compensationArgs(st *api.Step, ex *api.ExecutionState, work *api.WorkState)
 	return res
 }
 
+func hasCompensatableWork(fl *api.FlowState) bool {
+	for sid, ex := range fl.Executions {
+		if st, ok := fl.Plan.Steps[sid]; ok && st.CanCompensate() && hasSucceededWork(&ex) {
+			return true
+		}
+	}
+	return false
+}
+
 func hasSucceededWork(ex *api.ExecutionState) bool {
 	for _, work := range ex.WorkItems {
 		if policy.WorkSucceeded(work.Status) {
@@ -483,23 +517,6 @@ func hasSucceededWork(ex *api.ExecutionState) bool {
 		}
 	}
 	return false
-}
-
-func dependents(pl *api.ExecutionPlan, sid api.StepID) []api.StepID {
-	st, ok := pl.Steps[sid]
-	if !ok {
-		return nil
-	}
-	var res []api.StepID
-	for name, attr := range st.Attributes {
-		if !attr.IsProducer() {
-			continue
-		}
-		if deps, ok := pl.Attributes[name]; ok {
-			res = append(res, deps.Consumers...)
-		}
-	}
-	return res
 }
 
 func compensateKey(fs api.FlowStep, tkn api.Token) []string {
