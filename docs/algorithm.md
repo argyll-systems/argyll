@@ -154,7 +154,7 @@ SNAPSHOT_FEED(feed):
 
 A closed gate means `PLANNING_GATE` returned UNMATCHED. A closed step would only skip, so the planner selects its alternatives, or records the input as externally required when none remain. A goal step with a closed gate stays in the plan, where it skips.
 
-A plan's required list names every external required input, declared or not, so the inputs still missing are the required names its init does not declare. The preview planner uses the same traversal, and falls back to all of an input's providers when none are satisfiable.
+A plan's required list names every external required input. Subtract the names declared in `init` to find the inputs still needed. The preview planner uses the same traversal, and falls back to all of an input's providers when none are satisfiable.
 
 An attribute name accepts any JSON value until the catalog registers a JSON Schema for it. A flow keeps the schemas its plan copied. The engine checks schemas when steps, schemas, and supplied plans arrive, against const values and optional defaults, and passes runtime values through. It also checks that typed inputs fit the shape each Argyll Expression needs, as argex infers it. Each input takes its schema's shape under its collection policy: an array for `some` and `all`, one item at a time under `for_each`, possibly absent when optional, and any value after an input selector. A `match` script reads one candidate value. A Script Step's result shape must satisfy the schema of each output it produces. Lua Script Steps, metric selectors, feed folds, and space selectors stay untyped.
 
@@ -235,7 +235,7 @@ CLOSED_MATCH_INPUTS(step):
         collect the input if its status is UNMATCHED
 ```
 
-A feed input's gate tests the one value the plan captured, so the planner decides it. An evaluation error outranks every decision: the planner prunes nothing, and at runtime the step fails with the error.
+A feed input's gate tests the one value the plan captured, so the planner decides it. An evaluation error takes precedence over gate decisions. The planner keeps every candidate and the step fails with the error at runtime.
 
 An empty init list has these results:
 
@@ -296,7 +296,7 @@ An input becomes fulfilled at the first accepted value for `first`, at the last 
 
 FALLBACK uses the configured JSON default, or omits the input when it has none. Partial results are discarded. USE, FALLBACK, and ERROR all count as decided, so the step starts, and preparation fails it on an ERROR.
 
-Only a value extends the window. With a zero deadline, provider outcomes after the anchor change nothing, so a later unneeded-provider skip leaves a `collect: none` FALLBACK in place.
+Each value arriving while the window is open extends it. A zero deadline freezes collection at the anchor. For example, a `collect: none` FALLBACK stays in place when Argyll later skips an unneeded provider.
 
 ## Goals and output demand
 
@@ -439,7 +439,7 @@ COMPUTE_WORK_ITEMS(step, inputs):
     RETURN the product as per-item input overrides
 ```
 
-A step with no work items completes without work. `step_started` freezes the inputs and accepted items, and dispatch, retries, and recovery all use them as recorded.
+A step with zero work items completes immediately. `step_started` freezes the inputs and accepted items, and dispatch, retries, and recovery all use them as recorded.
 
 ## Work dispatch
 
@@ -499,7 +499,7 @@ The engine answers a success with HTTP 409 and problem type `urn:argyll:problem:
 
 Sources: [work-stop.go](../engine/internal/engine/work-stop.go), [step-stop.go](../engine/internal/engine/step-stop.go), [work-memo.go](../engine/internal/engine/work-memo.go).
 
-Every settlement validates its work transition and records the usage its attempt reported, so failed attempts count and a duplicate report never counts twice.
+Every settlement validates its work transition. The engine counts reported usage once per attempt, including failed attempts.
 
 ```text
 COMPLETE_WORK(step, token, outputs, usage):
@@ -554,9 +554,9 @@ COLLECT_STEP_OUTPUTS(step):
     map declared outputs from raw, omitting absent outputs and failed mappings
 ```
 
-Raw work outputs stay in `work_succeeded`, so a value that only decided optional inputs read remains in work history without becoming a flow attribute.
+`work_succeeded` preserves raw outputs in work history. `RETAINED` selects the values to publish as flow attributes. For example, a late value for an optional input that already took its default stays in work history unless a retained goal or another consumer needs it.
 
-An active item can succeed after its step or flow ends. The engine records the raw result and usage. It compensates work with compensated handling and caches memoized results as usual. A discarded callback result stays in work history and contributes no step outputs or output folds. Once an item can no longer retry, the engine fails it before releasing its providers. A subsequent success for that failed item receives a rejection regardless of handling.
+An active item can succeed after its step or flow ends. The engine records the raw result and usage. It compensates work with compensated handling and caches memoized results as usual. For a discarded callback result, the engine keeps the raw outputs in work history and returns the rejection to the reporting system. Step outputs and Feed folds use accepted results. When retries are exhausted, the engine fails the item before releasing its providers. A subsequent success for that failed item receives a rejection regardless of handling.
 
 ### Memoization
 
@@ -669,7 +669,7 @@ MAYBE_DEACTIVATE():
     FOR each child flow: MAYBE_DEACTIVATE(child)
 ```
 
-A terminal flow has an outcome. A deactivated flow has also settled all work and compensation, and its parent can no longer request a rollback. A successful child therefore stays retained until its parent deactivates or settles its item.
+A terminal flow has an outcome. A flow deactivates once all work and compensation have settled and any parent has released it from rollback. A successful child therefore stays retained until its parent deactivates or settles its item.
 
 ## Feeds
 
@@ -723,7 +723,7 @@ STEP_METRICS(step, outcome):
         bind {step: step ID, value: result}, omitting the attribute on error
 ```
 
-Folds are permanent. A step without a compensator folds outputs at completion. A step with a compensator folds outputs from uncompensated work at deactivation. Folds include accepted outputs even when no consumer needed them. They exclude rejected results. A failed fold leaves the value and the flow as they were. Contributions apply in commit order, which can differ from step completion order, so a fold suits Feeds best when its result is independent of that order.
+Folds are permanent. A Feed folds accepted outputs independently of downstream use. Standard and memoized steps fold outputs at completion. Compensated steps fold outputs at deactivation for work that remains in effect, including work whose compensation failed. A failed fold preserves the current value and the flow continues. Contributions apply in commit order, which can differ from step completion order, so a fold suits Feeds best when its result is independent of that order.
 
 A metric attribute is a producer like an output, and its selector is an Argyll Expression. Outputs come from completed steps, while metrics come from completed steps, steps whose work failed, and steps a predicate or match gate skipped at runtime. A step can therefore handle another's failure or skip by reading its metrics. A nested-flow step folds its metrics after its children deactivate, since a child can still report usage after the step settles.
 
@@ -731,7 +731,7 @@ A metric attribute is a producer like an output, and its selector is an Argyll E
 
 Sources: [work-compensate.go](../engine/internal/engine/work-compensate.go), [goals.go](../engine/pkg/policy/goals.go).
 
-Compensation applies to steps that declare a compensator, including those in child flows. A failed step compensates its own succeeded work. A failed flow rolls back every step. Any other flow rolls back the steps its kept goals did not use, such as a late optional provider, a losing `first` or `last` candidate, or partial results discarded at expiry. Once a goal set fails, steps that no remaining fallback set can reach unwind while the fallback runs.
+Compensation applies to steps that declare a compensator, including those in child flows. A failed step compensates its own succeeded work. A failed flow rolls back every step. Other flows roll back unused work outside their retained goals, such as a late optional provider, a losing `first` or `last` candidate, or partial results discarded at expiry. Once a goal set fails, steps outside the reach of every remaining fallback set unwind while the fallback runs.
 
 ```text
 FLOW_ROLLS_BACK(step):
@@ -796,7 +796,7 @@ ON_COMPENSATION_RETRY(step, token):
 
 Rollback runs from consumers toward providers, one settled wave at a time, so a provider waits for all downstream work and compensation, including active siblings of a failed item.
 
-Use is derived from existing events as of each consumer's own position. A later value cannot alter a frozen choice, even when timestamps are equal. Values that decided a match or predicate skip in the kept goals' scope remain used even when a later step discards that branch. `ADVANCE_FLOW` starts ready consumers before it compensates, which releases losing providers in the same advance.
+Use is derived from existing events as of each consumer's own position. Event sequence fixes the choice when timestamps are equal. Values that decided a match or predicate skip in the kept goals' scope remain used even when a later step discards that branch. `ADVANCE_FLOW` starts ready consumers before it compensates, which releases losing providers in the same advance.
 
 ## Startup and recovery
 

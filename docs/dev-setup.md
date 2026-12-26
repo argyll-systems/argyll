@@ -1,4 +1,4 @@
-# Dev Setup
+# Development Setup
 
 This guide covers the local development loop for the goal-driven orchestrator, UI, and step services.
 
@@ -24,7 +24,7 @@ It also starts:
 
 Each service reaches only the services it uses, matching the Kubernetes chart's network policies. The gateway is the entry point, and the example step services reach the engine through it too.
 
-Docker Compose enables Keycloak authentication by default. Sign in through Keycloak to use the UI. Run `AUTH_PROVIDER=none docker compose up` to disable authentication for local development. That command starts without `ARGYLL_ADMIN_PASSWORD`.
+Docker Compose enables Keycloak authentication by default. Sign in through Keycloak to use the UI. For anonymous access during local development, run `AUTH_PROVIDER=none docker compose up`. In this mode `ARGYLL_ADMIN_PASSWORD` is optional.
 
 With authentication on, Compose starts once `ARGYLL_ADMIN_PASSWORD` is set, in `.env` or the shell. `ARGYLL_ADMIN_USER` names the admin and defaults to `admin`. Keycloak creates that admin, in the Argyll realm and the Keycloak admin console, when it first creates the realm. Sign in as the admin to add people and give them the `reader`, `operator`, `planner`, or `admin` role.
 
@@ -81,7 +81,7 @@ Docker Compose starts `agent-anthropic`, `agent-gemini`, `agent-bedrock`, and `a
 
 The Anthropic worker also accepts `ANTHROPIC_AUTH_TOKEN` in place of `ANTHROPIC_API_KEY` for gateways that expect a bearer token. The API key wins when both are set.
 
-The Gemini worker offers the Gemini API's text models as the `gemini` provider through the Interactions API. It lists every model that generates content and leaves out deprecated models and models that produce audio, images, video, or music. Each attempt keeps its conversation on the worker, so Google stores no interaction history. Effort settings map to Gemini thinking levels.
+The Gemini worker offers the Gemini API's text models as the `gemini` provider through the Interactions API. It lists every model that generates content and leaves out deprecated models and models that produce audio, images, video, or music. The worker keeps each conversation locally and disables interaction storage at Google. Effort settings map to Gemini thinking levels.
 
 The Bedrock worker offers the region's text models that support tool calling as the `bedrock` provider. It lists on-demand models and active inference profiles, leaving out retired models. Models that accept image input are included. Models that produce images, audio, video, speech, or embeddings are left out. Its role needs `bedrock:InvokeModel`, `bedrock:ListFoundationModels`, and `bedrock:ListInferenceProfiles`. It reads credentials from the standard AWS sources: environment variables such as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, shared config files with `AWS_PROFILE`, or an attached role. Set `AWS_BEARER_TOKEN_BEDROCK` to use a Bedrock API key instead. Set `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` and `AWS_ENDPOINT_URL_BEDROCK` to reach Bedrock through VPC endpoints.
 
@@ -93,9 +93,9 @@ The workers share the Go module in `workers/agent`. From the repository root, ru
 
 Run `make -C workers/agent refresh-anthropic-models`, `refresh-gemini-models`, `refresh-bedrock-models`, or `refresh-openai-models` to refresh that worker's bundled JSON from the provider's published information. Each command writes `model-prices.json`. Anthropic also writes `prefix-thresholds.json`, and Gemini, Bedrock, and OpenAI also write `model-capabilities.json`. Gemini prices change on published dates, and its refresh records the rates in effect on the day it runs. The bundled Bedrock prices are for `us-east-1`.
 
-The refresh commands are the only part of the workers that read public documentation. At runtime, workers use only provider APIs and local files. A refresh validates what it reads and replaces files only when every output is complete. The Gemini refresh records each model's thinking levels and leaves out media and deprecated models. The Bedrock refresh records supported and excluded models, effort levels, and long-context price tiers. It also reports the models it could not price. On Bedrock, Claude, Nova, and OpenAI models accept effort settings. An unsupported effort value fails the Step permanently.
+The refresh commands read public documentation, validate the data, and replace files once every output is complete. At runtime, workers use provider APIs and local files. The Gemini refresh records each model's thinking levels and leaves out media and deprecated models. The Bedrock refresh records supported and excluded models, effort levels, and long-context price tiers. It also reports the models it could not price. On Bedrock, Claude, Nova, and OpenAI models accept effort settings. An unsupported effort value fails the Step permanently.
 
-Gemini, Bedrock, and OpenAI list every text model their provider offers, leaving out the models their capability tables hide. New text models appear without a refresh. To change a model's listing, add it to `MODEL_CAPABILITIES` with a `provider/model` key. Set `hidden` to `true` to leave it out, or list its `efforts`. For the OpenAI worker, set `endpoint` to `responses` to use the Responses API instead of Chat Completions. Set `typed_tools` to `true` for a model whose tool schemas need a type on every property. Arguments whose schemas allow multiple types, arbitrary values, or arbitrary object keys then travel as JSON-encoded strings. The worker decodes them before calling the tool. `MODEL_CAPABILITIES`, `MODEL_PRICES`, and `PREFIX_THRESHOLDS` take a file path or an inline JSON object. Workers ask the model for text and tool calls, and prompt it until it returns one final result.
+Gemini, Bedrock, and OpenAI list every text model their provider offers, leaving out the models their capability tables hide. New text models appear automatically. To change a model's listing, add it to `MODEL_CAPABILITIES` with a `provider/model` key. Set `hidden` to `true` to leave it out, or list its `efforts`. For the OpenAI worker, set `endpoint` to `responses` to switch from Chat Completions to the Responses API. Set `typed_tools` to `true` for a model whose tool schemas need a type on every property. Arguments whose schemas allow multiple types, arbitrary values, or arbitrary object keys then travel as JSON-encoded strings. The worker decodes them before calling the tool. `MODEL_CAPABILITIES`, `MODEL_PRICES`, and `PREFIX_THRESHOLDS` take a file path or an inline JSON object. Workers ask the model for text and tool calls, and prompt it until it returns one final result.
 
 A long chat condenses its older messages into a summary and keeps its latest messages word for word. `CHAT_COMPACT_TOKENS` sets how large the older messages grow before that happens, roughly 2,000 tokens by default. The worker measures them as sent, actions included, at four bytes per token. `CHAT_KEEP_MESSAGES` sets how many recent messages stay word for word, 4 by default. `CHAT_MAX_TOKENS` caps the output tokens of each chat model turn, 4096 by default. Set it within the output limit of every model the worker offers for chat. Each setting takes a positive whole number.
 
@@ -130,7 +130,7 @@ Each Agent worker includes rates for its provider. To replace a model's rates or
 
 Automated tests, including `make test` and GitHub Actions, use local provider and MCP fixtures. They must not require live provider access or credentials. The `argyll-agent-check` command is a separate, explicitly invoked live check and must not be added to automated test targets.
 
-Capability responses include discovery `problems` alongside available providers. The Step editor shows these failures with their source and status instead of presenting an empty picker without an explanation. Worker logs retain the underlying error as well.
+Capability responses include discovery `problems` alongside available providers. The Step editor shows the source and status of each failure. Worker logs retain the underlying error as well.
 
 ## UI dev loop
 
@@ -149,7 +149,7 @@ Use a disposable engine with a configured model. In a Sales Space, give a Custom
 1. “Our customer risk score is a whole number from 0 through 100. Just keep that in mind for now.”
 2. “Create an agent that gives Carol a risk score of 100 and everyone else 50. Reserve stock only when that score is below 80.”
 
-Check the catalog after each turn. The first turn should write nothing. The new Agent Step should use the chat provider and model, read `user_info.name` from the existing input and output a distinct Attribute with an integer Schema bounded by 0 and 100. Survey's `risk_score` must remain untyped. Reserve stock should require the new Attribute with a `match` of `value < 80`. Preview the reservation plan in Sales with empty init and confirm it includes the lookup and scoring Steps without requiring an external name or score.
+Check the catalog after each turn. The catalog should stay unchanged during the first turn. The new Agent Step should use the chat provider and model, read `user_info.name` from the existing input and output a distinct Attribute with an integer Schema bounded by 0 and 100. Survey's `risk_score` must remain untyped. Reserve stock should require the new Attribute with a `match` of `value < 80`. Preview the reservation plan in Sales with empty init and confirm the plan obtains the name and score from the lookup and scoring Steps.
 
 ## Step service dev loop
 

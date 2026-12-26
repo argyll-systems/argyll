@@ -1,5 +1,6 @@
 """Payment processor step - async payment processing."""
 
+import logging
 import os
 import random
 import threading
@@ -7,7 +8,7 @@ import time
 from datetime import datetime
 
 from argyll import AsyncContext, Client, ResultRejectedError, StepContext
-from argyll.errors import HTTPError
+from argyll.errors import HTTPError, WebhookError
 
 ARGYLL_URL = os.getenv("ARGYLL_URL", "http://localhost:8080")
 
@@ -76,6 +77,13 @@ def handle_payment(ctx: StepContext, args: dict) -> dict:
             async_ctx.success(result, retry_until_delivered=True)
         except ResultRejectedError:
             refund_payment(ctx, result)
+        except WebhookError:
+            logging.error(
+                "Payment report unresolved. No refund issued. "
+                "Reconcile payment_id=%s token=%s",
+                result["payment_result"]["payment_id"],
+                token,
+            )
         finally:
             with payments_lock:
                 reporting.remove(token)

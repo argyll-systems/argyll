@@ -171,8 +171,8 @@ components:
     ChatAction:
       type: object
       description: |
-        Where the web UI goes for this reply. An action only navigates and
-        never changes the engine.
+        Navigation target for this reply. The web UI opens the target while
+        preserving engine state.
 
         - `open_overview` shows the overview, in `space_id` when set
         - `open_flow` shows the Flow `flow_id`

@@ -13,9 +13,9 @@ info:
       and stop when `timeout` elapses
     - Offer the model only the allowed tools of the listed MCP servers
     - Respond with exactly the Step's mapped output names
-    - Report the token counts the provider returned, never estimates, on every
-      outcome, failures included
-    - Keep no conversation state between attempts
+    - Use the provider's reported token counts as the sole source of usage
+      for every outcome, including failures
+    - Start each attempt with a fresh conversation
 
     When authentication is enabled, the engine calls `/invoke` with a
     service-account bearer token. The route requires the `admin` role because
@@ -155,8 +155,9 @@ paths:
         its provider API supports, and its default provider when an API key is
         set. Models come from each provider's model listing API. If discovery
         fails, the worker returns any models already retrieved and includes the
-        failure in `problems`. An unreachable MCP server is listed without tools
-        and with a discovery problem. Problems identify their source in `instance`.
+        failure in `problems`. For an unreachable MCP server, the worker lists
+        the server, omits its tools, and reports the discovery problem.
+        Problems identify their source in `instance`.
       operationId: listCapabilities
       responses:
         "200":

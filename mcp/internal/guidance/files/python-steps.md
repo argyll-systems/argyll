@@ -21,3 +21,4 @@ Async step:
 - Add with_async_invoke().
 - In the handler, create AsyncContext from the webhook URL in ctx.metadata, which is populated from the Argyll-Webhook-URL header, start background work, and call success or fail.
 - Return {} immediately from the handler.
+- For continued delivery on transient errors, call `async_ctx.success(outputs, retry_until_delivered=True)` in the background worker. Catch `ResultRejectedError` before `WebhookError`. Undo rejected work idempotently. For other delivery errors, log the work token for reconciliation and keep the callback URL secret.

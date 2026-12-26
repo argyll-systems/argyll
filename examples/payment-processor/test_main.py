@@ -37,13 +37,17 @@ def payment(monkeypatch):
 
 
 @pytest.mark.parametrize("rejected_on_retry", [False, True])
-def test_rejected_payment(payment, rejected_on_retry):
+def test_rejected_payment(payment, rejected_on_retry, caplog):
     ctx, args = payment
     with patch.object(AsyncContext, "success") as report:
         if rejected_on_retry:
-            report.side_effect = WebhookError("undelivered")
-            with pytest.raises(WebhookError):
-                main.handle_payment(ctx, args)
+            report.side_effect = WebhookError(ctx.metadata["webhook_url"])
+            main.handle_payment(ctx, args)
+            token = ctx.metadata["work_token"]
+            payment_id = main.payments[token]["payment_result"]["payment_id"]
+            assert "Payment report unresolved. No refund issued." in caplog.text
+            assert f"payment_id={payment_id} token={token}" in caplog.text
+            assert ctx.metadata["webhook_url"] not in caplog.text
             assert not main.refunds
         report.side_effect = ResultRejectedError("discarded")
         main.handle_payment(ctx, args)
@@ -51,9 +55,9 @@ def test_rejected_payment(payment, rejected_on_retry):
     assert main.refunds == {ctx.metadata["work_token"]}
 
 
-@pytest.mark.parametrize("status", [200, 409])
+@pytest.mark.parametrize("status", [200, 400, 409])
 @responses.activate
-def test_interrupted_report(monkeypatch, payment, status):
+def test_interrupted_report(monkeypatch, payment, status, caplog):
     ctx, args = payment
     token = ctx.metadata["work_token"]
     url = ctx.metadata["webhook_url"]
@@ -77,4 +81,5 @@ def test_interrupted_report(monkeypatch, payment, status):
     assert len(responses.calls) == 5
     assert len({call.request.body for call in responses.calls}) == 1
     assert main.refunds == ({token} if status == 409 else set())
+    assert ("Payment report unresolved" in caplog.text) == (status == 400)
     assert not main.reporting

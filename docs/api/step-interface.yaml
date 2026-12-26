@@ -38,9 +38,9 @@ paths:
         a flattened JSON object using invocation-mapped field names.
 
         An invocation receives the step's input arguments. The configured method
-        may be `GET`, `POST`, `PUT`, or `DELETE`. `GET` and `DELETE` send no
-        body and carry their data in endpoint placeholders. Invocations of a
-        `mode: async` action also receive `Argyll-Webhook-URL` and complete
+        may be `GET`, `POST`, `PUT`, or `DELETE`. `GET` and `DELETE` use an
+        empty body and carry their data in endpoint placeholders. An action
+        with `mode: async` also receives `Argyll-Webhook-URL` and completes
         later by POSTing to that URL.
 
         A compensation call undoes a succeeded work item when its step fails,

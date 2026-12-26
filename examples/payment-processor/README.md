@@ -10,6 +10,7 @@ Async payment processor step example using the Argyll Python SDK.
 - **Rich metadata** - Returns payment ID, timestamps, status
 - **Compensation** - Refunds a completed payment on engine rollback or an explicit result rejection. Repeated reports use the same work token to prevent duplicate refunds.
 - **Delivery** - Retries the same result after connection failures, HTTP 408, 429 or 5xx, with delays capped at 30 seconds. The example keeps payments and pending reports in memory. Restarting the process loses them.
+- **Reconciliation** - If delivery ends with the payment report still unresolved, the processor logs the payment ID and work token for investigation and leaves the charge in place.
 
 ## Inputs
 

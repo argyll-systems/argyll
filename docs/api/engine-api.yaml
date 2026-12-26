@@ -600,7 +600,7 @@ paths:
         Lists providers routed to available workers, with their models and MCP
         servers. The response includes discovery problems for unavailable workers,
         providers, or MCP servers alongside any available results. An empty provider
-        list with problems reports discovery failure, not an empty configuration.
+        list with problems indicates a discovery failure.
       operationId: listAgentCapabilities
       tags:
         - Agents
@@ -1178,9 +1178,9 @@ paths:
         step and attribute from earlier attempts. Required inputs are the
         union across all sets, so every set is startable.
 
-        If a flow with this ID already exists, nothing new is planned or
-        started. The request succeeds when its goals and init match that
-        flow's, and returns a conflict when they don't.
+        For an existing flow ID, the engine compares the supplied goals and
+        init with the original request. A match returns success for the
+        existing flow. A mismatch returns a conflict.
       operationId: createFlow
       tags:
         - Flows
@@ -1238,8 +1238,7 @@ paths:
 
         Start a new flow that executes the supplied execution plan exactly as
         given. The plan may come from Argyll's planner, another planner, or
-        be written by hand. Its `init` holds the flow's initial values, and
-        nothing in the plan is recomputed.
+        be written by hand. Its `init` holds the flow's initial values.
 
         Before starting the Flow, the engine checks the entire plan tree.
         Goals must be planned or excluded. Edges and Feed sources must
@@ -1258,9 +1257,9 @@ paths:
         A parent can pass an optional value to a required child input.
         The engine checks those inputs when the child starts.
 
-        If a flow with this ID already exists, nothing new is started. The
-        request succeeds when its plan matches the one that flow started
-        with, and returns a conflict when it doesn't.
+        For an existing flow ID, the engine compares the supplied plan with
+        the original plan. A match returns success for the existing flow.
+        A mismatch returns a conflict.
       operationId: startPlan
       tags:
         - Flows
@@ -1402,8 +1401,7 @@ paths:
         to `completed` or `failed` when `flow_deactivated` is recorded. Use
         `GET /engine/flows/{flow_id}` or terminal flow events to observe and act
         on an outcome before deactivation. This indexed endpoint reports final
-        status only after remaining work can no longer produce external side
-        effects.
+        status at deactivation, after work and compensation settle.
       operationId: getFlowStatus
       tags:
         - Flows
@@ -1830,10 +1828,10 @@ paths:
         Server messages always carry both parts, so catalog events arrive as
         `["catalog", "_"]`.
 
-        Each ID selects one aggregate. `["flow"]` is not a wildcard. Omitted or
-        empty `aggregate_ids` selects all aggregates. A subscription names up
-        to 1000 aggregate IDs. Malformed IDs and empty components prevent the
-        subscription from being registered.
+        Each ID selects one aggregate. Flow subscriptions require both the
+        type and the flow ID. The server rejects `["flow"]`, malformed IDs,
+        and empty components. To select all aggregates, omit `aggregate_ids`
+        or send an empty array. A subscription names up to 1000 aggregate IDs.
 
         ## Event Filtering
 
@@ -1877,9 +1875,8 @@ paths:
 
         For flow lifecycle consumers, `flow_completed` and `flow_failed`
         establish an outcome that callers can use immediately.
-        `flow_deactivated` is emitted later, once no pending, active, or
-        compensating work can still produce external side effects and no parent
-        flow can still order a rollback.
+        The engine emits `flow_deactivated` once all work and compensation
+        have settled and any parent flow has released the flow.
       operationId: connectWebSocket
       tags:
         - WebSocket
@@ -1914,7 +1911,7 @@ components:
         details:
           type: object
           description: |
-            Informational subsystem status that does not affect overall health
+            Subsystem status reported separately from overall health
           additionalProperties: true
 
     CatalogState:
@@ -2097,7 +2094,7 @@ components:
           description: |
             - `healthy`: Step's health check passed
             - `unhealthy`: Step's health check failed
-            - `unknown`: Health check has not been performed yet
+            - `unknown`: Awaiting the first health check
         error:
           type: string
           description: Error message if status is unhealthy
@@ -2188,11 +2185,11 @@ components:
           description: |
             Optional script-based predicate evaluated once per candidate Work
             Item, after `for_each` expansion and before any work is created.
-            Without `for_each`, there is one candidate. False excludes an item.
-            If every candidate is rejected, the Step is skipped. Accepted items
-            are not evaluated again on dispatch, retry, or recovery. Errors fail
-            the Step before any work starts. An empty expansion completes
-            without evaluating the Predicate or creating work.
+            By default there is one candidate. Argyll creates Work Items for
+            candidates that pass the Predicate and reuses those decisions on
+            dispatch, retry, and recovery. If every candidate fails the test,
+            Argyll skips the Step. An evaluation error fails the Step before
+            work starts. An empty expansion completes the Step immediately.
         handling:
           type: string
           enum: [standard, memoized, compensated]
@@ -2343,25 +2340,23 @@ components:
             matches. A declared empty init list leaves nothing to match, so
             `none` opens and the others close. A closed gate skips the Step.
 
-            On an `optional` input the match only filters. Candidates that fail
-            are treated as absent, and the collection policy applies to the
-            matching ones, with the default as its fallback.
+            On an `optional` input, the collection policy applies to matching
+            candidates, with the configured default as its fallback.
 
             On a `feed` the match tests the Feed's captured value, and a failure
             skips the Step.
 
             A match evaluation error fails the consuming Step.
 
-            With `for_each`, Work Items expand from the matched candidates, so a
-            predicate that matches nothing yields none.
+            With `for_each`, Work Items expand from the matching candidates.
 
             The planner decides a gate only from values fixed when it plans,
             which are init values and captured Feed values. A Step that is not a
             goal and whose gate is already closed is excluded and reported as
             blocked. A goal whose gate is already closed stays in the plan and
             skips, and the planner leaves out the providers of its other inputs.
-            A gate that depends on runtime values is decided when the Flow runs,
-            and its skip does not change the plan.
+            A gate that depends on runtime values is decided when the Flow
+            runs. The Flow keeps its original plan when a Step skips.
         compensated:
           type: boolean
           default: false
@@ -2420,7 +2415,7 @@ components:
           description: |
             How upstream provider outputs are resolved (same values as
             RequiredConfig). The complete collection policy must be satisfied
-            before expiry. Partial values do not replace the default on timeout.
+            before expiry. On timeout, partial collections use the fallback.
           enum:
             - first
             - last
@@ -2450,11 +2445,11 @@ components:
           description: |
             Maximum inactivity gap in milliseconds, starting when all required
             inputs are satisfied. Each value arriving before expiry resets this
-            input's window while collection is still pending. Provider
-            completion without a value does not reset it. Expired windows never
-            reopen, even if another optional input keeps the step pending or the
-            engine restarts. Zero or omission means no waiting: use only inputs
-            already satisfied when the required inputs became ready.
+            input's window while collection is still pending. A provider that
+            finishes with zero values leaves the deadline in place. Expiry is
+            final, including across engine restarts and waits for other inputs.
+            The default deadline of zero evaluates the collection policy as
+            soon as the required inputs become ready.
           minimum: 0
           default: 0
           example: 2000
@@ -2593,8 +2588,8 @@ components:
             are `GET`, `POST`, `PUT`, and `DELETE`. Defaults to `POST` when
             omitted.
 
-            Invoke `GET` requests carry no body. Compensation `GET` and `DELETE`
-            requests carry no body. Other requests carry JSON.
+            Invocation `GET` requests and compensation `GET` and `DELETE`
+            requests use an empty body. Other requests carry JSON.
           enum:
             - GET
             - POST
@@ -3137,9 +3132,9 @@ components:
         children:
           type: object
           description: |
-            Map of flow step ID to its precomputed child execution plan. Present
-            only for included flow steps. Child plans are compiled when the
-            parent plan is created and do not replan at child start time.
+            Map of included flow step IDs to their child execution plans.
+            The engine compiles each child plan with the parent plan and
+            uses that saved plan when the child starts.
           additionalProperties:
             $ref: "#/components/schemas/ExecutionPlan"
         attributes:
@@ -3180,9 +3175,8 @@ components:
     ExcludedSteps:
       type: object
       description: |
-        Steps that were considered during dependency resolution but not included
-        in the plan. Only steps reachable from the goal set are represented
-        here. Unrelated catalog steps are not included.
+        Steps the planner ruled out while tracing dependencies from the goal
+        set, grouped by the reason for each decision.
       properties:
         missing:
           type: object
@@ -3647,9 +3641,10 @@ components:
           type: boolean
           default: false
           description: |
-            A standard callback succeeded after the Step or Flow ended. The
-            raw outputs remain in work history and do not supply Step outputs
-            or Feed folds. The reporting system owns cleanup.
+            The engine rejected a late success callback for a standard Step
+            after the Step or Flow ended. It keeps the raw outputs in work
+            history. Step outputs and Feed folds use accepted results.
+            The reporting system owns cleanup.
         callbacks:
           type: array
           items:
