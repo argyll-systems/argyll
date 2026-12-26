@@ -10,7 +10,7 @@ import (
 )
 
 // TestForEachWorkItems verifies that a required input with for_each and
-// collect:all fans out one work item per collected provider value and
+// collect:all fans out one Work Item per collected provider value and
 // aggregates outputs correctly
 func TestForEachWorkItems(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {

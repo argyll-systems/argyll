@@ -9,8 +9,8 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// TestScriptStepError verifies that script steps that throw errors fail gracefully and cause the
-// flow to fail
+// TestScriptStepError verifies that Script Steps that throw errors fail gracefully and cause the
+// Flow to fail
 func TestScriptStepError(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
@@ -81,8 +81,8 @@ func TestScriptStepError(t *testing.T) {
 	})
 }
 
-// TestScriptStepErrorLua verifies that Lua script steps that throw errors fail gracefully and cause
-// the flow to fail
+// TestScriptStepErrorLua verifies that Lua Script Steps that throw errors fail gracefully and cause
+// the Flow to fail
 func TestScriptStepErrorLua(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())

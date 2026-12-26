@@ -15,7 +15,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// inliner replaces the internal references of one schema document with the schemas they name.
+// inliner replaces the internal references of one Schema document with the Schemas they name.
 // active holds the references being resolved, so a cycle widens to any value
 type inliner struct {
 	root   any
@@ -24,10 +24,10 @@ type inliner struct {
 }
 
 const (
-	// valueSchemaURL locates a schema document while it compiles
+	// valueSchemaURL locates a Schema document while it compiles
 	valueSchemaURL = "urn:argyll:value-schema"
 
-	// maxInlinedNodes bounds an inlined schema, since references reused across fields multiply it
+	// maxInlinedNodes bounds an inlined Schema, since references reused across fields multiply it
 	maxInlinedNodes = 10_000
 )
 
@@ -73,7 +73,7 @@ func (i *inliner) inlineRef(n map[string]any, ref string) any {
 	return map[string]any{"allOf": []any{resolved, siblings}}
 }
 
-// inlineKeywords inlines the keywords of a schema object, leaving out references and definitions
+// inlineKeywords inlines the keywords of a Schema object, leaving out references and definitions
 func (i *inliner) inlineKeywords(n map[string]any) map[string]any {
 	res := make(map[string]any, len(n))
 	for k, v := range n {
@@ -85,7 +85,7 @@ func (i *inliner) inlineKeywords(n map[string]any) map[string]any {
 }
 
 // inlineSchema decodes a Schema with its internal references inlined, so the result keeps its
-// meaning wherever another schema embeds it
+// meaning wherever another Schema embeds it
 func inlineSchema(s *api.Schema) (any, error) {
 	var root any
 	if err := json.Unmarshal(s.Schema, &root); err != nil {
@@ -139,8 +139,8 @@ func pointerStep(node any, part string) (any, bool) {
 	}
 }
 
-// inputValueSchema describes the value a Step receives: an array of the Attribute's schema for
-// collect all or some, and the schema itself otherwise, including each for_each item
+// inputValueSchema describes the value a Step receives: an array of the Attribute's Schema for
+// collect all or some, and the Schema itself otherwise, including each for_each item
 func inputValueSchema(st *api.Step, name api.Name, schemas api.Schemas) (any, error) {
 	attr := st.Attributes[name]
 	s, ok := schemas[name]
@@ -167,13 +167,13 @@ func outputValueSchema(st *api.Step, name api.Name, schemas api.Schemas) (any, e
 	return inlineSchema(s)
 }
 
-// hasSelector reports a mapping selector, which reshapes the value beyond its Attribute's schema
+// hasSelector reports a Mapping Selector, which reshapes the value beyond its Attribute's Schema
 func hasSelector(attr *api.AttributeSpec) bool {
 	m := attr.Mapping()
 	return m != nil && m.Selector != nil
 }
 
-// compileValueSchema compiles the schema as registered, so its references resolve exactly
+// compileValueSchema compiles the Schema as registered, so its references resolve exactly
 func compileValueSchema(s *api.Schema) (*jsonschema.Schema, error) {
 	res, err := jsonschema.UnmarshalJSON(bytes.NewReader(s.Schema))
 	if err != nil {
@@ -212,7 +212,7 @@ func checkOutputs(
 	return ""
 }
 
-// schemasKey distinguishes cached schemas by the plan's Schemas as well as the Step
+// schemasKey distinguishes cached Schemas by the plan's Schemas as well as the Step
 func schemasKey(stepKey string, schemas api.Schemas) (string, error) {
 	if len(schemas) == 0 {
 		return stepKey, nil

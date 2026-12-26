@@ -12,7 +12,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// AsyncContext provides functionality to manage asynchronous step execution and embeds StepContext
+// AsyncContext provides functionality to manage asynchronous Step execution and embeds StepContext
 // with the webhook URL for result delivery
 type AsyncContext struct {
 	StepContext
@@ -52,7 +52,7 @@ func NewAsyncContext(ctx StepContext) (*AsyncContext, error) {
 	}, nil
 }
 
-// Success marks an async step as successfully completed with the given outputs. ErrResultRejected
+// Success marks an async Step as successfully completed with the given outputs. ErrResultRejected
 // means the engine discarded them, and the caller must undo the work itself
 func (c *AsyncContext) Success(outputs api.Args) error {
 	return c.sendWebhook(api.JSONContentType, outputs)
@@ -63,23 +63,23 @@ func (c *AsyncContext) Complete(outputs api.Args) error {
 	return c.Success(outputs)
 }
 
-// Fail marks the async step as failed with the given error
+// Fail marks the async Step as failed with the given error
 func (c *AsyncContext) Fail(err error) error {
 	problem := api.NewProblem(http.StatusUnprocessableEntity, err.Error())
 	return c.sendWebhook(api.ProblemJSONContentType, problem)
 }
 
-// FlowID returns the flow ID for this async context
+// FlowID returns the Flow ID for this async context
 func (c *AsyncContext) FlowID() string {
 	return string(c.StepContext.FlowID())
 }
 
-// StepID returns the step ID for this async context
+// StepID returns the Step ID for this async context
 func (c *AsyncContext) StepID() string {
 	return string(c.StepContext.StepID())
 }
 
-// WebhookURL returns the webhook URL for delivering step results
+// WebhookURL returns the webhook URL for delivering Step results
 func (c *AsyncContext) WebhookURL() string {
 	return c.webhookURL
 }

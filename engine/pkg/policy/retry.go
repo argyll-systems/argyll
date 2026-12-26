@@ -8,19 +8,19 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// RetryStartAction describes what retry task handling should do with a work item when its scheduled
+// RetryStartAction describes what retry task handling should do with a Work Item when its scheduled
 // retry callback fires
 type RetryStartAction int
 
 const (
-	// RetryStartIgnore means the work item is already in a state retry handling should not touch
+	// RetryStartIgnore means the Work Item is already in a state retry handling should not touch
 	RetryStartIgnore RetryStartAction = iota
 
 	// RetryStartWait means retry handling should schedule another callback at the returned time,
-	// which is the work item's pending retry timestamp
+	// which is the Work Item's pending retry timestamp
 	RetryStartWait
 
-	// RetryStartCheckPending means pending work may start only after normal predicate and
+	// RetryStartCheckPending means pending work may start only after normal Predicate and
 	// parallelism checks are applied by the executor
 	RetryStartCheckPending
 )
@@ -66,8 +66,8 @@ func RetryableHTTPStatus(status int) bool {
 	return status == http.StatusRequestTimeout || status == http.StatusTooManyRequests
 }
 
-// RetryStartDecision classifies retry task handling for a work item at the supplied time. It keeps
-// the state/timestamp policy separate from executor concerns such as predicates, dispatch locality,
+// RetryStartDecision classifies retry task handling for a Work Item at the supplied time. It keeps
+// the state/timestamp policy separate from executor concerns such as Predicates, dispatch locality,
 // and event raising
 func RetryStartDecision(work *api.WorkState, when time.Time) (RetryStartAction, time.Time) {
 	if !WorkPending(work.Status) {
@@ -79,7 +79,7 @@ func RetryStartDecision(work *api.WorkState, when time.Time) (RetryStartAction, 
 	return RetryStartCheckPending, time.Time{}
 }
 
-// RecoverableDeadline returns when recovery should schedule a work item for retry handling. Only
+// RecoverableDeadline returns when recovery should schedule a Work Item for retry handling. Only
 // pending work qualifies, at NextRetryAt when one exists, with active-step pending work also
 // recoverable immediately
 func RecoverableDeadline(

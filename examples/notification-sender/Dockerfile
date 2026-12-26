@@ -24,7 +24,7 @@ RUN go mod edit -replace github.com/argyll-systems/argyll/sdk/go=../../sdk/go
 ENV GOFLAGS=-mod=mod
 RUN go mod download
 
-# Generate the step adapters
+# Generate the Step adapters
 RUN go generate ./...
 
 # Build the executable

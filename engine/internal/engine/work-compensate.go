@@ -55,7 +55,7 @@ func (r compRuntime) FailWork(tkn api.Token, cause error) error {
 	return r.engine.FailCompensation(r.flowStep(), tkn, errorText(cause))
 }
 
-// compensateFlow unwinds one wave in reverse dependency order, re-entered after every flow advance
+// compensateFlow unwinds one wave in reverse dependency order, re-entered after every Flow advance
 // and compensation outcome to drive the next
 func (tx *flowTx) compensateFlow() error {
 	fl := tx.Value()
@@ -75,7 +75,7 @@ func (tx *flowTx) compensateFlow() error {
 	return nil
 }
 
-// nextCompensationWave returns the steps with succeeded work that no step still running or awaiting
+// nextCompensationWave returns the Steps with succeeded work that no Step still running or awaiting
 // compensation depends on
 func (tx *flowTx) nextCompensationWave(fl *api.FlowState) ([]api.StepID, error) {
 	pending := util.Set[api.StepID]{}
@@ -89,7 +89,7 @@ func (tx *flowTx) nextCompensationWave(fl *api.FlowState) ([]api.StepID, error) 
 		if !ok || !rollsBack(sid) {
 			continue
 		}
-		// A step still running may yet succeed or read upstream values, so it holds back its own
+		// A Step still running may yet succeed or read upstream values, so it holds back its own
 		// wave and every provider's
 		if policy.CountActiveWorkItems(ex.WorkItems) > 0 ||
 			policy.StepActive(ex.Status) && !policy.FlowTerminal(fl.Status) {
@@ -445,7 +445,7 @@ func (tx *flowTx) raiseCompRetryScheduled(args raiseCompRetryScheduledArgs) erro
 }
 
 // compensationPending reports whether succeeded work still owes an unstarted compensation, which a
-// terminal flow must not deactivate out from under
+// terminal Flow must not deactivate out from under
 func (tx *flowTx) compensationPending(fl *api.FlowState) (bool, error) {
 	if !hasCompensatableWork(fl) {
 		return false, nil

@@ -1,6 +1,6 @@
 import type { Goals } from "./types";
 
-// GoalSets lists a goal chain's sets in the order they are attempted, the
+// GoalSets lists a Goal chain's sets in the order they are attempted, the
 // shape the editors work with
 export type GoalSets = string[][];
 

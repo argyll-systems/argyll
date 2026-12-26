@@ -10,7 +10,7 @@ import (
 	"github.com/argyll-systems/argyll/sdk/go/convert"
 )
 
-// EmbedInvoke adapts a native function to a step handler an embedded engine runs in process,
+// EmbedInvoke adapts a native function to a Step handler an embedded engine runs in process,
 // converting its values in memory
 func EmbedInvoke[I, O any](
 	in convert.Converter[I], out convert.Converter[O], fn func(I) (O, error),
@@ -105,7 +105,7 @@ func embedMetadata(rt step.Runtime, tkn api.Token) api.Metadata {
 	})
 }
 
-// embedArgs adds the meta attributes an engine would otherwise put in the request body
+// embedArgs adds the meta Attributes an engine would otherwise put in the request body
 func embedArgs(st *api.Step, inputs api.Args, meta api.Metadata) map[string]any {
 	res := membersOf(inputs)
 	for name, attr := range st.Attributes {

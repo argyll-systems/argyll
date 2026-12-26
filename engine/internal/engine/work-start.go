@@ -15,7 +15,7 @@ import (
 )
 
 type (
-	// ExecContext holds the context for a single step execution
+	// ExecContext holds the context for a single Step execution
 	ExecContext struct {
 		engine  *Engine
 		step    *api.Step
@@ -27,7 +27,7 @@ type (
 		stepID  api.StepID
 	}
 
-	// MultiArgs maps attribute names to value arrays for parallel execution
+	// MultiArgs maps Attribute names to value arrays for parallel execution
 	MultiArgs map[api.Name][]any
 )
 
@@ -40,12 +40,12 @@ var (
 	ErrMatchEvalFailed        = errors.New("match evaluation failed")
 )
 
-// FlowID returns the ID of the Flow the step runs in
+// FlowID returns the ID of the Flow the Step runs in
 func (e *ExecContext) FlowID() api.FlowID {
 	return e.flowID
 }
 
-// StepID returns the ID of the executing step
+// StepID returns the ID of the executing Step
 func (e *ExecContext) StepID() api.StepID {
 	return e.stepID
 }
@@ -60,12 +60,12 @@ func (e *ExecContext) Schemas() api.Schemas {
 	return e.schemas
 }
 
-// UpdateHealth records the step's health along with what caused it
+// UpdateHealth records the Step's health along with what caused it
 func (e *ExecContext) UpdateHealth(s api.HealthStatus, cause error) error {
 	return e.engine.UpdateStepHealth(e.stepID, s, errorText(cause))
 }
 
-// CallbackSecret returns the secret that authorizes callbacks for a work item
+// CallbackSecret returns the secret that authorizes callbacks for a Work Item
 func (e *ExecContext) CallbackSecret(tkn api.Token) string {
 	return e.secrets[tkn]
 }

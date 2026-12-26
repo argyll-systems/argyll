@@ -10,28 +10,28 @@ import (
 )
 
 type (
-	// CreateFlowRequest contains parameters for starting a new flow
+	// CreateFlowRequest contains parameters for starting a new Flow
 	CreateFlowRequest struct {
 		ExecutionPlanRequest
 		ID   FlowID `json:"id"`
 		Tags Tags   `json:"tags,omitempty"`
 	}
 
-	// StartPlanRequest contains an execution plan to start as a new flow
+	// StartPlanRequest contains an Execution Plan to start as a new Flow
 	StartPlanRequest struct {
 		Plan *ExecutionPlan `json:"plan"`
 		ID   FlowID         `json:"id"`
 		Tags Tags           `json:"tags,omitempty"`
 	}
 
-	// ExecutionPlanRequest contains parameters for creating an execution plan
+	// ExecutionPlanRequest contains parameters for creating an Execution Plan
 	ExecutionPlanRequest struct {
 		Init    InitArgs `json:"init"`
 		SpaceID SpaceID  `json:"space_id,omitempty"`
 		Goals   Goals    `json:"goals"`
 	}
 
-	// FlowStartedResponse is returned when a flow start succeeds
+	// FlowStartedResponse is returned when a Flow start succeeds
 	FlowStartedResponse struct {
 		Message string `json:"message"`
 		FlowID  FlowID `json:"flow_id"`
@@ -46,7 +46,7 @@ type (
 		Limit    int          `json:"limit,omitempty"`
 	}
 
-	// QueryFlowsResponse contains a list of flow summaries
+	// QueryFlowsResponse contains a list of Flow summaries
 	QueryFlowsResponse struct {
 		NextCursor string            `json:"next_cursor,omitempty"`
 		Flows      []*QueryFlowsItem `json:"flows"`
@@ -54,7 +54,7 @@ type (
 		HasMore    bool              `json:"has_more,omitempty"`
 	}
 
-	// QueryFlowsItem provides summary information about a flow
+	// QueryFlowsItem provides summary information about a Flow
 	QueryFlowsItem struct {
 		ID        FlowID     `json:"id"`
 		Status    FlowStatus `json:"status"`
@@ -63,25 +63,25 @@ type (
 		Error     string     `json:"error,omitempty"`
 	}
 
-	// FlowStatusResponse provides the minimal flow status payload
+	// FlowStatusResponse provides the minimal Flow status payload
 	FlowStatusResponse struct {
 		ID     FlowID     `json:"id"`
 		Status FlowStatus `json:"status"`
 	}
 
-	// StepRegisteredResponse is returned when a step registration succeeds
+	// StepRegisteredResponse is returned when a Step registration succeeds
 	StepRegisteredResponse struct {
 		Step    *Step  `json:"step"`
 		Message string `json:"message"`
 	}
 
-	// StepsListResponse contains a list of registered steps
+	// StepsListResponse contains a list of registered Steps
 	StepsListResponse struct {
 		Steps []*Step `json:"steps"`
 		Count int     `json:"count"`
 	}
 
-	// SpaceRegisteredResponse is returned when a space write succeeds
+	// SpaceRegisteredResponse is returned when a Space write succeeds
 	SpaceRegisteredResponse struct {
 		Space   Space  `json:"space"`
 		Message string `json:"message"`
@@ -93,7 +93,7 @@ type (
 		StepIDs []StepID `json:"step_ids"`
 	}
 
-	// SpacesListResponse contains a list of spaces
+	// SpacesListResponse contains a list of Spaces
 	SpacesListResponse struct {
 		Spaces []Space `json:"spaces"`
 		Count  int     `json:"count"`
@@ -142,7 +142,7 @@ type (
 	}
 )
 
-// Request size limits for starting and planning flows
+// Request size limits for starting and planning Flows
 const (
 	MaxFlowIDLen = 256
 	MaxGoalCount = 64
@@ -160,7 +160,7 @@ var (
 	ErrTooManyTags   = errors.New("too many tags")
 )
 
-// Sanitized returns the request, or a copy with its flow ID and every ID it references sanitized
+// Sanitized returns the request, or a copy with its Flow ID and every ID it references sanitized
 func (r *CreateFlowRequest) Sanitized() *CreateFlowRequest {
 	if r == nil {
 		return &CreateFlowRequest{}
@@ -176,7 +176,7 @@ func (r *CreateFlowRequest) Sanitized() *CreateFlowRequest {
 	return res
 }
 
-// Validate checks that the request has a valid flow ID and at least one goal
+// Validate checks that the request has a valid Flow ID and at least one Goal
 func (r *CreateFlowRequest) Validate() error {
 	if err := validateFlowID(r.ID); err != nil {
 		return err
@@ -193,7 +193,7 @@ func (r *CreateFlowRequest) Validate() error {
 	return validateTags(r.Tags)
 }
 
-// Sanitized returns the request, or a copy with its flow ID sanitized. The plan is executed as
+// Sanitized returns the request, or a copy with its Flow ID sanitized. The plan is executed as
 // written, so starting it rejects a plan whose Steps are not valid as they stand
 func (r *StartPlanRequest) Sanitized() *StartPlanRequest {
 	if r == nil {
@@ -208,8 +208,8 @@ func (r *StartPlanRequest) Sanitized() *StartPlanRequest {
 	return res
 }
 
-// Validate checks the request's flow ID and tags, and that its plan stays within the limits a
-// created flow would
+// Validate checks the request's Flow ID and tags, and that its plan stays within the limits a
+// created Flow would
 func (r *StartPlanRequest) Validate() error {
 	if err := validateFlowID(r.ID); err != nil {
 		return err
@@ -226,7 +226,7 @@ func (r *StartPlanRequest) Validate() error {
 	return validateInitCount(r.Plan.Init)
 }
 
-// Sanitized returns the request, or a copy with its goal and Space IDs sanitized
+// Sanitized returns the request, or a copy with its Goal and Space IDs sanitized
 func (r *ExecutionPlanRequest) Sanitized() *ExecutionPlanRequest {
 	if r == nil {
 		return &ExecutionPlanRequest{}

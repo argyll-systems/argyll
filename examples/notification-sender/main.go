@@ -14,14 +14,14 @@ import (
 )
 
 type (
-	// NotificationArgs are the inputs of the notification sender step
+	// NotificationArgs are the inputs of the notification sender Step
 	NotificationArgs struct {
 		PaymentResult PaymentResult
 		Reservation   Reservation
 		UserInfo      UserInfo
 	}
 
-	// PaymentResult is the outcome of the upstream payment step
+	// PaymentResult is the outcome of the upstream payment Step
 	PaymentResult struct {
 		OrderID   string
 		PaymentID string

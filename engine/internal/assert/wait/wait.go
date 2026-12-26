@@ -96,42 +96,42 @@ func EngineEvent(eventTypes ...api.EventType) EventFilter {
 	return And(engineFilter, Types(eventTypes...))
 }
 
-// FlowStarted matches flow started events for the provided flow IDs
+// FlowStarted matches Flow started events for the provided Flow IDs
 func FlowStarted(ids ...api.FlowID) EventFilter {
 	return And(Type(api.EventTypeFlowStarted), FlowIDs(ids...))
 }
 
-// FlowActivated matches flow activated events for the provided flow IDs
+// FlowActivated matches Flow activated events for the provided Flow IDs
 func FlowActivated(ids ...api.FlowID) EventFilter {
 	return FlowStarted(ids...)
 }
 
-// FlowDeactivated matches flow deactivated events for the provided flow IDs
+// FlowDeactivated matches Flow deactivated events for the provided Flow IDs
 func FlowDeactivated(ids ...api.FlowID) EventFilter {
 	return And(Type(api.EventTypeFlowDeactivated), FlowIDs(ids...))
 }
 
-// FlowTerminal matches flow terminal events for the provided flow IDs
+// FlowTerminal matches Flow terminal events for the provided Flow IDs
 func FlowTerminal(ids ...api.FlowID) EventFilter {
 	return And(Types(api.EventTypeFlowCompleted, api.EventTypeFlowFailed), FlowIDs(ids...))
 }
 
-// FlowCompleted matches flow completed events for the provided flow IDs
+// FlowCompleted matches Flow completed events for the provided Flow IDs
 func FlowCompleted(ids ...api.FlowID) EventFilter {
 	return And(Type(api.EventTypeFlowCompleted), FlowIDs(ids...))
 }
 
-// FlowFailed matches flow failed events for the provided flow IDs
+// FlowFailed matches Flow failed events for the provided Flow IDs
 func FlowFailed(ids ...api.FlowID) EventFilter {
 	return And(Type(api.EventTypeFlowFailed), FlowIDs(ids...))
 }
 
-// StepStarted matches step started events for the provided flow steps
+// StepStarted matches Step started events for the provided Flow Steps
 func StepStarted(steps ...api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeStepStarted), FlowSteps(steps...))
 }
 
-// StepTerminal matches step terminal events for the provided flow steps
+// StepTerminal matches Step terminal events for the provided Flow Steps
 func StepTerminal(steps ...api.FlowStep) EventFilter {
 	return And(
 		Types(api.EventTypeStepCompleted, api.EventTypeStepFailed, api.EventTypeStepSkipped),
@@ -139,62 +139,62 @@ func StepTerminal(steps ...api.FlowStep) EventFilter {
 	)
 }
 
-// WorkStarted matches work started events for the provided flow steps
+// WorkStarted matches work started events for the provided Flow Steps
 func WorkStarted(steps ...api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeWorkStarted), FlowSteps(steps...))
 }
 
-// WorkStartedAny matches repeated work started events for flow steps
+// WorkStartedAny matches repeated work started events for Flow Steps
 func WorkStartedAny(steps ...api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeWorkStarted), FlowStepAny(steps...))
 }
 
-// WorkSucceeded matches work succeeded events for the provided flow steps
+// WorkSucceeded matches work succeeded events for the provided Flow Steps
 func WorkSucceeded(steps ...api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeWorkSucceeded), FlowSteps(steps...))
 }
 
-// WorkFailed matches work failed events for the provided flow steps
+// WorkFailed matches work failed events for the provided Flow Steps
 func WorkFailed(steps ...api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeWorkFailed), FlowSteps(steps...))
 }
 
-// WorkNotCompleted matches not completed events for the provided flow steps
+// WorkNotCompleted matches not completed events for the provided Flow Steps
 func WorkNotCompleted(steps ...api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeWorkNotCompleted), FlowSteps(steps...))
 }
 
-// WorkRetryScheduled matches retry scheduled events for flow steps
+// WorkRetryScheduled matches retry scheduled events for Flow Steps
 func WorkRetryScheduled(steps ...api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeWorkRetryScheduled), FlowSteps(steps...))
 }
 
-// WorkRetryScheduledAny matches retry scheduled events for flow steps
+// WorkRetryScheduledAny matches retry scheduled events for Flow Steps
 func WorkRetryScheduledAny(steps ...api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeWorkRetryScheduled), FlowStepAny(steps...))
 }
 
-// CompStarted matches comp started events for the provided flow steps
+// CompStarted matches comp started events for the provided Flow Steps
 func CompStarted(steps ...api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeCompStarted), FlowSteps(steps...))
 }
 
-// CompSucceeded matches comp succeeded events for the provided flow steps
+// CompSucceeded matches comp succeeded events for the provided Flow Steps
 func CompSucceeded(steps ...api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeCompSucceeded), FlowSteps(steps...))
 }
 
-// CompFailed matches compensation failure events for the provided flow steps
+// CompFailed matches compensation failure events for the provided Flow Steps
 func CompFailed(steps ...api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeCompFailed), FlowSteps(steps...))
 }
 
-// CompRetryScheduled matches compensation retry events for provided flow steps
+// CompRetryScheduled matches compensation retry events for provided Flow Steps
 func CompRetryScheduled(steps ...api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeCompRetryScheduled), FlowSteps(steps...))
 }
 
-// DispatchDeferred matches dispatch deferred events for the provided flow steps
+// DispatchDeferred matches dispatch deferred events for the provided Flow Steps
 func DispatchDeferred(steps ...api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeDispatchDeferred), FlowSteps(steps...))
 }
@@ -204,12 +204,12 @@ func WorkRetryScheduledDistinct(fs api.FlowStep) EventFilter {
 	return And(Type(api.EventTypeWorkRetryScheduled), FlowStepDistinctTokens(fs))
 }
 
-// FlowID matches events for the provided flow ID
+// FlowID matches events for the provided Flow ID
 func FlowID(id api.FlowID) EventFilter {
 	return FlowIDs(id)
 }
 
-// FlowIDs matches events for the provided flow IDs
+// FlowIDs matches events for the provided Flow IDs
 func FlowIDs(ids ...api.FlowID) EventFilter {
 	expected := make(util.Set[api.FlowID], len(ids))
 	for _, fid := range ids {
@@ -224,12 +224,12 @@ func FlowIDs(ids ...api.FlowID) EventFilter {
 	})
 }
 
-// FlowStep matches events for the provided flow step
+// FlowStep matches events for the provided Flow Step
 func FlowStep(fs api.FlowStep) EventFilter {
 	return FlowSteps(fs)
 }
 
-// FlowSteps matches events for the provided flow steps
+// FlowSteps matches events for the provided Flow Steps
 func FlowSteps(steps ...api.FlowStep) EventFilter {
 	expected := make(util.Set[api.FlowStep], len(steps))
 	for _, st := range steps {
@@ -248,7 +248,7 @@ func FlowSteps(steps ...api.FlowStep) EventFilter {
 	})
 }
 
-// FlowStepAny matches events for the provided flow steps
+// FlowStepAny matches events for the provided Flow Steps
 func FlowStepAny(steps ...api.FlowStep) EventFilter {
 	expected := make(util.Set[api.FlowStep], len(steps))
 	for _, st := range steps {
@@ -263,7 +263,7 @@ func FlowStepAny(steps ...api.FlowStep) EventFilter {
 	})
 }
 
-// FlowStepDistinctTokens matches each work token for the flow step once
+// FlowStepDistinctTokens matches each work token for the Flow Step once
 func FlowStepDistinctTokens(fs api.FlowStep) EventFilter {
 	seen := util.Set[api.Token]{}
 	return PredicateFilter(func(data workEvent) bool {
@@ -279,7 +279,7 @@ func FlowStepDistinctTokens(fs api.FlowStep) EventFilter {
 	})
 }
 
-// StepHealthChanged matches step health change events for a step/status
+// StepHealthChanged matches Step health change events for a step/status
 func StepHealthChanged(sid api.StepID, st api.HealthStatus) EventFilter {
 	return And(
 		Type(api.EventTypeStepHealthChanged),

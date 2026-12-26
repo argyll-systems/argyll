@@ -2,12 +2,12 @@ package log
 
 import "log/slog"
 
-// FlowID returns the log attribute for a flow ID
+// FlowID returns the log attribute for a Flow ID
 func FlowID[T ~string](id T) slog.Attr {
 	return slog.String("flow_id", string(id))
 }
 
-// StepID returns the log attribute for a step ID
+// StepID returns the log attribute for a Step ID
 func StepID[T ~string](id T) slog.Attr {
 	return slog.String("step_id", string(id))
 }

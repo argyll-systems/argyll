@@ -8,7 +8,7 @@ type (
 		Match            MatchCapability    `json:"match"`
 	}
 
-	// MappingCapability describes where attribute mappings live and how they rename or transform
+	// MappingCapability describes where Attribute Mappings live and how they rename or transform
 	MappingCapability struct {
 		InputLocations  []string `json:"input_locations"`
 		OutputLocation  string   `json:"output_location"`
@@ -18,7 +18,7 @@ type (
 		Supported       bool     `json:"supported"`
 	}
 
-	// MatchCapability describes where a match predicate lives, the Attribute roles that accept
+	// MatchCapability describes where a Match Predicate lives, the Attribute roles that accept
 	// one, and the languages it accepts
 	MatchCapability struct {
 		Location        string   `json:"location"`

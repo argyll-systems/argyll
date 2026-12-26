@@ -1,6 +1,6 @@
 # Argyll
 
-Distributed, goal-oriented flow processing system using lazy evaluation and event sourcing. Steps declare input/output dependencies; the engine orchestrates execution based on state availability, executing only the minimal set of steps needed to reach specified goals.
+Distributed, goal-oriented Flow processing system using lazy evaluation and event sourcing. Steps declare input/output dependencies; the engine orchestrates execution based on state availability, executing only the minimal set of Steps needed to reach specified Goals.
 
 ## Build & Test
 
@@ -41,7 +41,7 @@ examples/        # Sample step implementations
 ## Known Gaps
 
 - Script security has sandboxing but no resource limits
-- Flows activate immediately; there is no separate pending flow state
+- Flows activate immediately; there is no separate pending Flow state
 - Schemas check const values, optional defaults, and Argyll Expressions at registration, and runtime values pass through as they arrive
 
 ## API
@@ -74,7 +74,7 @@ The request body is the input arguments. Execution context travels in headers: `
 - Port: 3001
 - API: Connects to engine at `http://localhost:8080`
 
-Features: Dashboard, step management, flow viewer, flow creation with goal selection and required input detection.
+Features: Dashboard, Step management, Flow viewer, Flow creation with Goal selection and required input detection.
 
 ## Before Committing
 

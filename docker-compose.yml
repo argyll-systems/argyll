@@ -31,7 +31,7 @@ x-auth-env: &auth-env
   AUTH_JWKS_URL: http://keycloak:8080/auth/realms/argyll/protocol/openid-connect/certs
   AUTH_AUDIENCE: argyll
 
-# The engine signs in to agent workers as the argyll-engine service account
+# The engine signs in to Agent workers as the argyll-engine service account
 x-engine-account: &engine-account
   ARGYLL_TOKEN_URL: http://keycloak:8080/auth/realms/argyll/protocol/openid-connect/token
   ARGYLL_CLIENT_ID: argyll-engine
@@ -52,7 +52,7 @@ x-secrets-ready: &secrets-ready
 x-engine-env: &engine-env
   <<: [*auth-env, *engine-account]
   API_PORT: "8080"
-  # Steps and agent workers send callbacks through the gateway
+  # Steps and Agent workers send callbacks through the gateway
   WEBHOOK_BASE_URL: http://gateway:8080
   AGENT_WORKERS: *agent-workers
   LOG_LEVEL: debug
@@ -282,7 +282,7 @@ services:
         aliases: [mcp.tools]
     restart: unless-stopped
 
-  # Chat reaches only the agent workers, never the engine
+  # Chat reaches only the Agent workers, never the engine
   chat:
     build:
       context: .
@@ -461,7 +461,7 @@ services:
       retries: 12
       start_period: 30s
 
-  # Example step services
+  # Example Step services
   text-processor:
     build:
       context: .

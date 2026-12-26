@@ -9,7 +9,7 @@ import (
 )
 
 type (
-	// AgentConfig configures agent-based step execution, run by the worker serving its provider
+	// AgentConfig configures agent-based Step execution, run by the worker serving its provider
 	AgentConfig struct {
 		MCP       []MCPServer `json:"mcp,omitempty"`
 		Provider  ProviderID  `json:"provider"`

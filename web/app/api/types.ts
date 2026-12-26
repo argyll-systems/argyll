@@ -151,7 +151,7 @@ export const argyllExpression = (source: string): ScriptConfig => ({
   source,
 });
 
-// A chain of fallback goal sets: every one of `steps` must complete or skip,
+// A chain of fallback Goal sets: every one of `steps` must complete or skip,
 // and `else` is attempted only when `steps` becomes impossible
 export interface Goals {
   steps: string[];

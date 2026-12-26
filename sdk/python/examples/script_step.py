@@ -1,4 +1,4 @@
-"""Script step example."""
+"""Script Step example."""
 
 from argyll import Client, ScriptConfig, ScriptLanguage
 

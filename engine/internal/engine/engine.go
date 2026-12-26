@@ -19,7 +19,7 @@ import (
 )
 
 type (
-	// Engine is the core flow execution engine
+	// Engine is the core Flow execution engine
 	Engine struct {
 		ctx         context.Context
 		backend     timebox.Backend
@@ -67,10 +67,10 @@ type (
 	// ClusterAggregator aggregates cluster state from events
 	ClusterAggregator = timebox.Aggregator[api.ClusterState]
 
-	// FlowExecutor manages flow state persistence and event sourcing
+	// FlowExecutor manages Flow state persistence and event sourcing
 	FlowExecutor = timebox.Executor[api.FlowState]
 
-	// FlowAggregator aggregates flow state from events
+	// FlowAggregator aggregates Flow state from events
 	FlowAggregator = timebox.Aggregator[api.FlowState]
 
 	// FeedExecutor manages the folded value of one Feed definition version

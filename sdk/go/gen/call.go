@@ -8,7 +8,7 @@ import (
 	argyll "github.com/argyll-systems/argyll/sdk/go"
 )
 
-// PanicError carries a value recovered from a panicking step function
+// PanicError carries a value recovered from a panicking Step function
 type PanicError struct {
 	Value any
 	Stack []byte

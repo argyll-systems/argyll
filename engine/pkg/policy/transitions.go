@@ -10,16 +10,16 @@ import (
 type StateTransitions[T comparable] map[T]util.Set[T]
 
 var (
-	// FlowTransitions defines the valid flow lifecycle. Active flows may become completed or
-	// failed. Completed and failed flows are terminal
+	// FlowTransitions defines the valid Flow lifecycle. Active Flows may become completed or
+	// failed. Completed and failed Flows are terminal
 	FlowTransitions = StateTransitions[api.FlowStatus]{
 		api.FlowActive:    util.SetOf(api.FlowCompleted, api.FlowFailed),
 		api.FlowCompleted: {},
 		api.FlowFailed:    {},
 	}
 
-	// StepTransitions defines the valid step lifecycle. Pending steps may start, skip, or fail.
-	// Active steps may complete or fail
+	// StepTransitions defines the valid Step lifecycle. Pending Steps may start, skip, or fail.
+	// Active Steps may complete or fail
 	StepTransitions = StateTransitions[api.StepStatus]{
 		api.StepPending:   util.SetOf(api.StepActive, api.StepSkipped, api.StepFailed),
 		api.StepActive:    util.SetOf(api.StepCompleted, api.StepFailed),
@@ -28,8 +28,8 @@ var (
 		api.StepSkipped:   {},
 	}
 
-	// WorkTransitions defines the valid work item lifecycle. Not-completed work may be retried or
-	// resolved, and succeeded work may begin compensation if the step ultimately fails
+	// WorkTransitions defines the valid Work Item lifecycle. Not-completed work may be retried or
+	// resolved, and succeeded work may begin compensation if the Step ultimately fails
 	WorkTransitions = StateTransitions[api.WorkStatus]{
 		api.WorkPending:      util.SetOf(api.WorkActive, api.WorkSucceeded, api.WorkFailed),
 		api.WorkActive:       util.SetOf(api.WorkSucceeded, api.WorkFailed, api.WorkNotCompleted),

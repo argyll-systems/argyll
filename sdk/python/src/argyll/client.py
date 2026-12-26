@@ -26,11 +26,11 @@ class FlowClient:
 
     @property
     def flow_id(self) -> FlowID:
-        """Get the flow ID."""
+        """Get the Flow ID."""
         return self._flow_id
 
     def get_state(self) -> Dict[str, Any]:
-        """Get the current flow state."""
+        """Get the current Flow state."""
         url = f"{self._client.base_url}/engine/flows/{self._flow_id}"
         try:
             resp = self._client._request("GET", url)
@@ -69,7 +69,7 @@ class Client:
         )
 
     def list_steps(self) -> List[Step]:
-        """List all registered steps."""
+        """List all registered Steps."""
         url = f"{self.base_url}/engine/steps"
         try:
             resp = self._request("GET", url)
@@ -91,11 +91,11 @@ class Client:
             ) from e
 
     def register_step(self, step: Step) -> None:
-        """Register or update a step, retrying transient failures."""
+        """Register or update a Step, retrying transient failures."""
         self._retry(lambda: self._register_step_once(step))
 
     def _register_step_once(self, step: Step) -> None:
-        """Create a step registration, updating it on conflict."""
+        """Create a Step registration, updating it on conflict."""
         body = step.to_dict()
         what = f"step {step.id}"
         try:
@@ -145,23 +145,23 @@ class Client:
             raise ClientError(msg, status_code=status) from e
 
     def new_step(self, name: str = "") -> "StepBuilder":
-        """Create a new step builder."""
+        """Create a new Step builder."""
         from .builder import StepBuilder
 
         return StepBuilder(client=self, name=name)
 
     def new_flow(self, flow_id: FlowID) -> "FlowBuilder":
-        """Create a new flow builder."""
+        """Create a new Flow builder."""
         from .builder import FlowBuilder
 
         return FlowBuilder(client=self, flow_id=flow_id)
 
     def flow(self, flow_id: FlowID) -> FlowClient:
-        """Get a flow client for the specified flow."""
+        """Get a Flow client for the specified Flow."""
         return FlowClient(self, flow_id)
 
     def _parse_step(self, data: Dict[str, Any]) -> Step:
-        """Parse step data from API response."""
+        """Parse Step data from API response."""
         from .types import (
             ActionMode,
             AttributeRole,
@@ -202,7 +202,7 @@ class Client:
                 source=s["source"],
             )
 
-        # Parse attributes
+        # Parse Attributes
         attributes = {}
         for name, spec_data in data.get("attributes", {}).items():
             role = AttributeRole(spec_data["role"])
@@ -300,7 +300,7 @@ class Client:
                 memo_ttl=work_data.get("memo_ttl", 0),
             )
 
-        # Parse flow config
+        # Parse Flow config
         flow = None
         if "flow" in data:
             flow_data = data["flow"]

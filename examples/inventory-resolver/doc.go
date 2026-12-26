@@ -1,2 +1,2 @@
-// Package main provides the inventory resolver example step service
+// Package main provides the inventory resolver example Step service
 package main

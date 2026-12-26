@@ -6,21 +6,21 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// WorkCompletion summarizes whether a step's work items have all reached a step-level outcome. It
-// is used to decide whether to raise StepCompleted or StepFailed after individual work items finish
+// WorkCompletion summarizes whether a Step's Work Items have all reached a step-level outcome. It
+// is used to decide whether to raise StepCompleted or StepFailed after individual Work Items finish
 type WorkCompletion struct {
 	FailureError string
 	Done         bool
 	Failed       bool
 }
 
-// PredicateRejectedAll reports whether a predicate rejected every candidate in a nonempty set
+// PredicateRejectedAll reports whether a Predicate rejected every candidate in a nonempty set
 func PredicateRejectedAll(candidates []api.Args, accepted map[api.Token]api.Args) bool {
 	return len(candidates) > 0 && len(accepted) == 0
 }
 
-// StepParallelism returns the effective dispatch parallelism for a step. A missing, zero, or
-// negative setting means one work item at a time
+// StepParallelism returns the effective dispatch parallelism for a Step. A missing, zero, or
+// negative setting means one Work Item at a time
 func StepParallelism(st *api.Step) int {
 	if st.WorkConfig == nil || st.WorkConfig.Parallelism <= 0 {
 		return 1
@@ -28,7 +28,7 @@ func StepParallelism(st *api.Step) int {
 	return st.WorkConfig.Parallelism
 }
 
-// CountActiveWorkItems counts currently executing work items for dispatch throttling
+// CountActiveWorkItems counts currently executing Work Items for dispatch throttling
 func CountActiveWorkItems(items api.WorkItems) int {
 	active := 0
 	for _, work := range items {
@@ -39,8 +39,8 @@ func CountActiveWorkItems(items api.WorkItems) int {
 	return active
 }
 
-// StepWorkCompletion classifies a step's work items for step completion. One failure makes the step
-// terminal at once, abandoning pending items. Without one, the step completes only when every item
+// StepWorkCompletion classifies a Step's Work Items for Step completion. One failure makes the Step
+// terminal at once, abandoning pending items. Without one, the Step completes only when every item
 // has succeeded
 func StepWorkCompletion(items api.WorkItems) WorkCompletion {
 	res := WorkCompletion{Done: true}
@@ -72,8 +72,8 @@ func DiscardCallback(st *api.Step, flow api.FlowStatus, step api.StepStatus) boo
 }
 
 // WorkDeadline returns when an in-flight attempt stops being expected, and whether it has one at
-// all. HTTP steps use their configured timeout, which for async work bounds the callback. Other
-// steps use the step timeout
+// all. HTTP Steps use their configured timeout, which for async work bounds the callback. Other
+// Steps use the Step timeout
 func WorkDeadline(st *api.Step, work *api.WorkState, fallback time.Duration) (time.Time, bool) {
 	if st == nil || st.Type == api.StepTypeFlow || work.StartedAt.IsZero() {
 		return time.Time{}, false
@@ -96,7 +96,7 @@ func WorkDeadline(st *api.Step, work *api.WorkState, fallback time.Duration) (ti
 		return time.Time{}, false
 	}
 
-	// Mirrors the client, which falls back to the engine-wide step timeout
+	// Mirrors the client, which falls back to the engine-wide Step timeout
 	res := fallback
 	if ms > 0 {
 		res = time.Duration(ms) * time.Millisecond
@@ -113,12 +113,12 @@ func CanDispatchLocally(kind api.StepType, health api.HealthStatus) bool {
 	return kind == api.StepTypeFlow || health != api.HealthUnhealthy
 }
 
-// HasWorkCapacity reports whether another work item fits within the Step's parallelism limit
+// HasWorkCapacity reports whether another Work Item fits within the Step's parallelism limit
 func HasWorkCapacity(st *api.Step, ex *api.ExecutionState) bool {
 	return CountActiveWorkItems(ex.WorkItems) < StepParallelism(st)
 }
 
-// WorkReadyToDispatch reports whether a step has a pending work item that can be claimed now,
+// WorkReadyToDispatch reports whether a Step has a pending Work Item that can be claimed now,
 // respecting parallelism and any scheduled retry time
 func WorkReadyToDispatch(st *api.Step, ex *api.ExecutionState, when time.Time) bool {
 	if !HasWorkCapacity(st, ex) {

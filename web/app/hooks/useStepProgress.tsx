@@ -101,8 +101,8 @@ export const useStepProgress = (
     [execution, executions, flowId, stepId]
   );
 
-  // A step's own status stays completed or failed once its work is undone,
-  // so compensation only shows up on the work items
+  // A Step's own status stays completed or failed once its work is undone,
+  // so compensation only shows up on the Work Items
   const status: StepProgressStatus =
     compensationStatus(workItemProgress) ??
     (effectiveExecution?.status as StepProgressStatus) ??

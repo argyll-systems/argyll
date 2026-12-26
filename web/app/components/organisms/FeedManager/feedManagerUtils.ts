@@ -13,7 +13,7 @@ export interface FeedDraft {
 
 const DEFAULT_SEED = "0";
 
-// Names the current value inside a fold, so no Attribute may use it
+// Names the current value inside a Fold, so no Attribute may use it
 const FEED_CURRENT = "feed";
 
 export const emptyDraft = (): FeedDraft => ({
@@ -68,7 +68,7 @@ export const outputNames = (steps: Step[]): string[] => {
   return [...names].sort();
 };
 
-// The fold binds the current value and each arriving Attribute by name
+// The Fold binds the current value and each arriving Attribute by name
 export const foldCompletions = (draft: FeedDraft): string[] => [
   FEED_CURRENT,
   ...draft.attributes,

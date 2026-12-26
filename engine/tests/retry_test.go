@@ -9,7 +9,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// TestRetryExhaustion tests that steps with MaxRetries eventually fail after exhausting retries
+// TestRetryExhaustion tests that Steps with MaxRetries eventually fail after exhausting retries
 func TestRetryExhaustion(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())

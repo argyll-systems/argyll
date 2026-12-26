@@ -12,7 +12,7 @@ import (
 )
 
 type (
-	// Getter reads a flow's attribute values
+	// Getter reads a Flow's Attribute values
 	Getter interface {
 		GetAttribute(api.FlowID, api.Name) (any, bool, error)
 	}
@@ -44,7 +44,7 @@ func New(t *testing.T) *Wrapper {
 	}
 }
 
-// StepValid asserts that a step is valid
+// StepValid asserts that a Step is valid
 func (w *Wrapper) StepValid(st *api.Step) {
 	w.Helper()
 	w.NoError(st.Validate())
@@ -66,7 +66,7 @@ func (w *Wrapper) StepValid(st *api.Step) {
 	}
 }
 
-// StepInvalid asserts that a step is invalid
+// StepInvalid asserts that a Step is invalid
 func (w *Wrapper) StepInvalid(st *api.Step, expectedErrorContains string) {
 	w.Helper()
 	err := st.Validate()
@@ -76,13 +76,13 @@ func (w *Wrapper) StepInvalid(st *api.Step, expectedErrorContains string) {
 	}
 }
 
-// FlowStatus asserts the status of a flow
+// FlowStatus asserts the status of a Flow
 func (w *Wrapper) FlowStatus(fl *api.FlowState, expected api.FlowStatus) {
 	w.Helper()
 	w.Equal(expected, fl.Status)
 }
 
-// FlowHasState asserts that a flow has specific state keys
+// FlowHasState asserts that a Flow has specific state keys
 func (w *Wrapper) FlowHasState(ref FlowRef, keys ...api.Name) {
 	w.Helper()
 	for _, key := range keys {

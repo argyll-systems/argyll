@@ -62,7 +62,7 @@ func (e *Engine) GetClusterStateSeq() (api.ClusterState, int64, error) {
 	return e.withConfiguredNodes(st), seq, nil
 }
 
-// ListSteps returns all currently registered steps in the engine
+// ListSteps returns all currently registered Steps in the engine
 func (e *Engine) ListSteps() ([]*api.Step, error) {
 	cat, err := e.GetCatalogState()
 	if err != nil {

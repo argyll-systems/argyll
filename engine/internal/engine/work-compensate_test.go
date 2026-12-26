@@ -1254,7 +1254,7 @@ func TestFlowCompensation(t *testing.T) {
 			env.MockClient.SetResponse(reserve.ID, api.Args{"hold": "h"})
 			env.MockClient.SetError(fail.ID, errors.New("permanent"))
 
-			// The fallback only starts once the first goal set has failed
+			// The fallback only starts once the first Goal set has failed
 			release := make(chan struct{})
 			env.MockClient.SetInvoke(
 				slow.ID,
@@ -1511,7 +1511,7 @@ func TestFlowCompensation(t *testing.T) {
 	})
 }
 
-// setupPartlyUnwoundFlow compensates the downstream step, not the upstream
+// setupPartlyUnwoundFlow compensates the downstream Step, not the upstream
 type setupPartlyUnwoundFlowArgs struct {
 	env    *helpers.TestEngineEnv
 	id     api.FlowID
@@ -1594,7 +1594,7 @@ func completedStepEvent(id api.FlowID, sid api.StepID) helpers.FlowEvent {
 	}
 }
 
-// succeededWorkEvents leaves the step active for the caller to finish
+// succeededWorkEvents leaves the Step active for the caller to finish
 func succeededWorkEvents(id api.FlowID, sid api.StepID, tkn api.Token) []helpers.FlowEvent {
 	return []helpers.FlowEvent{
 		{
@@ -1627,7 +1627,7 @@ func succeededWorkEvents(id api.FlowID, sid api.StepID, tkn api.Token) []helpers
 	}
 }
 
-// newCompensatingStep returns a sync step with a compensate endpoint
+// newCompensatingStep returns a sync Step with a compensate endpoint
 func newCompensatingStep(id api.StepID) *api.Step {
 	return &api.Step{
 		ID:       id,
@@ -1644,8 +1644,8 @@ func newCompensatingStep(id api.StepID) *api.Step {
 	}
 }
 
-// setupCompensatingFlow injects events for a flow whose step has one succeeded work item followed
-// by step and flow failure, with comp started
+// setupCompensatingFlow injects events for a Flow whose Step has one succeeded Work Item followed
+// by Step and Flow failure, with comp started
 type setupCompensatingFlowArgs struct {
 	env     *helpers.TestEngineEnv
 	id      api.FlowID

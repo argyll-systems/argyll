@@ -14,11 +14,11 @@ import (
 )
 
 type (
-	// schemaShapes converts compiled schemas to argex Shapes. Dropping a keyword only widens a
+	// schemaShapes converts compiled Schemas to argex Shapes. Dropping a keyword only widens a
 	// shape, so keywords a Shape cannot express are dropped, and references keep recursion
 	schemaShapes map[shapeKey]*argex.Shape
 
-	// shapeKey separates a schema's shape from its shape as an optional field
+	// shapeKey separates a Schema's shape from its shape as an optional field
 	shapeKey struct {
 		schema   *jsonschema.Schema
 		optional bool
@@ -47,7 +47,7 @@ var jsonKinds = map[string]argex.Kind{
 }
 
 // CheckSchemas rejects a Step whose Argyll Expressions read a typed input, or return a typed
-// output, in a way its schema rejects. The schemas are keyed by Attribute name
+// output, in a way its Schema rejects. The Schemas are keyed by Attribute name
 func (*ArgExEnv) CheckSchemas(st *api.Step, schemas map[api.Name]*jsonschema.Schema) error {
 	c := schemaShapes{}
 	values := make(map[api.Name]*argex.Shape, len(schemas))
@@ -75,7 +75,7 @@ func (*ArgExEnv) CheckSchemas(st *api.Step, schemas map[api.Name]*jsonschema.Sch
 	return checkScriptOutputs(st, schemas, result)
 }
 
-// shape returns the shape of values the schema accepts, adding missing for an optional field. A
+// shape returns the shape of values the Schema accepts, adding missing for an optional field. A
 // reference that leads back to itself before any type widens to any
 func (s schemaShapes) shape(sch *jsonschema.Schema, optional bool) *argex.Shape {
 	key := shapeKey{
@@ -167,7 +167,7 @@ func (d shapeDiff) field(name string) string {
 }
 
 // workShapes returns each typed input a Step's scripts read, by mapped name and collect policy.
-// Inputs a mapping selector reshapes stay untyped
+// Inputs a Mapping Selector reshapes stay untyped
 func workShapes(st *api.Step, values map[api.Name]*argex.Shape) map[api.Name]*argex.Shape {
 	res := map[api.Name]*argex.Shape{}
 	for name, value := range values {
@@ -242,7 +242,7 @@ func checkAttributeScripts(st *api.Step, name api.Name, value *argex.Shape) erro
 }
 
 // checkScriptOutputs requires each typed output that a Script Step result shapes to satisfy its
-// schema. An output may be left out, so its schema shape admits missing
+// Schema. An output may be left out, so its Schema shape admits missing
 func checkScriptOutputs(
 	st *api.Step, schemas map[api.Name]*jsonschema.Schema, result *argex.Shape,
 ) error {

@@ -17,7 +17,7 @@ export interface SpacePreviewState {
   preview: SpacePreviewResponse | null;
 }
 
-// Previews the throttled draft, so typing in the selector does not put a
+// Previews the throttled draft, so typing in the Selector does not put a
 // request on every keystroke
 export const useSpacePreview = ({
   draft,

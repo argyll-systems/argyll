@@ -11,7 +11,7 @@ var (
 	ErrRecoverFlows    = errors.New("failed to recover flows")
 )
 
-// Start begins processing flows and events
+// Start begins processing Flows and events
 func (e *Engine) Start() error {
 	slog.Info("Engine starting")
 

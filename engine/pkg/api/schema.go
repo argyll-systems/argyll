@@ -16,7 +16,7 @@ type (
 		Schema json.RawMessage `json:"schema"`
 	}
 
-	// Schemas contains the registered schemas by Attribute name
+	// Schemas contains the registered Schemas by Attribute name
 	Schemas = Map[Name, *Schema]
 )
 
@@ -28,7 +28,7 @@ var (
 	ErrInvalidSchema   = NewProblemError(ProblemInvalid, "invalid schema")
 )
 
-// Validate checks the definition's shape. Compiling the schema itself is left to the engine
+// Validate checks the definition's shape. Compiling the Schema itself is left to the engine
 func (s *Schema) Validate() error {
 	switch {
 	case s.Name == "":
@@ -49,7 +49,7 @@ func (s *Schema) Sanitized() *Schema {
 	return s
 }
 
-// Equal returns true if two definitions are equal, comparing schemas as JSON values with their
+// Equal returns true if two definitions are equal, comparing Schemas as JSON values with their
 // numbers spelled exactly
 func (s *Schema) Equal(other *Schema) bool {
 	if s == other {
@@ -69,7 +69,7 @@ func (s *Schema) Equal(other *Schema) bool {
 	return err == nil && reflect.DeepEqual(a, b)
 }
 
-// DeclaredSchemas selects the schemas of the Attribute names the Step declares
+// DeclaredSchemas selects the Schemas of the Attribute names the Step declares
 func (s *Step) DeclaredSchemas(schemas Schemas) Schemas {
 	var res Schemas
 	for name := range s.Attributes {

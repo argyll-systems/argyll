@@ -3,33 +3,33 @@ info:
   title: Argyll Engine REST API
   description: |
     REST API for the Argyll orchestrator, providing endpoints for:
-    - Registering and managing flow steps
-    - Creating and monitoring flows with goal-driven execution
+    - Registering and managing Steps
+    - Creating and monitoring Flows with goal-driven execution
     - Real-time event streaming via WebSocket
     - Health monitoring and system status
 
     ## Overview
 
-    The Argyll Engine is a goal-driven flow processing system that uses lazy
+    The Argyll Engine is a goal-driven Flow processing system that uses lazy
     evaluation and event sourcing. Steps declare input/output dependencies and
     the engine orchestrates execution based on state availability, only
-    executing the minimal set of steps needed to reach a specified goal.
+    executing the minimal set of Steps needed to reach a specified Goal.
 
     ## Key Features
 
-    - **Goal-Driven Execution**: Create flows by specifying a goal step. The
-      engine automatically determines and executes only the necessary steps
+    - **Goal-Driven Execution**: Create Flows by specifying a Goal Step. The
+      engine automatically determines and executes only the necessary Steps
     - **Event Sourcing**: Complete audit trail with durable storage for recovery
       and debugging
     - **Multi-Instance Support**: Horizontal scaling with optimistic concurrency
       control
-    - **Real-Time Updates**: WebSocket streaming for live flow monitoring
+    - **Real-Time Updates**: WebSocket streaming for live Flow monitoring
     - **Step Types**: Service (HTTP), Script (Argyll Expressions or Lua), Flow
       (sub-flow execution), and Agent (model task)
 
     ## Step Implementation
 
-    If you're implementing flow steps (HTTP endpoints or scripts that the engine
+    If you're implementing Steps (HTTP endpoints or scripts that the engine
     calls), see the separate **Step Interface Contract** specification in
     `step-interface.yaml`. This document describes what you need to consume the
     engine's REST API.
@@ -43,8 +43,8 @@ info:
     Each role includes the permissions of the roles above it in this list.
 
     - `reader`: GET requests, plan and Space previews, and Flow queries
-    - `operator`: starting Flows from catalog goals
-    - `planner`: running supplied execution plans
+    - `operator`: starting Flows from catalog Goals
+    - `planner`: running supplied Execution Plans
     - `admin`: registering, updating, and removing Steps, Spaces, Feeds, and
       Schemas
 
@@ -122,7 +122,7 @@ paths:
     get:
       summary: Engine State
       description: |
-        Get complete engine state including all registered steps and per-node
+        Get complete engine state including all registered Steps and per-node
         health details
       operationId: getEngine
       tags:
@@ -145,8 +145,8 @@ paths:
     get:
       summary: Catalog State
       description: |
-        Get the current catalog state, including all registered steps and the
-        engine-level attribute dependency graph
+        Get the current catalog state, including all registered Steps and the
+        engine-level Attribute dependency graph
       operationId: getCatalogState
       tags:
         - Engine
@@ -169,7 +169,7 @@ paths:
       summary: Catalog Events
       description: |
         Get all raw events for the catalog aggregate, from sequence zero to the
-        present. Useful for auditing step registration history or replicating
+        present. Useful for auditing Step registration history or replicating
         catalog state
       operationId: getCatalogEvents
       tags:
@@ -192,8 +192,8 @@ paths:
     get:
       summary: Cluster State
       description: |
-        Get the current cluster state, including per-node step health.
-        Every configured node appears, even before it reports any step health
+        Get the current cluster state, including per-node Step health.
+        Every configured node appears, even before it reports any Step health
       operationId: getClusterState
       tags:
         - Engine
@@ -237,19 +237,19 @@ paths:
   /engine/steps:
     get:
       summary: List Registered Steps
-      description: Retrieve all steps currently registered with the engine
+      description: Retrieve all Steps currently registered with the engine
       operationId: listSteps
       tags:
         - Steps
       responses:
         "200":
-          description: List of registered steps
+          description: List of registered Steps
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/StepsListResponse"
         "500":
-          description: Failed to list steps
+          description: Failed to list Steps
           content:
             application/problem+json:
               schema:
@@ -257,13 +257,13 @@ paths:
     post:
       summary: Register Step
       description: |
-        Register a new flow step with the engine. Steps can be:
+        Register a new Step with the engine. Steps can be:
         - **Service**: HTTP endpoints. Each action (`invoke`, `compensate`)
           returns results immediately by default, or completes later via webhook
           when its `mode` is `async`
         - **Script**: Argyll Expressions or Lua scripts executed in-engine
-        - **Flow**: Sub-flow execution using child flow goals and attribute
-          mappings
+        - **Flow**: Sub-flow execution using child Flow Goals and Attribute
+          Mappings
       operationId: registerStep
       tags:
         - Steps
@@ -313,7 +313,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/StepRegisteredResponse"
         "400":
-          description: Invalid step specification
+          description: Invalid Step specification
           content:
             application/problem+json:
               schema:
@@ -325,7 +325,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
-          description: Failed to register step
+          description: Failed to register Step
           content:
             application/problem+json:
               schema:
@@ -334,7 +334,7 @@ paths:
   /engine/steps/{step_id}:
     get:
       summary: Get Step Details
-      description: Retrieve details of a specific registered step
+      description: Retrieve details of a specific registered Step
       operationId: getStepDetails
       tags:
         - Steps
@@ -342,7 +342,7 @@ paths:
         - name: step_id
           in: path
           required: true
-          description: Unique identifier of the step
+          description: Unique identifier of the Step
           schema:
             type: string
           example: "text-processor"
@@ -360,7 +360,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
-          description: Failed to load step state
+          description: Failed to load Step state
           content:
             application/problem+json:
               schema:
@@ -368,8 +368,8 @@ paths:
     put:
       summary: Update Step
       description: |
-        Update an existing step registration. Running flows continue using their
-        immutable execution plans (step snapshots).
+        Update an existing Step registration. Running Flows continue using their
+        immutable Execution Plans (Step snapshots).
       operationId: updateStep
       tags:
         - Steps
@@ -377,7 +377,7 @@ paths:
         - name: step_id
           in: path
           required: true
-          description: Unique identifier of the step
+          description: Unique identifier of the Step
           schema:
             type: string
           example: "text-processor"
@@ -395,7 +395,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/StepRegisteredResponse"
         "400":
-          description: Invalid step specification or ID mismatch
+          description: Invalid Step specification or ID mismatch
           content:
             application/problem+json:
               schema:
@@ -407,7 +407,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
-          description: Failed to update step
+          description: Failed to update Step
           content:
             application/problem+json:
               schema:
@@ -415,8 +415,8 @@ paths:
     delete:
       summary: Unregister Step
       description: |
-        Remove a step from the engine. Running flows that reference this step
-        are unaffected as they use immutable execution plan snapshots.
+        Remove a Step from the engine. Running Flows that reference this Step
+        are unaffected as they use immutable Execution Plan snapshots.
       operationId: unregisterStep
       tags:
         - Steps
@@ -424,7 +424,7 @@ paths:
         - name: step_id
           in: path
           required: true
-          description: Unique identifier of the step
+          description: Unique identifier of the Step
           schema:
             type: string
           example: "text-processor"
@@ -448,7 +448,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
-          description: Failed to unregister step
+          description: Failed to unregister Step
           content:
             application/problem+json:
               schema:
@@ -457,19 +457,19 @@ paths:
   /engine/spaces:
     get:
       summary: List Spaces
-      description: Retrieve all dynamic planning spaces
+      description: Retrieve all dynamic planning Spaces
       operationId: listSpaces
       tags:
         - Spaces
       responses:
         "200":
-          description: List of spaces
+          description: List of Spaces
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SpacesListResponse"
         "500":
-          description: Failed to list spaces
+          description: Failed to list Spaces
           content:
             application/problem+json:
               schema:
@@ -494,7 +494,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/SpaceRegisteredResponse"
         "400":
-          description: Invalid space definition
+          description: Invalid Space definition
           content:
             application/problem+json:
               schema:
@@ -533,7 +533,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
     put:
       summary: Update Space
-      description: Update the selector used by future flow starts
+      description: Update the Selector used by future Flow starts
       operationId: updateSpace
       tags:
         - Spaces
@@ -551,7 +551,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/SpaceRegisteredResponse"
         "400":
-          description: Invalid space definition or ID mismatch
+          description: Invalid Space definition or ID mismatch
           content:
             application/problem+json:
               schema:
@@ -723,7 +723,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
     put:
       summary: Update Feed
-      description: Replace a Feed definition. A new version restarts at the seed
+      description: Replace a Feed definition. A new version restarts at the Seed
       operationId: updateFeed
       tags:
         - Feeds
@@ -805,7 +805,7 @@ paths:
         have const values and optional defaults that conform to it, with a
         `collect: all` or `collect: some` default as an array of conforming
         values. Their Argyll Expressions must read the name in ways that can
-        succeed, and a Script Step result must fit the schema of each output
+        succeed, and a Script Step result must fit the Schema of each output
         it produces.
       operationId: registerSchema
       tags:
@@ -824,15 +824,15 @@ paths:
               schema:
                 $ref: "#/components/schemas/SchemaResponse"
         "400":
-          description: Invalid schema or an external reference
+          description: Invalid Schema or an external reference
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "409":
           description: |
-            The name already has a different schema, or a registered Step has a
-            value or Argyll Expression the schema rejects
+            The name already has a different Schema, or a registered Step has a
+            value or Argyll Expression the Schema rejects
           content:
             application/problem+json:
               schema:
@@ -870,11 +870,11 @@ paths:
       description: |
         Replace the Schema of a typed Attribute name. Registered Steps that
         declare the name must have const values and optional defaults that
-        conform to the new schema. A default for a `collect: all` or
+        conform to the new Schema. A default for a `collect: all` or
         `collect: some` input is an array of conforming values. Their Argyll
         Expressions must read the name in ways that can succeed, and a Script
-        Step result must fit the schema of each output it produces. Flows
-        that already started keep the schemas their plans recorded.
+        Step result must fit the Schema of each output it produces. Flows
+        that already started keep the Schemas their plans recorded.
       operationId: updateSchema
       tags:
         - Schemas
@@ -893,7 +893,7 @@ paths:
                 $ref: "#/components/schemas/SchemaResponse"
         "400":
           description: |
-            Invalid schema, an external reference, or a name that differs from
+            Invalid Schema, an external reference, or a name that differs from
             the path
           content:
             application/problem+json:
@@ -907,7 +907,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "409":
           description: |
-            A registered Step has a value or Argyll Expression the schema
+            A registered Step has a value or Argyll Expression the Schema
             rejects
           content:
             application/problem+json:
@@ -935,10 +935,10 @@ paths:
 
   /engine/spaces/preview:
     post:
-      summary: Preview a Space selector
+      summary: Preview a Space Selector
       description: |
         Preview the Steps selected by a QBE or script against the current
-        catalog. The request needs only the selector or QBE. Preview leaves
+        catalog. The request needs only the Selector or QBE. Preview leaves
         the catalog unchanged.
       operationId: previewSpace
       tags:
@@ -952,20 +952,20 @@ paths:
       responses:
         "200":
           description: |
-            The normalized Space, including its authoritative selector, and the
+            The normalized Space, including its authoritative Selector, and the
             selected Step IDs
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SpacePreviewResponse"
         "400":
-          description: Invalid selector
+          description: Invalid Selector
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
-          description: Failed to evaluate the selector
+          description: Failed to evaluate the Selector
           content:
             application/problem+json:
               schema:
@@ -1008,7 +1008,7 @@ paths:
     get:
       summary: Step Health Status
       description: |
-        Get health status for all registered steps. A Flow Step reports the
+        Get health status for all registered Steps. A Flow Step reports the
         health of the Steps its current catalog preview uses. A running Flow
         dispatches from its saved child plan.
       operationId: getStepHealthStatus
@@ -1016,7 +1016,7 @@ paths:
         - Health
       responses:
         "200":
-          description: Health status for all steps
+          description: Health status for all Steps
           content:
             application/json:
               schema:
@@ -1031,7 +1031,7 @@ paths:
   /engine/health/{step_id}:
     get:
       summary: Step Health Details
-      description: Get detailed health information for a specific step
+      description: Get detailed health information for a specific Step
       operationId: getStepHealthDetails
       tags:
         - Health
@@ -1039,7 +1039,7 @@ paths:
         - name: step_id
           in: path
           required: true
-          description: Unique identifier of the step
+          description: Unique identifier of the Step
           schema:
             type: string
           example: "text-processor"
@@ -1051,7 +1051,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthState"
         "404":
-          description: Health information not found for step
+          description: Health information not found for Step
           content:
             application/problem+json:
               schema:
@@ -1067,11 +1067,11 @@ paths:
     post:
       summary: Create Execution Plan (Preview)
       description: |
-        Preview an execution plan for a goal step.
+        Preview an Execution Plan for a Goal Step.
         This is useful for:
-        - Previewing which steps will execute
+        - Previewing which Steps will execute
         - Determining required inputs
-        - Validating goal step dependencies before execution
+        - Validating Goal Step dependencies before execution
 
         For an input with only unsatisfiable providers, the preview keeps
         their chain to show the path back to the missing init inputs.
@@ -1091,25 +1091,25 @@ paths:
                 user_id: ["john.doe"]
       responses:
         "200":
-          description: Execution plan generated successfully
+          description: Execution Plan generated successfully
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExecutionPlan"
         "400":
-          description: Invalid request (missing goal steps, etc.)
+          description: Invalid request (missing Goal Steps, etc.)
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "404":
-          description: Goal step not found
+          description: Goal Step not found
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
-          description: Failed to build execution plan
+          description: Failed to build Execution Plan
           content:
             application/problem+json:
               schema:
@@ -1119,7 +1119,7 @@ paths:
     get:
       summary: List Flows
       description: |
-        List one page of all root flows, newest first. Pass
+        List one page of all root Flows, newest first. Pass
         `next_cursor` from a page to read the next one.
       operationId: listFlows
       tags:
@@ -1127,7 +1127,7 @@ paths:
       parameters:
         - name: limit
           in: query
-          description: Maximum number of flows to return
+          description: Maximum number of Flows to return
           schema:
             type: integer
             minimum: 1
@@ -1140,7 +1140,7 @@ paths:
             type: string
       responses:
         "200":
-          description: One page of flows
+          description: One page of Flows
           content:
             application/json:
               schema:
@@ -1152,7 +1152,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
-          description: Failed to list flows
+          description: Failed to list Flows
           content:
             application/problem+json:
               schema:
@@ -1160,27 +1160,27 @@ paths:
     post:
       summary: Start Flow
       description: |
-        Create and start a new flow execution with goal-driven planning.
+        Create and start a new Flow execution with goal-driven planning.
 
-        If `space_id` is omitted, planning uses the complete global step
-        catalog. If supplied, the current Space selector is resolved against
+        If `space_id` is omitted, planning uses the complete global Step
+        catalog. If supplied, the current Space Selector is resolved against
         registered Step metadata before planning.
 
         The engine will:
-        1. Create an execution plan containing only necessary steps
+        1. Create an Execution Plan containing only necessary Steps
         2. Validate that all required inputs are provided
-        3. Start the flow in `active` state
-        4. Execute steps in dependency order until a goal set is reached
+        3. Start the Flow in `active` state
+        4. Execute Steps in dependency order until a Goal set is reached
 
-        `goals` is a chain of fallback goal sets. Every one of `steps` must
+        `goals` is a chain of fallback Goal sets. Every one of `steps` must
         complete or skip, as `Goals` describes. The set in `else` is attempted
         only when `steps` becomes impossible, and it reuses every completed
-        step and attribute from earlier attempts. Required inputs are the
+        Step and Attribute from earlier attempts. Required inputs are the
         union across all sets, so every set is startable.
 
-        For an existing flow ID, the engine compares the supplied goals and
+        For an existing Flow ID, the engine compares the supplied Goals and
         init with the original request. A match returns success for the
-        existing flow. A mismatch returns a conflict.
+        existing Flow. A mismatch returns a conflict.
       operationId: createFlow
       tags:
         - Flows
@@ -1204,13 +1204,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/FlowStartedResponse"
         "400":
-          description: Invalid flow request (missing inputs, invalid ID, etc.)
+          description: Invalid Flow request (missing inputs, invalid ID, etc.)
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "404":
-          description: A goal step or requested Space was not found
+          description: A Goal Step or requested Space was not found
           content:
             application/problem+json:
               schema:
@@ -1222,7 +1222,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
-          description: Failed to create execution plan or load catalog state
+          description: Failed to create Execution Plan or load catalog state
           content:
             application/problem+json:
               schema:
@@ -1236,30 +1236,30 @@ paths:
         or `admin`. Grant it only to callers trusted to supply executable
         Steps, including scripts and HTTP actions.
 
-        Start a new flow that executes the supplied execution plan exactly as
+        Start a new Flow that executes the supplied Execution Plan exactly as
         given. The plan may come from Argyll's planner, another planner, or
-        be written by hand. Its `init` holds the flow's initial values, and
+        be written by hand. Its `init` holds the Flow's initial values, and
         the engine uses every part of the plan as supplied.
 
         Before starting the Flow, the engine checks the entire plan tree.
         Goals must be planned or excluded. Edges and Feed sources must
         reference planned Steps. Each provider must declare the named
-        output or metric. Each consumer must declare the named required
+        output or Metric. Each consumer must declare the named required
         or optional input. The engine rejects dependency cycles and
-        recursive child plans. It validates Step definitions, schemas,
-        Feed folds and the presence of every read Feed value.
+        recursive child plans. It validates Step definitions, Schemas,
+        Feed Folds and the presence of every read Feed value.
         Dependencies must list both providers and consumers. Each Step
         excluded as satisfied must name outputs supplied by init or by
         guaranteed child inputs. A Step can have only one exclusion reason.
 
-        Child plans must match their parent Step's goals. A closed gate
+        Child plans must match their parent Step's Goals. A closed gate
         allows the child plan to be omitted. External inputs needed by the
         plan must be declared. Root init must supply every required name.
         A parent can pass an optional value to a required child input.
         The engine checks those inputs when the child starts.
 
-        For an existing flow ID, the engine compares the supplied plan with
-        the original plan. A match returns success for the existing flow.
+        For an existing Flow ID, the engine compares the supplied plan with
+        the original plan. A match returns success for the existing Flow.
         A mismatch returns a conflict.
       operationId: startPlan
       tags:
@@ -1278,7 +1278,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/FlowStartedResponse"
         "400":
-          description: Invalid request or execution plan
+          description: Invalid request or Execution Plan
           content:
             application/problem+json:
               schema:
@@ -1302,7 +1302,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
-          description: Failed to start flow
+          description: Failed to start Flow
           content:
             application/problem+json:
               schema:
@@ -1315,7 +1315,7 @@ paths:
         Query non-child Flows by ID prefix, tags, and status based on
         deactivation. Results are paginated and ordered newest first.
 
-        A terminal flow remains indexed as `active` until `flow_deactivated`
+        A terminal Flow remains indexed as `active` until `flow_deactivated`
         records that all work and compensation managed by the engine have
         settled. The reporting system handles cleanup of rejected results.
       operationId: queryFlows
@@ -1341,7 +1341,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
-          description: Failed to query flows
+          description: Failed to query Flows
           content:
             application/problem+json:
               schema:
@@ -1351,10 +1351,10 @@ paths:
     get:
       summary: Get Flow State
       description: |
-        Retrieve the current state of a specific flow, including:
+        Retrieve the current state of a specific Flow, including:
         - Status (active, completed, failed)
-        - Execution plan (immutable step snapshots)
-        - Current flow attributes
+        - Execution Plan (immutable Step snapshots)
+        - Current Flow Attributes
         - Error information (if failed)
       operationId: getFlowState
       tags:
@@ -1363,13 +1363,13 @@ paths:
         - name: flow_id
           in: path
           required: true
-          description: Unique identifier of the flow
+          description: Unique identifier of the Flow
           schema:
             type: string
           example: "wf-text-processing-001"
       responses:
         "200":
-          description: Complete flow state with execution details
+          description: Complete Flow state with execution details
           content:
             application/json:
               schema:
@@ -1381,7 +1381,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
-          description: Failed to load flow state
+          description: Failed to load Flow state
           content:
             application/problem+json:
               schema:
@@ -1392,15 +1392,15 @@ paths:
       summary: Get Flow Status
       description: |
         Retrieve the minimal deactivation-based status payload for a specific
-        flow.
+        Flow.
 
         Use this endpoint for lightweight status polling.
 
-        Status comes from the flow status index. The index remains `active`
-        after a flow enters terminal state while work that has already started
+        Status comes from the Flow status index. The index remains `active`
+        after a Flow enters terminal state while work that has already started
         or compensation can still produce external side effects. It changes
         to `completed` or `failed` when `flow_deactivated` is recorded. Use
-        `GET /engine/flows/{flow_id}` or terminal flow events to observe and act
+        `GET /engine/flows/{flow_id}` or terminal Flow events to observe and act
         on an outcome before deactivation. This indexed endpoint reports final
         status at deactivation, after work and compensation settle.
       operationId: getFlowStatus
@@ -1410,13 +1410,13 @@ paths:
         - name: flow_id
           in: path
           required: true
-          description: Unique identifier of the flow
+          description: Unique identifier of the Flow
           schema:
             type: string
           example: "wf-text-processing-001"
       responses:
         "200":
-          description: Minimal flow status payload
+          description: Minimal Flow status payload
           content:
             application/json:
               schema:
@@ -1428,7 +1428,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
-          description: Failed to load flow status
+          description: Failed to load Flow status
           content:
             application/problem+json:
               schema:
@@ -1438,8 +1438,8 @@ paths:
     get:
       summary: Flow Events
       description: |
-        Get all raw events for a flow aggregate, from sequence zero to the
-        present. Returns 404 if no events exist for the given flow ID
+        Get all raw events for a Flow aggregate, from sequence zero to the
+        present. Returns 404 if no events exist for the given Flow ID
       operationId: getFlowEvents
       tags:
         - Flows
@@ -1447,7 +1447,7 @@ paths:
         - name: flow_id
           in: path
           required: true
-          description: Unique identifier of the flow
+          description: Unique identifier of the Flow
           schema:
             type: string
           example: "wf-text-processing-001"
@@ -1465,7 +1465,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "500":
-          description: Failed to load flow events
+          description: Failed to load Flow events
           content:
             application/problem+json:
               schema:
@@ -1477,12 +1477,12 @@ paths:
       summary: Async Step Callback
       description: |
         Receive asynchronous invocation results. This endpoint is called when a
-        service step's `invoke` action has `mode: async`.
+        Service Step's `invoke` action has `mode: async`.
 
         The engine supplies the callback URL in `Argyll-Webhook-URL`. Treat the
         URL as a credential because its secret authorizes the callback. Each
         attempt receives a new secret. A late callback from an earlier attempt
-        can still settle the work item.
+        can still settle the Work Item.
 
         A success receives 409 with type `urn:argyll:problem:result-rejected`
         if the item failed, or if a standard Step first reported success after
@@ -1540,7 +1540,7 @@ paths:
               additionalProperties: true
             examples:
               failure:
-                summary: Async step failure
+                summary: Async Step failure
                 value:
                   type: "about:blank"
                   title: "Unprocessable Entity"
@@ -1557,7 +1557,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "403":
-          description: Secret matches no attempt of this work item
+          description: Secret matches no attempt of this Work Item
           content:
             application/problem+json:
               schema:
@@ -1648,7 +1648,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "403":
-          description: Secret matches no attempt of this work item
+          description: Secret matches no attempt of this Work Item
           content:
             application/problem+json:
               schema:
@@ -1671,11 +1671,11 @@ paths:
       security: []
       summary: Agent Outcome Callback
       description: |
-        Receive the outcome of an `agent` step attempt from its agent worker.
+        Receive the outcome of an `agent` Step attempt from its Agent worker.
         The engine supplies this URL in `Argyll-Webhook-URL` when it invokes
         the worker. Treat the URL as a credential because its secret authorizes
         the callback. A late callback from an earlier attempt can still settle
-        the work item.
+        the Work Item.
 
         A success receives 409 with type `urn:argyll:problem:result-rejected`
         if the item failed, or if the Agent first reported a standard result
@@ -1746,7 +1746,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "403":
-          description: Secret matches no attempt of this work item
+          description: Secret matches no attempt of this Work Item
           content:
             application/problem+json:
               schema:
@@ -1804,7 +1804,7 @@ paths:
           "items": [
             {
               "id": ["flow", "my-flow-id"],
-              "data": { ... current flow state ... },
+              "data": { ... current Flow state ... },
               "sequence": 42
             }
           ]
@@ -1821,16 +1821,16 @@ paths:
         An aggregate ID is a type and a key. An aggregate that is the only one
         of its type uses the key `_`, which you may omit when subscribing.
 
-        - **Catalog events**: `["catalog"]` - step registration and updates
+        - **Catalog events**: `["catalog"]` - Step registration and updates
         - **Cluster events**: `["cluster"]` - per-step health across nodes
-        - **Flow events**: `["flow", "flow-id"]` - flow and step execution
+        - **Flow events**: `["flow", "flow-id"]` - Flow and Step execution
           events
 
         Server messages always carry both parts, so catalog events arrive as
         `["catalog", "_"]`.
 
         Each ID selects one aggregate. Flow subscriptions require both the
-        type and the flow ID. The server rejects `["flow"]`, malformed IDs,
+        type and the Flow ID. The server rejects `["flow"]`, malformed IDs,
         and empty components. To select all aggregates, omit `aggregate_ids`
         or send an empty array. A subscription names up to 1000 aggregate IDs.
 
@@ -1874,10 +1874,10 @@ paths:
           child_usage_updated, dispatch_deferred, comp_started,
           comp_retry_scheduled, comp_succeeded, comp_failed
 
-        For flow lifecycle consumers, `flow_completed` and `flow_failed`
+        For Flow lifecycle consumers, `flow_completed` and `flow_failed`
         establish an outcome that callers can use immediately.
         The engine emits `flow_deactivated` once all work and compensation
-        have settled and any parent flow has released the flow.
+        have settled and any parent Flow has released the Flow.
       operationId: connectWebSocket
       tags:
         - WebSocket
@@ -1930,24 +1930,24 @@ components:
           description: Timestamp of the last catalog update
         steps:
           type: object
-          description: Map of step ID to step registration
+          description: Map of Step ID to Step registration
           additionalProperties:
             $ref: "#/components/schemas/StepRegistration"
         spaces:
           type: object
-          description: Defined planning spaces and the steps they select
+          description: Defined planning Spaces and the Steps they select
           required:
             - defined
             - selected
           properties:
             defined:
               type: object
-              description: Map of space ID to dynamic planning space
+              description: Map of Space ID to dynamic planning Space
               additionalProperties:
                 $ref: "#/components/schemas/Space"
             selected:
               type: object
-              description: Map of space ID to the step IDs its selector selected
+              description: Map of Space ID to the Step IDs its Selector selected
               additionalProperties:
                 type: array
                 items:
@@ -1959,12 +1959,12 @@ components:
             $ref: "#/components/schemas/Feed"
         attributes:
           type: object
-          description: Engine-level attribute dependency graph
+          description: Engine-level Attribute dependency graph
           additionalProperties:
             $ref: "#/components/schemas/Dependencies"
         schemas:
           type: object
-          description: Map of typed Attribute name to its schema
+          description: Map of typed Attribute name to its Schema
           additionalProperties:
             $ref: "#/components/schemas/Schema"
 
@@ -1996,7 +1996,7 @@ components:
           description: Timestamp of the last health report from this node
         health:
           type: object
-          description: Per-step health keyed by step ID
+          description: Per-step health keyed by Step ID
           additionalProperties:
             $ref: "#/components/schemas/HealthState"
 
@@ -2061,22 +2061,22 @@ components:
       properties:
         steps:
           type: object
-          description: Map of step ID to step registration
+          description: Map of Step ID to Step registration
           additionalProperties:
             $ref: "#/components/schemas/StepRegistration"
         spaces:
           type: object
-          description: Map of space ID to dynamic planning space
+          description: Map of Space ID to dynamic planning Space
           additionalProperties:
             $ref: "#/components/schemas/Space"
         health:
           type: object
-          description: Per-node resolved step health keyed by node ID
+          description: Per-node resolved Step health keyed by node ID
           additionalProperties:
             $ref: "#/components/schemas/NodeState"
         attributes:
           type: object
-          description: Engine-level attribute dependency graph
+          description: Engine-level Attribute dependency graph
           additionalProperties:
             $ref: "#/components/schemas/Dependencies"
         last_updated:
@@ -2110,7 +2110,7 @@ components:
       properties:
         id:
           type: string
-          description: Unique identifier for this step
+          description: Unique identifier for this Step
           example: "text-processor"
         name:
           type: string
@@ -2118,7 +2118,7 @@ components:
           example: "Text Processor"
         description:
           type: string
-          description: Optional prose describing what the step does
+          description: Optional prose describing what the Step does
           example: "resolve product inventory details by product_id"
         type:
           type: string
@@ -2128,16 +2128,16 @@ components:
               whether it returns results immediately or completes later via
               webhook
             - `script`: Argyll Expression or Lua script executed in-engine
-            - `flow`: Sub-flow executed by the engine using child flow goals
+            - `flow`: Sub-flow executed by the engine using child Flow Goals
             - `agent`: A language model produces the declared outputs from the
               inputs, guided by the prologue
           example: "service"
         attributes:
           type: object
           description: |
-            Step attributes (inputs and outputs) mapped by attribute name
+            Step Attributes (inputs and outputs) mapped by Attribute name
 
-            The output mapping below extracts `user` from service outputs
+            The Output Mapping below extracts `user` from service outputs
             such as `{"user": {"id": "u-123", "name": "Ada"}}` and stores
             that object as the `user_data` Attribute.
           additionalProperties:
@@ -2184,7 +2184,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/ScriptConfig"
           description: |
-            Optional script-based predicate evaluated once per candidate Work
+            Optional script-based Predicate evaluated once per candidate Work
             Item, after `for_each` expansion and before any work is created.
             By default there is one candidate. Argyll creates Work Items for
             candidates that pass the Predicate and reuses those decisions on
@@ -2197,7 +2197,7 @@ components:
           default: standard
           description: |
             How completed work is handled:
-            - `standard`: execute every work item
+            - `standard`: execute every Work Item
             - `memoized`: reuse successful outputs for identical inputs
             - `compensated`: allow completed work to be reversed through
               `http.compensate`
@@ -2215,7 +2215,7 @@ components:
 
     AgentConfig:
       type: object
-      description: "Configuration for agent steps (`type: agent`)"
+      description: "Configuration for Agent Steps (`type: agent`)"
       required:
         - provider
         - model
@@ -2284,7 +2284,7 @@ components:
 
     AttributeSpec:
       type: object
-      description: Attribute specification defining input or output for a step
+      description: Attribute specification defining input or output for a Step
       required:
         - role
       properties:
@@ -2298,9 +2298,9 @@ components:
             - `meta`: Input drawn from step/flow execution metadata at
               invocation time
             - `feed`: Feed value captured when the plan was created
-            - `output`: Value the step may produce during execution
-            - `metric`: Engine measurement of the step's finished work, for
-              downstream steps and Feeds
+            - `output`: Value the Step may produce during execution
+            - `metric`: Engine measurement of the Step's finished work, for
+              downstream Steps and Feeds
           enum:
             - required
             - optional
@@ -2328,12 +2328,12 @@ components:
           allOf:
             - $ref: "#/components/schemas/ScriptConfig"
           description: |
-            Optional predicate for a `required`, `optional`, or `feed`
-            attribute. It receives one value as `value`, and must return a
+            Optional Predicate for a `required`, `optional`, or `feed`
+            Attribute. It receives one value as `value`, and must return a
             boolean. For inputs it runs against each candidate before
             collection.
 
-            On a `required` input the match is a gate on the Step. `first` and
+            On a `required` input the Match is a gate on the Step. `first` and
             `some` open once a candidate matches. `last` tests every candidate
             and opens once all providers finish with at least one match, then
             collects the last matching value. `all` opens only when every
@@ -2341,20 +2341,20 @@ components:
             matches. A declared empty init list leaves nothing to match, so
             `none` opens and the others close. A closed gate skips the Step.
 
-            On an `optional` input, the collection policy applies to matching
+            On an `optional` input, the Collection Policy applies to matching
             candidates, with the configured default as its fallback.
 
-            On a `feed` the match tests the Feed's captured value, and a failure
+            On a `feed` the Match tests the Feed's captured value, and a failure
             skips the Step.
 
-            A match evaluation error fails the consuming Step.
+            A Match evaluation error fails the consuming Step.
 
             With `for_each`, Work Items expand from the matching candidates.
 
             The planner decides a gate only from values fixed when it plans,
             which are init values and captured Feed values. A Step that is not a
-            goal and whose gate is already closed is excluded and reported as
-            blocked. A goal whose gate is already closed stays in the plan and
+            Goal and whose gate is already closed is excluded and reported as
+            blocked. A Goal whose gate is already closed stays in the plan and
             skips, and the planner leaves out the providers of its other inputs.
             A gate that depends on runtime values is decided when the Flow
             runs. The Flow keeps its original plan when a Step skips.
@@ -2362,13 +2362,13 @@ components:
           type: boolean
           default: false
           description: |
-            Include this attribute in compensation requests under its
-            invocation-mapped name. Valid only when the step handling is
+            Include this Attribute in compensation requests under its
+            invocation-mapped name. Valid only when the Step handling is
             `compensated`.
 
     RequiredConfig:
       type: object
-      description: Configuration for a required input attribute
+      description: Configuration for a required input Attribute
       properties:
         collect:
           type: string
@@ -2377,10 +2377,10 @@ components:
             - `first`: first available value (default)
             - `last`: last value after all potential providers finish
             - `all`: array of values after every provider completes successfully
-              and supplies the attribute
+              and supplies the Attribute
             - `some`: array of the supplied values after all potential providers
-              finish, when at least one supplies the attribute
-            - `none`: satisfied only when no provider produces the attribute
+              finish, when at least one supplies the Attribute
+            - `none`: satisfied only when no provider produces the Attribute
 
             If a required value is missing and no provider can supply it, the
             consumer fails with `required input no longer available`. The Flow
@@ -2407,7 +2407,7 @@ components:
     OptionalConfig:
       type: object
       description: |
-        Configuration for an optional input attribute. Collection starts when
+        Configuration for an optional input Attribute. Collection starts when
         all required inputs are satisfied and ends when this input's collection
         policy succeeds, becomes impossible, or its inactivity window expires.
       properties:
@@ -2415,7 +2415,7 @@ components:
           type: string
           description: |
             How upstream provider outputs are resolved (same values as
-            RequiredConfig). The complete collection policy must be satisfied
+            RequiredConfig). The complete Collection Policy must be satisfied
             before expiry. On timeout, partial collections use the fallback.
           enum:
             - first
@@ -2436,7 +2436,7 @@ components:
         default:
           type: string
           description: |
-            Default value as a valid JSON string, used when the collection policy
+            Default value as a valid JSON string, used when the Collection Policy
             cannot be satisfied or the inactivity window expires unsatisfied. If
             omitted, the input is omitted in those cases.
           example: '"default_value"'
@@ -2449,7 +2449,7 @@ components:
             input's window while collection is still pending. A provider that
             finishes with zero values leaves the deadline in place. Expiry is
             final, including across engine restarts and waits for other inputs.
-            The default deadline of zero evaluates the collection policy as
+            The default deadline of zero evaluates the Collection Policy as
             soon as the required inputs become ready.
           minimum: 0
           default: 0
@@ -2460,7 +2460,7 @@ components:
     ConstConfig:
       type: object
       description: |
-        Configuration for a const attribute, a fixed value injected at execution
+        Configuration for a const Attribute, a fixed value injected at execution
         time
       required:
         - value
@@ -2473,7 +2473,7 @@ components:
     MetaConfig:
       type: object
       description: |
-        Configuration for a meta attribute, a value drawn from step/flow
+        Configuration for a meta Attribute, a value drawn from step/flow
         execution metadata at invocation time
       required:
         - key
@@ -2488,7 +2488,7 @@ components:
     FeedConfig:
       type: object
       description: |
-        Configuration for a feed attribute, the named Feed's value when the
+        Configuration for a Feed Attribute, the named Feed's value when the
         plan was created
       required:
         - id
@@ -2501,7 +2501,7 @@ components:
     OutputConfig:
       type: object
       description: |
-        Configuration for an output attribute. A successful execution may omit
+        Configuration for an output Attribute. A successful execution may omit
         declared outputs. Collection uses only values actually supplied.
       properties:
         mapping:
@@ -2510,9 +2510,9 @@ components:
     MetricConfig:
       type: object
       description: |
-        Configuration for a metric attribute, measured when the step completes,
+        Configuration for a Metric Attribute, measured when the Step completes,
         fails, or is skipped, before any compensation. Its value is an object
-        naming the measuring step and the selected measurement, such as
+        naming the measuring Step and the selected measurement, such as
         `{"step": "charge", "value": 182}`.
       required:
         - selector
@@ -2521,19 +2521,19 @@ components:
           allOf:
             - $ref: "#/components/schemas/ScriptConfig"
           description: |
-            Script selecting the attribute's value from the step's measured
+            Script selecting the Attribute's value from the Step's measured
             work, bound as these names:
-            - `succeeded`: Whether the step completed
-            - `skipped`: Whether a predicate, required match, or feed match
-              skipped the step
-            - `elapsed`: Milliseconds from step start until it completes or
+            - `succeeded`: Whether the Step completed
+            - `skipped`: Whether a Predicate, required Match, or Feed Match
+              skipped the Step
+            - `elapsed`: Milliseconds from Step start until it completes or
               fails
-            - `work`: `items` and `failed` work items, and `attempts` with
-              `total` invocations across all work items, retries included, and
-              `average`, `min`, and `max` over the work items that started.
+            - `work`: `items` and `failed` Work Items, and `attempts` with
+              `total` invocations across all Work Items, retries included, and
+              `average`, `min`, and `max` over the Work Items that started.
               When work reported usage, `usage` holds it summed over every
               attempt
-            The metric folds when its selector evaluates successfully.
+            The Metric folds when its Selector evaluates successfully.
           example:
             language: argyll
             source: elapsed
@@ -2541,15 +2541,15 @@ components:
     MappingConfig:
       type: object
       description: |
-        Defines parameter name mapping and value transformation for attributes.
-        Allows renaming parameters between flow state and service interfaces,
+        Defines parameter name mapping and value transformation for Attributes.
+        Allows renaming parameters between Flow state and service interfaces,
         and transforming values using Argyll Expressions.
         Input expressions receive the value under its mapped parameter name.
         Output expressions receive the complete service response under the
         output Attribute name. Arrays retain their shape.
 
         At least one of `name` or `selector` must be provided. Not allowed on
-        const or meta attributes.
+        const or meta Attributes.
 
         The example maps an input Attribute `price_dollars` to the service
         parameter `amount` in cents. Given `price_dollars: 12.5`, the
@@ -2559,14 +2559,14 @@ components:
           type: string
           description: |
             Service-level parameter name (inner name) - the key used in the
-            service request/response. If not specified, the attribute name
+            service request/response. If not specified, the Attribute name
             (outer name) is used.
 
-            For inputs: reads from flow state using attribute name, sends to
+            For inputs: reads from Flow state using Attribute name, sends to
             service using this name.
             For outputs: reads from the service response using this name and,
             when the output is retained for a Goal or downstream consumer,
-            stores it in Flow state using the attribute name.
+            stores it in Flow state using the Attribute name.
           example: "user_email"
         selector:
           $ref: "#/components/schemas/ScriptConfig"
@@ -2578,7 +2578,7 @@ components:
 
     HttpAction:
       type: object
-      description: A single callable endpoint on a step's service
+      description: A single callable endpoint on a Step's service
       required:
         - endpoint
       properties:
@@ -2603,7 +2603,7 @@ components:
           format: uri
           description: |
             HTTP endpoint URL. May contain `{name}` parameters that are
-            substituted from the step's attributes.
+            substituted from the Step's Attributes.
           example: "https://step.example.com/process-text"
         timeout:
           type: integer
@@ -2626,21 +2626,21 @@ components:
 
     HttpConfig:
       type: object
-      description: Configuration for HTTP-based (`service`) steps
+      description: Configuration for HTTP-based (`service`) Steps
       required:
         - invoke
       properties:
         invoke:
           allOf:
             - $ref: "#/components/schemas/HttpAction"
-          description: The endpoint that executes the step
+          description: The endpoint that executes the Step
         compensate:
           allOf:
             - $ref: "#/components/schemas/HttpAction"
           description: |
             Endpoint that reverses completed work. Required when handling is
             `compensated` and forbidden otherwise. Its request arguments are the
-            attributes marked `compensated`. Selected attributes resolve URL
+            Attributes marked `compensated`. Selected Attributes resolve URL
             placeholders for every method and form the JSON body for `POST` and
             `PUT`.
         health:
@@ -2652,12 +2652,12 @@ components:
     ScriptConfig:
       type: object
       description: |
-        Argyll Expression for a predicate, attribute match, attribute mapping,
-        metric selector, Feed fold, or Space selector.
+        Argyll Expression for a Predicate, Attribute Match, Attribute Mapping,
+        Metric Selector, Feed Fold, or Space Selector.
 
-        Predicates receive named Step inputs. Attribute matches and Space
-        selectors receive the candidate as `value`. Predicates, matches, and
-        selectors must return a boolean. A mapping returns its result
+        Predicates receive named Step inputs. Attribute Matches and Space
+        Selectors receive the candidate as `value`. Predicates, Matches, and
+        Selectors must return a boolean. A Mapping returns its result
         unchanged.
       required:
         - language
@@ -2678,7 +2678,7 @@ components:
     StepScriptConfig:
       type: object
       description: |
-        Configuration for script step execution (`type: script`). A Script Step
+        Configuration for Script Step execution (`type: script`). A Script Step
         returns an object whose keys name its outputs, and any other result
         becomes the output named `result`.
       required:
@@ -2706,18 +2706,18 @@ components:
     Goals:
       type: object
       description: |
-        A chain of fallback goal sets. Every one of `steps` must complete or
-        skip. A set fails when any goal fails, or when closed `match` gates
-        skip every goal in it. The set in `else` is attempted only when
-        `steps` becomes impossible, and it reuses every completed step and
-        attribute from earlier attempts.
+        A chain of fallback Goal sets. Every one of `steps` must complete or
+        skip. A set fails when any Goal fails, or when closed `match` gates
+        skip every Goal in it. The set in `else` is attempted only when
+        `steps` becomes impossible, and it reuses every completed Step and
+        Attribute from earlier attempts.
       required:
         - steps
       additionalProperties: false
       properties:
         steps:
           type: array
-          description: Goal step IDs that must all complete or skip
+          description: Goal Step IDs that must all complete or skip
           minItems: 1
           items:
             type: string
@@ -2731,8 +2731,8 @@ components:
     FlowConfig:
       type: object
       description: |
-        Configuration for flow-based steps (sub-flows). Declared compensators
-        run automatically when work must be rolled back, including in child flows.
+        Configuration for flow-based Steps (sub-flows). Declared compensators
+        run automatically when work must be rolled back, including in child Flows.
       required:
         - goals
       properties:
@@ -2741,14 +2741,14 @@ components:
         space_id:
           type: string
           description: |
-            Optional Space that restricts planning for the child flow. Every
-            goal must be a current member of the Space.
+            Optional Space that restricts planning for the child Flow. Every
+            Goal must be a current member of the Space.
           example: "payments"
 
     WorkConfig:
       type: object
       description: |
-        Configuration for step execution behavior. If retry settings are omitted
+        Configuration for Step execution behavior. If retry settings are omitted
         (no `work_config`, or `work_config` only setting non-retry fields like
         `parallelism`), the engine uses global retry defaults. Global retry
         defaults are validated at engine startup.
@@ -2779,7 +2779,7 @@ components:
         parallelism:
           type: integer
           description: |
-            Maximum parallel executions for for_each steps. If omitted or <= 0,
+            Maximum parallel executions for for_each Steps. If omitted or <= 0,
             execution defaults to sequential (`1`).
           example: 10
         memo_ttl:
@@ -2813,7 +2813,7 @@ components:
             $ref: "#/components/schemas/StepRegistration"
         count:
           type: integer
-          description: Total number of registered steps
+          description: Total number of registered Steps
           example: 12
 
     Space:
@@ -2827,25 +2827,25 @@ components:
       properties:
         id:
           type: string
-          description: Stable space identifier
+          description: Stable Space identifier
           example: "payments"
         name:
           type: string
-          description: Human-readable space name
+          description: Human-readable Space name
           example: "Payments"
         description:
           type: string
-          description: Optional space description
+          description: Optional Space description
         selector:
           allOf:
             - $ref: "#/components/schemas/ScriptConfig"
           description: |
-            Authoritative selector, a predicate over stable Step metadata. The
+            Authoritative Selector, a Predicate over stable Step metadata. The
             document exposes tags as an array under `tags`, the Step `type`, its
-            defaulted `handling`, and `attributes` keyed by name. Each attribute
+            defaulted `handling`, and `attributes` keyed by name. Each Attribute
             carries its `role` and `compensated` flag. The document is available
             as `value`, making a tag test read `"domain:risk" in value.tags`. A
-            selector generated from `qbe` is emitted the same way.
+            Selector generated from `qbe` is emitted the same way.
             Query-by-example matches on tags.
         qbe:
           type: array
@@ -2908,7 +2908,7 @@ components:
             $ref: "#/components/schemas/Space"
         count:
           type: integer
-          description: Total number of spaces
+          description: Total number of Spaces
 
     FeedsListResponse:
       type: object
@@ -2955,7 +2955,7 @@ components:
           description: |
             Runs once per contribution with `feed` bound to the current value
             and the contribution's watched values bound by name. A Step's
-            outputs and metrics fold together when they settle together, and
+            outputs and Metrics fold together when they settle together, and
             separately otherwise. Returning the current value leaves the Feed
             event sequence unchanged.
         attributes:
@@ -2996,7 +2996,7 @@ components:
           type: string
           description: Definition version the value belongs to
         value:
-          description: Current value, or the seed
+          description: Current value, or the Seed
         last_updated:
           type: string
           format: date-time
@@ -3077,13 +3077,13 @@ components:
           $ref: "#/components/schemas/Goals"
         space_id:
           type: string
-          description: Restricts planning to the steps matched by this Space
+          description: Restricts planning to the Steps matched by this Space
           example: risk
         init:
           type: object
           description: |
-            Initial flow attribute values. Each key declares the resolved values
-            for that attribute, and an empty array declares that zero values
+            Initial Flow Attribute values. Each key declares the resolved values
+            for that Attribute, and an empty array declares that zero values
             were resolved. Omit a key to let providers supply it.
           additionalProperties:
             type: array
@@ -3104,8 +3104,8 @@ components:
           type: object
           nullable: true
           description: |
-            Initial flow attribute values the plan starts with. Each key
-            declares the resolved values for that attribute, and an empty array
+            Initial Flow Attribute values the plan starts with. Each key
+            declares the resolved values for that Attribute, and an empty array
             declares that zero values were resolved. Null when the plan starts
             with no init.
           additionalProperties:
@@ -3120,20 +3120,20 @@ components:
           nullable: true
           description: |
             External inputs that init must declare, the union of what every
-            goal set requires, including those init already declares. An empty
+            Goal set requires, including those init already declares. An empty
             array in init declares an input. Null when the plan requires none.
           items:
             type: string
           example: ["input_text"]
         steps:
           type: object
-          description: Map of step ID to step registration snapshots
+          description: Map of Step ID to Step registration snapshots
           additionalProperties:
             $ref: "#/components/schemas/StepRegistration"
         children:
           type: object
           description: |
-            Map of included flow step IDs to their child execution plans.
+            Map of included Flow Step IDs to their child Execution Plans.
             The engine compiles each child plan with the parent plan and
             uses that saved plan when the child starts.
           additionalProperties:
@@ -3141,7 +3141,7 @@ components:
         attributes:
           type: object
           description: |
-            Map of attribute names to their provider/consumer dependencies
+            Map of Attribute names to their provider/consumer dependencies
           additionalProperties:
             $ref: "#/components/schemas/Dependencies"
         feeds:
@@ -3162,7 +3162,7 @@ components:
           type: object
           description: |
             Schemas of the typed Attribute names the planned Steps declare, as
-            registered when the plan was created. The Flow keeps these schemas
+            registered when the plan was created. The Flow keeps these Schemas
             for its whole life.
           additionalProperties:
             $ref: "#/components/schemas/Schema"
@@ -3176,14 +3176,14 @@ components:
     ExcludedSteps:
       type: object
       description: |
-        Steps the planner ruled out while tracing dependencies from the goal
+        Steps the planner ruled out while tracing dependencies from the Goal
         set, grouped by the reason for each decision.
       properties:
         missing:
           type: object
           description: |
             Steps that could not be included because one or more required inputs
-            have no provider and were not declared in init. Map of step ID to
+            have no provider and were not declared in init. Map of Step ID to
             the list of unsatisfied required input names. Includes alternative
             providers that were rejected in favor of a satisfiable provider.
           additionalProperties:
@@ -3194,7 +3194,7 @@ components:
           type: object
           description: |
             Steps skipped because all their outputs were already declared in
-            init state, making their execution unnecessary. Map of step ID to
+            init state, making their execution unnecessary. Map of Step ID to
             the list of output names that were satisfied.
           additionalProperties:
             type: array
@@ -3204,11 +3204,11 @@ components:
           type: object
           description: |
             Steps skipped because one or more inputs can never satisfy their
-            collection policy with the supplied init state. For example, a
-            nonempty init array for a `collect: none` input blocks that step
+            Collection Policy with the supplied init state. For example, a
+            nonempty init array for a `collect: none` input blocks that Step
             because absence can no longer be proven. A provider whose `match`
             already fails against init values or a Feed's captured value is
-            blocked by those inputs too. Map of step ID to blocked input names.
+            blocked by those inputs too. Map of Step ID to blocked input names.
           additionalProperties:
             type: array
             items:
@@ -3222,13 +3222,13 @@ components:
       properties:
         providers:
           type: array
-          description: Step IDs that provide/produce this attribute
+          description: Step IDs that provide/produce this Attribute
           items:
             type: string
           example: ["data-fetcher"]
         consumers:
           type: array
-          description: Step IDs that consume/require this attribute
+          description: Step IDs that consume/require this Attribute
           items:
             type: string
           example: ["data-processor", "data-validator"]
@@ -3236,16 +3236,16 @@ components:
     CreateFlowRequest:
       type: object
       description: |
-        Starts a flow with automatic compensation. If the flow fails, succeeded
-        work with a declared compensator is rolled back. Once a goal set fails,
+        Starts a Flow with automatic compensation. If the Flow fails, succeeded
+        work with a declared compensator is rolled back. Once a Goal set fails,
         work that no remaining fallback set can use is rolled back while the
-        fallback runs. Even on success, work outside retained goals rolls back
+        fallback runs. Even on success, work outside retained Goals rolls back
         when no remaining consumer can use it and none used it. This includes
         late optional providers and losing first or last candidates. Values
-        that decide a match or predicate skip in the retained goal scope or
+        that decide a Match or Predicate skip in the retained Goal scope or
         supply a parent Flow Step's declared outputs count as used. Direct
-        mappings retain the first value under the mapped or declared name.
-        Output selectors receive and retain the full map of first child values.
+        Mappings retain the first value under the mapped or declared name.
+        Output Selectors receive and retain the full map of first child values.
       required:
         - id
         - goals
@@ -3253,7 +3253,7 @@ components:
         id:
           type: string
           description: |
-            Desired flow identifier. The server normalizes it by lowercasing,
+            Desired Flow identifier. The server normalizes it by lowercasing,
             replacing spaces with `-`, and removing unsupported characters.
           example: "wf-text-processing-001"
         goals:
@@ -3261,8 +3261,8 @@ components:
         init:
           type: object
           description: |
-            Initial flow attribute values providing required inputs. Each key
-            declares the resolved values for that attribute, and an empty array
+            Initial Flow Attribute values providing required inputs. Each key
+            declares the resolved values for that Attribute, and an empty array
             declares that zero values were resolved. Omit a key to let providers
             supply it.
           additionalProperties:
@@ -3273,11 +3273,11 @@ components:
         space_id:
           type: string
           description: |
-            Optional planning space that defaults to the global catalog
+            Optional planning Space that defaults to the global catalog
           example: "payments"
         tags:
           type: array
-          description: Optional tags for the flow
+          description: Optional tags for the Flow
           items:
             type: string
           example: ["env:prod"]
@@ -3285,8 +3285,8 @@ components:
     StartPlanRequest:
       type: object
       description: |
-        Starts a flow that executes an execution plan exactly as given, with
-        automatic compensation as for a created flow.
+        Starts a Flow that executes an Execution Plan exactly as given, with
+        automatic compensation as for a created Flow.
       required:
         - id
         - plan
@@ -3294,14 +3294,14 @@ components:
         id:
           type: string
           description: |
-            Desired flow identifier. The server normalizes it by lowercasing,
+            Desired Flow identifier. The server normalizes it by lowercasing,
             replacing spaces with `-`, and removing unsupported characters.
           example: "wf-text-processing-001"
         plan:
           $ref: "#/components/schemas/ExecutionPlan"
         tags:
           type: array
-          description: Optional tags for the flow
+          description: Optional tags for the Flow
           items:
             type: string
           example: ["env:prod"]
@@ -3333,11 +3333,11 @@ components:
             $ref: "#/components/schemas/QueryFlowsItem"
         count:
           type: integer
-          description: Number of flows returned in this response
+          description: Number of Flows returned in this response
           example: 3
         has_more:
           type: boolean
-          description: True when more flows are available after this page
+          description: True when more Flows are available after this page
           example: true
         next_cursor:
           type: string
@@ -3369,9 +3369,9 @@ components:
           type: string
           format: date-time
           description: |
-            Status timestamp used by flow list/query responses. For active
-            flows, this is when the flow entered active status. For completed or
-            failed flows, this is when the flow deactivated.
+            Status timestamp used by Flow list/query responses. For active
+            Flows, this is when the Flow entered active status. For completed or
+            failed Flows, this is when the Flow deactivated.
         tags:
           type: array
           description: Flow tags when available in the summary
@@ -3402,7 +3402,7 @@ components:
             enum: [active, completed, failed]
         limit:
           type: integer
-          description: Maximum number of flows to return
+          description: Maximum number of Flows to return
           minimum: 1
           maximum: 1000
           default: 100
@@ -3425,7 +3425,7 @@ components:
           type: string
           enum: [active, completed, failed]
           description: |
-            Status indexed at deactivation. `active` includes a flow that has
+            Status indexed at deactivation. `active` includes a Flow that has
             reached terminal state but still has work capable of producing
             external side effects.
           example: "completed"
@@ -3449,7 +3449,7 @@ components:
           type: string
           enum: [active, completed, failed]
           description: |
-            Current reconstructed flow outcome. `completed` or `failed` is
+            Current reconstructed Flow outcome. `completed` or `failed` is
             terminal and callers can use the outcome immediately, but
             `deactivated_at` may remain unset while work that has already
             started can still produce external side effects or compensation
@@ -3463,7 +3463,7 @@ components:
           type: string
           format: date-time
           description: |
-            Timestamp when the flow entered terminal state (if completed or
+            Timestamp when the Flow entered terminal state (if completed or
             failed)
         deactivated_at:
           type: string
@@ -3478,21 +3478,21 @@ components:
         plan:
           allOf:
             - $ref: "#/components/schemas/ExecutionPlan"
-          description: Immutable execution plan for this flow
+          description: Immutable Execution Plan for this Flow
         metadata:
           type: object
-          description: Optional flow metadata passed to step invocations
+          description: Optional Flow metadata passed to Step invocations
           additionalProperties: true
         tags:
           type: array
-          description: Optional flow tags
+          description: Optional Flow tags
           items:
             type: string
         attributes:
           type: object
           description: |
-            Map of attribute name to ordered list of values, including which
-            step produced each value
+            Map of Attribute name to ordered list of values, including which
+            Step produced each value
           additionalProperties:
             type: array
             items:
@@ -3500,13 +3500,13 @@ components:
         init:
           type: array
           description: |
-            Sorted attribute names declared in the flow's init state, including
+            Sorted Attribute names declared in the Flow's init state, including
             names declared with zero values
           items:
             type: string
         executions:
           type: object
-          description: Map of step ID to execution state
+          description: Map of Step ID to execution state
           additionalProperties:
             $ref: "#/components/schemas/ExecutionState"
         error:
@@ -3520,19 +3520,19 @@ components:
         - value
       properties:
         value:
-          description: The attribute value (can be any JSON type)
+          description: The Attribute value (can be any JSON type)
         step:
           type: string
           description: |
-            ID of the step that produced this value. Omitted for attributes
-            provided in flow init state.
+            ID of the Step that produced this value. Omitted for Attributes
+            provided in Flow init state.
           example: "data-fetcher"
         set_at:
           type: string
           format: date-time
           description: |
-            When this attribute value was set in flow state. For init-state
-            attributes, this is the `flow_started` timestamp.
+            When this Attribute value was set in Flow state. For init-state
+            Attributes, this is the `flow_started` timestamp.
 
     Position:
       type: object
@@ -3573,7 +3573,7 @@ components:
           description: The event that completed, failed, or skipped the Step
         inputs:
           type: object
-          description: Input arguments provided to the step
+          description: Input arguments provided to the Step
           additionalProperties: true
         outputs:
           type: object
@@ -3588,7 +3588,7 @@ components:
             type: string
           description: |
             Input names that could not be satisfied (present on skipped or
-            failed steps)
+            failed Steps)
         error:
           type: string
           description: Error message if status is failed
@@ -3599,7 +3599,7 @@ components:
           example: 1234
         work_items:
           type: object
-          description: Map of token to work item state (for for_each steps)
+          description: Map of token to Work Item state (for for_each Steps)
           additionalProperties:
             $ref: "#/components/schemas/WorkState"
 
@@ -3623,7 +3623,7 @@ components:
             - compensated
             - compensate_failed
           description: |
-            Current work item status. `comp_failed` sets the status to
+            Current Work Item status. `comp_failed` sets the status to
             `compensate_failed`. A compensation retry waits in
             `compensate_pending` before returning to `compensating` when the
             next attempt starts.
@@ -3637,28 +3637,28 @@ components:
         completed_at:
           type: string
           format: date-time
-          description: When the work item completed (if finished)
+          description: When the Work Item completed (if finished)
         discarded:
           type: boolean
           default: false
           description: |
             The engine rejected a late success callback for a standard Step
             after the Step or Flow ended. It keeps the raw outputs in work
-            history. Step outputs and Feed folds use accepted results.
+            history. Step outputs and Feed Folds use accepted results.
             The reporting system owns cleanup.
         callbacks:
           type: array
           items:
             type: string
           description: >-
-            Hashes of the secrets issued to this work item's callback attempts
+            Hashes of the secrets issued to this Work Item's callback attempts
         inputs:
           type: object
-          description: Input arguments for this work item
+          description: Input arguments for this Work Item
           additionalProperties: true
         outputs:
           type: object
-          description: Output values from this work item
+          description: Output values from this Work Item
           additionalProperties: true
         error:
           type: string
@@ -3763,9 +3763,9 @@ tags:
   - name: Schemas
     description: JSON Schemas that give Attribute names a type
   - name: Agents
-    description: What the agent workers offer
+    description: What the Agent workers offer
   - name: Health
-    description: Health monitoring for steps and engine
+    description: Health monitoring for Steps and engine
   - name: Flows
     description: Flow creation, execution, and monitoring
   - name: Callbacks

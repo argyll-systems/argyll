@@ -8,7 +8,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// NewFlowID generates a unique flow ID with a readable prefix
+// NewFlowID generates a unique Flow ID with a readable prefix
 func NewFlowID(prefix string) api.FlowID {
 	prefix = strings.ToLower(prefix)
 	prefix = strings.ReplaceAll(prefix, " ", "-")

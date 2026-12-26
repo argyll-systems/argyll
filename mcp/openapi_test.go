@@ -355,7 +355,7 @@ paths: {}
 				return jsonResponse(http.StatusOK, []byte(`[]`))
 			},
 			ids: []string{"lookup"},
-			warning: "could not load registered steps from engine; analysis uses provided steps " +
+			warning: "could not load registered Steps from engine; analysis uses provided Steps " +
 				"only",
 		},
 		{
@@ -364,7 +364,7 @@ paths: {}
 				return jsonResponse(http.StatusInternalServerError, []byte(`{}`))
 			},
 			ids: []string{"lookup"},
-			warning: "could not load registered steps from engine; analysis uses provided steps " +
+			warning: "could not load registered Steps from engine; analysis uses provided Steps " +
 				"only",
 		},
 	} {

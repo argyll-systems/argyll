@@ -46,7 +46,7 @@ type (
 )
 
 const (
-	spaceShape = "A Space has id, name, optional description, and a selector " +
+	spaceShape = "A Space has id, name, optional description, and a Selector " +
 		`{"language": "argyll", "source": "..."} that receives the Step as value, such as ` +
 		`"\"domain:risk\" in value.tags". The Step has tags, type, handling, and attributes ` +
 		"keyed by name"
@@ -70,7 +70,7 @@ func (s *Server) registerSpaceTools(reg *toolRegistry) {
 	}, pathTool(s.httpGet, "/engine/spaces"))
 	addTool(reg, &mcp.Tool{
 		Name:        "get_space",
-		Description: "Fetch one Space with its selector",
+		Description: "Fetch one Space with its Selector",
 	}, idTool(s.httpGet, "/engine/spaces/%s"))
 	addTool(reg, &mcp.Tool{
 		Name:        "list_space_steps",

@@ -9,8 +9,8 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// TestMultipleGoals verifies that flows with multiple goal steps execute all necessary dependencies
-// (union of paths) and only those steps
+// TestMultipleGoals verifies that Flows with multiple Goal Steps execute all necessary dependencies
+// (union of paths) and only those Steps
 func TestMultipleGoals(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())

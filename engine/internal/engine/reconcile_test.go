@@ -480,7 +480,7 @@ func TestScriptCannotStayActive(t *testing.T) {
 		}
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
-		// A short step timeout, since that is what bounds a script
+		// A short Step timeout, since that is what bounds a script
 		cfg := util.MutableCopy(env.Config)
 		cfg.StepTimeout = 200
 		cfg.NodeID = "node-script"

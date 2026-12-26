@@ -9,8 +9,8 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// TestPredicateSkipping tests that steps with false predicates are skipped and that flows fail when
-// goal steps cannot complete due to skipped dependencies
+// TestPredicateSkipping tests that Steps with false Predicates are skipped and that Flows fail when
+// Goal Steps cannot complete due to skipped dependencies
 func TestPredicateSkipping(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())

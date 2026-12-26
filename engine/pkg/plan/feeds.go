@@ -19,7 +19,7 @@ var (
 	ErrFeedReaderMissing = errors.New("feed reader missing")
 )
 
-// snapshotFeeds reads each Feed the candidate steps read, before any match prunes them. A Feed
+// snapshotFeeds reads each Feed the candidate Steps read, before any match prunes them. A Feed
 // already read for the plan tree keeps its value, and a failed read keeps its error
 func (p *planning) snapshotFeeds(steps []*api.Step) {
 	for _, st := range steps {
@@ -56,8 +56,8 @@ func (p *planning) feedValue(id api.FeedID) (any, error) {
 	return nil, fmt.Errorf("%w: %s", api.ErrFeedNotFound, id)
 }
 
-// feedCandidates returns a Feed's value as the only value a match tests, and whether that value is
-// known. An unreadable Feed leaves any match gate on it unknown
+// feedCandidates returns a Feed's value as the only value a Match tests, and whether that value is
+// known. An unreadable Feed leaves any Match gate on it unknown
 func (p *planning) feedCandidates(id api.FeedID) ([]*api.AttributeValue, bool) {
 	value, err := p.feedValue(id)
 	if err != nil {

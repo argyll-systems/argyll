@@ -7,7 +7,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// Flow is a builder for creating and starting flow executions
+// Flow is a builder for creating and starting Flow executions
 type Flow struct {
 	client *Client
 	id     api.FlowID
@@ -16,7 +16,7 @@ type Flow struct {
 	tags   api.Tags
 }
 
-// NewFlow creates a new flow builder with the specified ID
+// NewFlow creates a new Flow builder with the specified ID
 func (c *Client) NewFlow(id api.FlowID) Flow {
 	return Flow{
 		client: c,
@@ -25,25 +25,25 @@ func (c *Client) NewFlow(id api.FlowID) Flow {
 	}
 }
 
-// WithGoals sets the chain of fallback goal sets for the flow
+// WithGoals sets the chain of fallback Goal sets for the Flow
 func (f Flow) WithGoals(goals api.Goals) Flow {
 	f.goals = *goals.Copy()
 	return f
 }
 
-// WithGoal adds a single goal step ID to the flow's last goal set
+// WithGoal adds a single Goal Step ID to the Flow's last Goal set
 func (f Flow) WithGoal(goal api.StepID) Flow {
 	f.goals = withLastGoal(f.goals, goal)
 	return f
 }
 
-// WithInitialState sets the initial state for the flow
+// WithInitialState sets the initial state for the Flow
 func (f Flow) WithInitialState(init api.InitArgs) Flow {
 	f.init = init
 	return f
 }
 
-// WithTags merges the provided tags into the flow's tag set
+// WithTags merges the provided tags into the Flow's tag set
 func (f Flow) WithTags(tags ...string) Flow {
 	if len(tags) == 0 {
 		return f
@@ -52,7 +52,7 @@ func (f Flow) WithTags(tags ...string) Flow {
 	return f
 }
 
-// Start creates and starts the flow
+// Start creates and starts the Flow
 func (f Flow) Start(ctx context.Context) error {
 	return f.client.startFlow(ctx, &api.CreateFlowRequest{
 		ID:    f.id,

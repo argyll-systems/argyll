@@ -1,4 +1,4 @@
-// Package chat forwards UI conversations to agent workers
+// Package chat forwards UI conversations to Agent workers
 package chat
 
 import (
@@ -31,7 +31,7 @@ const (
 	// HealthPath reports that the service is running
 	HealthPath = "/health"
 
-	// DefaultTimeout bounds a chat relayed to an agent worker
+	// DefaultTimeout bounds a chat relayed to an Agent worker
 	DefaultTimeout = 3 * time.Minute
 )
 

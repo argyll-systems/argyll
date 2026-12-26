@@ -2,7 +2,7 @@ package api
 
 import "reflect"
 
-// Metadata contains additional context passed to step handlers
+// Metadata contains additional context passed to Step handlers
 type Metadata Map[string, any]
 
 const (
@@ -12,7 +12,7 @@ const (
 	MetaWorkToken  = "work_token"
 	MetaWebhookURL = "webhook_url"
 
-	// Keys linking a child flow to the work that started it
+	// Keys linking a child Flow to the work that started it
 	MetaParentFlowID    = "parent_flow_id"
 	MetaParentStepID    = "parent_step_id"
 	MetaParentWorkToken = "parent_work_token"

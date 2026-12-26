@@ -41,7 +41,7 @@ type (
 		ownsHub    bool
 	}
 
-	// FlowEvent is an event to raise on a flow, with its type
+	// FlowEvent is an event to raise on a Flow, with its type
 	FlowEvent struct {
 		Data any
 		Type api.EventType
@@ -77,7 +77,7 @@ type (
 )
 
 const (
-	// CallbackBaseURL is the base of the webhook URLs test engines hand to async HTTP steps
+	// CallbackBaseURL is the base of the webhook URLs test engines hand to async HTTP Steps
 	CallbackBaseURL = "http://localhost:8080"
 
 	// CallbackSecret is the callback secret of work that SeedStartedWork stores
@@ -210,7 +210,7 @@ func (e *TestEngineEnv) Dependencies() engine.Dependencies {
 	return e.engineDeps(scheduler.Now)
 }
 
-// RaiseFlowEvents appends flow events via the executor
+// RaiseFlowEvents appends Flow events via the executor
 func (e *TestEngineEnv) RaiseFlowEvents(fid api.FlowID, evs ...FlowEvent) error {
 	_, err := e.flowExec.Exec(
 		events.FlowKey(fid),
@@ -226,7 +226,7 @@ func (e *TestEngineEnv) RaiseFlowEvents(fid api.FlowID, evs ...FlowEvent) error 
 	return err
 }
 
-// SeedFlow stores a minimal valid flow history for state/query fixtures
+// SeedFlow stores a minimal valid Flow history for state/query fixtures
 func (e *TestEngineEnv) SeedFlow(fid api.FlowID, status api.FlowStatus, tags api.Tags) error {
 	evs := []FlowEvent{{
 		Type: api.EventTypeFlowStarted,
@@ -262,7 +262,7 @@ func (e *TestEngineEnv) SeedFlow(fid api.FlowID, status api.FlowStatus, tags api
 	return e.RaiseFlowEvents(fid, evs...)
 }
 
-// SeedStartedWork stores a flow whose single work item has been claimed, the state a node leaves
+// SeedStartedWork stores a Flow whose single Work Item has been claimed, the state a node leaves
 // behind when it dies mid-attempt
 func (e *TestEngineEnv) SeedStartedWork(
 	fs api.FlowStep, pl *api.ExecutionPlan, tkn api.Token,
@@ -297,7 +297,7 @@ func (e *TestEngineEnv) SeedStartedWork(
 	)
 }
 
-// ConflictOnNextAppend makes the next append for a flow lose an optimistic- concurrency race, so
+// ConflictOnNextAppend makes the next append for a Flow lose an optimistic- concurrency race, so
 // the executor discards that attempt and runs the command again. Pair it with ConflictFired to
 // confirm it took effect
 func (e *TestEngineEnv) ConflictOnNextAppend(fid api.FlowID) {
@@ -335,7 +335,7 @@ func (e *TestEngineEnv) ScheduleKeys() (util.Set[timebox.ScheduleKey], error) {
 	}
 }
 
-// FlowTags returns the tags currently indexed for a flow, sorted
+// FlowTags returns the tags currently indexed for a Flow, sorted
 func (e *TestEngineEnv) FlowTags(fid api.FlowID) ([]string, error) {
 	key := events.FlowKey(fid)
 	tags, err := e.flowStore.GetAggregateTags(key)

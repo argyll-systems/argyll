@@ -13,7 +13,7 @@ var (
 	ErrNoCallbackSecret = errors.New("callback secret required")
 )
 
-// HTTP returns the standard HTTP-backed step handler
+// HTTP returns the standard HTTP-backed Step handler
 func HTTP(client Client, callback CallbackURL) *step.Handler {
 	return &step.Handler{
 		Validate:   validateHTTP(callback),
@@ -23,7 +23,7 @@ func HTTP(client Client, callback CallbackURL) *step.Handler {
 }
 
 // validateHTTP refuses async work whose outcome the host cannot hear about, which would otherwise
-// register a step that never settles
+// register a Step that never settles
 func validateHTTP(callback CallbackURL) step.ValidateFunc {
 	return func(st *api.Step) error {
 		if callback != nil {

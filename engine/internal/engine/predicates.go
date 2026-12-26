@@ -10,12 +10,12 @@ var (
 	ErrStepNotInPlan = errors.New("step not in execution plan")
 )
 
-// StepHealth evaluates handler-provided health for a step
+// StepHealth evaluates handler-provided health for a Step
 func (e *Engine) StepHealth(st *api.Step) (api.HealthState, error) {
 	return e.steps.Health(st)
 }
 
-// Children returns the child goal sets a step expands into
+// Children returns the child Goal sets a Step expands into
 func (e *Engine) Children(st *api.Step) (*api.Goals, error) {
 	return e.steps.Children(st)
 }

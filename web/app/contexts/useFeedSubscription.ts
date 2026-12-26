@@ -22,7 +22,7 @@ const watchedFeedFor = (aggregateId: string[] | undefined) =>
 
 // Streams the folded values of the watched Feeds. A subscription starts from
 // each aggregate's state, which holds no version until something folds, so
-// the seed a Feed was opened with stands until then
+// the Seed a Feed was opened with stands until then
 export function useFeedSubscription(socketClient: SocketClient) {
   const keys = useFlowStore(watchedFeedKeys);
   const setWatchedFeed = useFlowStore((state) => state.setWatchedFeed);

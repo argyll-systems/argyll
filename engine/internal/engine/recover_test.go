@@ -440,7 +440,7 @@ func TestInvalidFlowID(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
 		id := api.FlowID("nonexistent-flow")
 
-		// An unknown flow has no scheduling intent left to reconstruct
+		// An unknown Flow has no scheduling intent left to reconstruct
 		assert.NoError(t, eng.RecoverFlow(id))
 	})
 }

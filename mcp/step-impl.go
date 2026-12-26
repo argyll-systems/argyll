@@ -131,14 +131,14 @@ func stepImplNotes(isExternal bool, method string, names stepNames) []string {
 	if isExternal {
 		res = append(
 			res,
-			"Use the service contract already embedded in the proposed step instead of inventing "+
+			"Use the service contract already embedded in the proposed Step instead of inventing "+
 				"a new transport.",
 		)
 	}
 	if method != "" && method != "POST" {
 		res = append(
 			res,
-			"This step uses a non-POST HTTP method; map arguments to path or query fields "+
+			"This Step uses a non-POST HTTP method; map arguments to path or query fields "+
 				"carefully.",
 		)
 	}

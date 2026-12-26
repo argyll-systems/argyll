@@ -34,7 +34,7 @@ Add `ctx argyll.StepContext` as the first parameter of a generated handler or co
 
 Fields tagged `role:meta` or `role:feed` use the Attribute name as the metadata key or Feed ID. Use `key:` or `id:` to select a different source. For example, `OrderTotal int` with `argyll:"role:feed;id:daily-total"` reads the `daily-total` Feed as the `order_total` Attribute.
 
-For a standalone `package main`, pass `-server` before the package pattern to generate a minimal `main` function that registers and serves the steps. Generated servers log each step invocation with `slog`:
+For a standalone `package main`, pass `-server` before the package pattern to generate a minimal `main` function that registers and serves the Steps. Generated servers log each Step invocation with `slog`:
 
 ```go
 //go:generate go run github.com/argyll-systems/argyll/sdk/go/gen/cmd/argyll-gen -server .

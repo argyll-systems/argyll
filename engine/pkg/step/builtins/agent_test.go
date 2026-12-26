@@ -185,7 +185,7 @@ func openAIAgentStep() *api.Step {
 	})
 }
 
-// agentStep builds the standard agent step with its config as the given function rewrites it
+// agentStep builds the standard Agent Step with its config as the given function rewrites it
 func agentStep(fn func(api.AgentConfig) api.AgentConfig) *api.Step {
 	cfg := fn(api.AgentConfig{
 		Provider: "anthropic",

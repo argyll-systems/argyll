@@ -18,7 +18,7 @@ import (
 )
 
 type (
-	// flowQueryCursor records, per status, the last flow a prior page took from that status
+	// flowQueryCursor records, per status, the last Flow a prior page took from that status
 	flowQueryCursor map[api.FlowStatus]flowPosition
 
 	flowPosition struct {
@@ -37,7 +37,7 @@ var (
 
 var allQueryStatuses = []api.FlowStatus{api.FlowActive, api.FlowCompleted, api.FlowFailed}
 
-// QueryFlows returns one page of root flow summaries, newest first across the requested statuses.
+// QueryFlows returns one page of root Flow summaries, newest first across the requested statuses.
 // Each status costs one index read of up to limit entries, resuming from its own cursor position.
 // HasMore reports more to read, even when filtering shortens a page
 func (e *Engine) QueryFlows(req *api.QueryFlowsRequest) (*api.QueryFlowsResponse, error) {
@@ -100,7 +100,7 @@ func (e *Engine) QueryFlows(req *api.QueryFlowsRequest) (*api.QueryFlowsResponse
 	return res, nil
 }
 
-// ListFlows returns one page of all root flow summaries, in QueryFlows order
+// ListFlows returns one page of all root Flow summaries, in QueryFlows order
 func (e *Engine) ListFlows(cursor string, limit int) (*api.QueryFlowsResponse, error) {
 	return e.QueryFlows(&api.QueryFlowsRequest{
 		Cursor: cursor,
@@ -162,8 +162,8 @@ func (c flowQueryCursor) after(status api.FlowStatus) *timebox.StatusEntry {
 	}
 }
 
-// trim cuts merged flows to the page. A status with flows past the page resumes after its last
-// flow in the page, or from its prior position
+// trim cuts merged Flows to the page. A status with Flows past the page resumes after its last
+// Flow in the page, or from its prior position
 func (c flowQueryCursor) trim(
 	next flowQueryCursor, flows []*api.QueryFlowsItem, limit int,
 ) []*api.QueryFlowsItem {
@@ -203,7 +203,7 @@ func queryStatuses(statuses []api.FlowStatus) []api.FlowStatus {
 	return res
 }
 
-// decodeFlowQueryCursor parses a cursor string, where an empty one starts from the newest flows
+// decodeFlowQueryCursor parses a cursor string, where an empty one starts from the newest Flows
 func decodeFlowQueryCursor(value string) (flowQueryCursor, error) {
 	if value == "" {
 		return flowQueryCursor{}, nil

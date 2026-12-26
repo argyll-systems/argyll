@@ -50,7 +50,7 @@ export const useHandlePositions = (
       };
     };
 
-    // The first row type names the handle, so metric rows share output handles
+    // The first row type names the handle, so Metric rows share output handles
     const findHandles = (
       rowTypes: string[],
       argNames: string[],

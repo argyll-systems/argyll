@@ -35,7 +35,7 @@ export const getInnerName = (attr: Attribute): string =>
 export const isMatchableRole = (role: AttributeRoleType): boolean =>
   canCollect(role) || role === "feed";
 
-// what a mapping script's `value` holds: the collected input before for_each
+// what a Mapping script's `value` holds: the collected input before for_each
 // fans it out, or the handler's raw output
 export const getMappingValueHintKey = ({
   role,

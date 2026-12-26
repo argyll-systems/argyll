@@ -10,8 +10,8 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
-// Step is a builder for creating and configuring flow steps. It provides an API for defining step
-// attributes, predicates, and execution settings
+// Step is a builder for creating and configuring Steps. It provides an API for defining Step
+// Attributes, Predicates, and execution settings
 type Step struct {
 	client     *Client
 	step       *api.Step
@@ -44,7 +44,7 @@ func ParseExpression(src string) *api.ScriptConfig {
 	}
 }
 
-// NewStep creates a new step builder template
+// NewStep creates a new Step builder template
 func (c *Client) NewStep() Step {
 	return Step{
 		client:  c,
@@ -57,14 +57,14 @@ func (c *Client) NewStep() Step {
 	}
 }
 
-// WithID sets the step ID, overriding the auto-generated ID from the step name
+// WithID sets the Step ID, overriding the auto-generated ID from the Step name
 func (s Step) WithID(id string) Step {
 	s.step = s.step.Copy()
 	s.step.ID = api.StepID(id)
 	return s
 }
 
-// WithName sets the step name. If no ID is set, it will be derived
+// WithName sets the Step name. If no ID is set, it will be derived
 func (s Step) WithName(name api.Name) Step {
 	s.step = s.step.Copy()
 	s.step.Name = name
@@ -74,12 +74,12 @@ func (s Step) WithName(name api.Name) Step {
 	return s
 }
 
-// Required declares a required input attribute for the step
+// Required declares a required input Attribute for the Step
 func (s Step) Required(name api.Name) Step {
 	return s.withAttribute(name, &api.AttributeSpec{Role: api.RoleRequired})
 }
 
-// Optional declares an optional input attribute with a default value
+// Optional declares an optional input Attribute with a default value
 func (s Step) Optional(name api.Name, defaultValue string) Step {
 	return s.withAttribute(name, &api.AttributeSpec{
 		Role:     api.RoleOptional,
@@ -87,7 +87,7 @@ func (s Step) Optional(name api.Name, defaultValue string) Step {
 	})
 }
 
-// Const declares a const input attribute with a fixed value
+// Const declares a const input Attribute with a fixed value
 func (s Step) Const(name api.Name, value string) Step {
 	return s.withAttribute(name, &api.AttributeSpec{
 		Role:  api.RoleConst,
@@ -95,7 +95,7 @@ func (s Step) Const(name api.Name, value string) Step {
 	})
 }
 
-// Meta declares a metadata input attribute, injecting the named metadata key as a step input at
+// Meta declares a metadata input Attribute, injecting the named metadata key as a Step input at
 // execution time
 func (s Step) Meta(name api.Name, metaKey string) Step {
 	return s.withAttribute(name, &api.AttributeSpec{
@@ -104,7 +104,7 @@ func (s Step) Meta(name api.Name, metaKey string) Step {
 	})
 }
 
-// Feed declares a feed input attribute, giving the step the value of the named Feed captured when
+// Feed declares a Feed input Attribute, giving the Step the value of the named Feed captured when
 // its plan was created
 func (s Step) Feed(name api.Name, id api.FeedID) Step {
 	return s.withAttribute(name, &api.AttributeSpec{
@@ -113,13 +113,13 @@ func (s Step) Feed(name api.Name, id api.FeedID) Step {
 	})
 }
 
-// Output declares an output attribute that the step will produce
+// Output declares an output Attribute that the Step will produce
 func (s Step) Output(name api.Name) Step {
 	return s.withAttribute(name, &api.AttributeSpec{Role: api.RoleOutput})
 }
 
-// Metric declares a metric attribute, whose script selects its value from the metrics the engine
-// measures for Feeds when the step completes or fails
+// Metric declares a Metric Attribute, whose script selects its value from the Metrics the engine
+// measures for Feeds when the Step completes or fails
 func (s Step) Metric(name api.Name, src string) Step {
 	return s.withAttribute(name, &api.AttributeSpec{
 		Role:   api.RoleMetric,
@@ -127,7 +127,7 @@ func (s Step) Metric(name api.Name, src string) Step {
 	})
 }
 
-// WithCollect sets the collect policy for input attributes
+// WithCollect sets the collect policy for input Attributes
 func (s Step) WithCollect(collect api.InputCollect, names ...api.Name) Step {
 	for _, name := range names {
 		attr, ok := s.step.Attributes[name]
@@ -148,7 +148,7 @@ func (s Step) WithCollect(collect api.InputCollect, names ...api.Name) Step {
 	return s
 }
 
-// WithForEach marks attributes as supporting multi work items (arrays)
+// WithForEach marks Attributes as supporting multi Work Items (arrays)
 func (s Step) WithForEach(names ...api.Name) Step {
 	for _, name := range names {
 		attr, ok := s.step.Attributes[name]
@@ -169,14 +169,14 @@ func (s Step) WithForEach(names ...api.Name) Step {
 	return s
 }
 
-// WithDescription sets prose describing what the step does
+// WithDescription sets prose describing what the Step does
 func (s Step) WithDescription(description string) Step {
 	s.step = s.step.Copy()
 	s.step.Description = description
 	return s
 }
 
-// WithTags merges the provided tags into the step's tag set
+// WithTags merges the provided tags into the Step's tag set
 func (s Step) WithTags(tags ...string) Step {
 	if len(tags) == 0 {
 		return s
@@ -186,15 +186,15 @@ func (s Step) WithTags(tags ...string) Step {
 	return s
 }
 
-// WithPredicate sets a predicate script that determines if the step should execute
+// WithPredicate sets a Predicate script that determines if the Step should execute
 func (s Step) WithPredicate(src string) Step {
 	s.step = s.step.Copy()
 	s.step.Predicate = ParseExpression(src)
 	return s
 }
 
-// WithMatch sets a match predicate for an input attribute. The predicate receives each candidate
-// attribute value as "value" before collect semantics are applied
+// WithMatch sets a Match Predicate for an input Attribute. The Predicate receives each candidate
+// Attribute value as "value" before collect semantics are applied
 func (s Step) WithMatch(name api.Name, src string) Step {
 	attr, ok := s.step.Attributes[name]
 	if !ok || !attr.IsMatchable() {
@@ -205,21 +205,21 @@ func (s Step) WithMatch(name api.Name, src string) Step {
 	return s.withAttribute(name, cpy)
 }
 
-// WithEndpoint sets the HTTP endpoint where the step handler is listening
+// WithEndpoint sets the HTTP endpoint where the Step handler is listening
 func (s Step) WithEndpoint(endpoint string) Step {
 	return s.withHTTP(func(http *api.HTTPConfig) {
 		http.Invoke.Endpoint = endpoint
 	})
 }
 
-// WithMethod sets the HTTP method used to invoke the step endpoint
+// WithMethod sets the HTTP method used to invoke the Step endpoint
 func (s Step) WithMethod(method string) Step {
 	return s.withHTTP(func(http *api.HTTPConfig) {
 		http.Invoke.Method = strings.ToUpper(method)
 	})
 }
 
-// WithFlowGoals configures a flow step with child flow goal sets
+// WithFlowGoals configures a Flow Step with child Flow Goal sets
 func (s Step) WithFlowGoals(goals api.Goals) Step {
 	s.step = s.step.Copy()
 	if s.step.Flow == nil {
@@ -230,7 +230,7 @@ func (s Step) WithFlowGoals(goals api.Goals) Step {
 	return s
 }
 
-// WithFlowSpace restricts a child flow to the specified planning space
+// WithFlowSpace restricts a child Flow to the specified planning Space
 func (s Step) WithFlowSpace(spaceID api.SpaceID) Step {
 	s.step = s.step.Copy()
 	s.step.Flow = util.MutableCopy(s.step.Flow)
@@ -239,7 +239,7 @@ func (s Step) WithFlowSpace(spaceID api.SpaceID) Step {
 	return s
 }
 
-// WithScript sets the script to execute for this step
+// WithScript sets the script to execute for this Step
 func (s Step) WithScript(script api.ScriptConfig) Step {
 	s.step = s.step.Copy()
 	s.step.Script = &script
@@ -247,7 +247,7 @@ func (s Step) WithScript(script api.ScriptConfig) Step {
 	return s
 }
 
-// WithHealthCheck sets the HTTP health check endpoint for the step
+// WithHealthCheck sets the HTTP health check endpoint for the Step
 func (s Step) WithHealthCheck(endpoint string) Step {
 	return s.withHTTP(func(http *api.HTTPConfig) {
 		http.Health = endpoint
@@ -261,14 +261,14 @@ func (s Step) WithCompensate(endpoint string) Step {
 	})
 }
 
-// WithCompensateMethod sets the HTTP method used to compensate the step
+// WithCompensateMethod sets the HTTP method used to compensate the Step
 func (s Step) WithCompensateMethod(method string) Step {
 	return s.withCompensate(func(comp *api.HTTPAction) {
 		comp.Method = strings.ToUpper(method)
 	})
 }
 
-// WithCompensateTimeout sets the compensate timeout in milliseconds, overriding the step's
+// WithCompensateTimeout sets the compensate timeout in milliseconds, overriding the Step's
 // execution timeout for compensation requests
 func (s Step) WithCompensateTimeout(timeout int64) Step {
 	return s.withCompensate(func(comp *api.HTTPAction) {
@@ -282,37 +282,37 @@ func (s Step) WithCompensateHandler(handler CompensateHandler) Step {
 	return s
 }
 
-// WithTimeout sets the execution timeout for the step in milliseconds
+// WithTimeout sets the execution timeout for the Step in milliseconds
 func (s Step) WithTimeout(timeout int64) Step {
 	s.timeout = timeout
 	return s
 }
 
-// WithType sets the step execution type (service or script)
+// WithType sets the Step execution type (service or script)
 func (s Step) WithType(stepType api.StepType) Step {
 	s.step = s.step.Copy()
 	s.step.Type = stepType
 	return s
 }
 
-// WithAsyncInvoke configures the step's invoke to complete via webhook rather than in HTTP response
+// WithAsyncInvoke configures the Step's invoke to complete via webhook rather than in HTTP response
 func (s Step) WithAsyncInvoke() Step {
 	return s.WithInvokeMode(api.ActionModeAsync)
 }
 
-// WithSyncInvoke configures the step's invoke call to complete in the HTTP response
+// WithSyncInvoke configures the Step's invoke call to complete in the HTTP response
 func (s Step) WithSyncInvoke() Step {
 	return s.WithInvokeMode(api.ActionModeSync)
 }
 
-// WithInvokeMode sets how the step's invoke call reports its result
+// WithInvokeMode sets how the Step's invoke call reports its result
 func (s Step) WithInvokeMode(mode api.ActionMode) Step {
 	return s.withHTTP(func(http *api.HTTPConfig) {
 		http.Invoke.Mode = mode
 	})
 }
 
-// WithCompensateMode sets how the step's compensate call reports its result
+// WithCompensateMode sets how the Step's compensate call reports its result
 func (s Step) WithCompensateMode(mode api.ActionMode) Step {
 	return s.withCompensate(func(comp *api.HTTPAction) {
 		comp.Mode = mode
@@ -326,7 +326,7 @@ func (s Step) WithHandling(handling api.Handling) Step {
 	return s
 }
 
-// WithCompensated includes attributes in compensation requests
+// WithCompensated includes Attributes in compensation requests
 func (s Step) WithCompensated(names ...api.Name) Step {
 	for _, name := range names {
 		attr, ok := s.step.Attributes[name]
@@ -356,7 +356,7 @@ func (s Step) Build() (*api.Step, error) {
 	return res, nil
 }
 
-// Register builds and registers the step with the engine
+// Register builds and registers the Step with the engine
 func (s Step) Register(ctx context.Context) error {
 	st, err := s.Build()
 	if err != nil {
@@ -370,7 +370,7 @@ func (s Step) Register(ctx context.Context) error {
 	return s.client.RegisterStep(ctx, st)
 }
 
-// Start builds and registers the step, creates an HTTP server, and starts handling requests
+// Start builds and registers the Step, creates an HTTP server, and starts handling requests
 func (s Step) Start(handler InvokeHandler) error {
 	if s.client == nil {
 		return ErrDetachedStep

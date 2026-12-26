@@ -1,6 +1,6 @@
 # Development Setup
 
-This guide covers the local development loop for the goal-driven orchestrator, UI, and step services.
+This guide covers the local development loop for the goal-driven orchestrator, UI, and Step services.
 
 ## Docker Compose (recommended)
 
@@ -20,15 +20,15 @@ Everything is served from http://localhost:8080:
 It also starts:
 
 - Anthropic, Gemini, Amazon Bedrock, and OpenAI Agent workers
-- Example step services
+- Example Step services
 
-Each service reaches only the services it uses, matching the Kubernetes chart's network policies. The gateway is the entry point, and the example step services reach the engine through it too.
+Each service reaches only the services it uses, matching the Kubernetes chart's network policies. The gateway is the entry point, and the example Step services reach the engine through it too.
 
 Docker Compose enables Keycloak authentication by default. Sign in through Keycloak to use the UI. For anonymous access during local development, run `AUTH_PROVIDER=none docker compose up`. In this mode `ARGYLL_ADMIN_PASSWORD` is optional.
 
 With authentication on, Compose starts once `ARGYLL_ADMIN_PASSWORD` is set, in `.env` or the shell. `ARGYLL_ADMIN_USER` names the admin and defaults to `admin`. Keycloak creates that admin, in the Argyll realm and the Keycloak admin console, when it first creates the realm. Sign in as the admin to add people and give them the `reader`, `operator`, `planner`, or `admin` role.
 
-Each role includes the permissions of the preceding roles. Operators can start Flows from catalog goals. Grant `planner` only to callers trusted to run supplied Step definitions, including scripts and HTTP actions, through `POST /engine/flows/plan`. Only admins can change the catalog. For an existing Keycloak realm, create the `planner` realm role, assign it to the intended users or service accounts, and refresh their tokens. External identity providers must include the same role name in the configured roles claim.
+Each role includes the permissions of the preceding roles. Operators can start Flows from catalog Goals. Grant `planner` only to callers trusted to run supplied Step definitions, including scripts and HTTP actions, through `POST /engine/flows/plan`. Only admins can change the catalog. For an existing Keycloak realm, create the `planner` realm role, assign it to the intended users or service accounts, and refresh their tokens. External identity providers must include the same role name in the configured roles claim.
 
 Set `ARGYLL_PUBLIC_URL` to the address people use to reach the stack, such as `https://argyll.example.com`. It sets Keycloak's public address, the token issuer the services accept, and the UI's sign-in redirect. Keycloak reads it when it first creates the realm. To change the address afterward, update the `argyll-web` client's redirect URI in the Keycloak admin console.
 
@@ -60,10 +60,10 @@ cd engine
 Local defaults are defined in `docker-compose.yml`. The most important settings are:
 
 - `API_HOST` and `API_PORT` (engine HTTP server)
-- `WEBHOOK_BASE_URL` (used for async step callbacks)
+- `WEBHOOK_BASE_URL` (used for async Step callbacks)
 - `CALLBACK_MAX_BYTES` (largest Step callback body, 10 MiB by default)
-- `ARGYLL_TOKEN_URL`, `ARGYLL_CLIENT_ID`, `ARGYLL_CLIENT_SECRET` (the engine's service account for agent workers)
-- `AGENT_WORKERS` (agent worker for each provider, as comma-separated `provider=url` pairs, with `*` serving every provider not listed)
+- `ARGYLL_TOKEN_URL`, `ARGYLL_CLIENT_ID`, `ARGYLL_CLIENT_SECRET` (the engine's service account for Agent workers)
+- `AGENT_WORKERS` (Agent worker for each provider, as comma-separated `provider=url` pairs, with `*` serving every provider not listed)
 - `RAFT_NODE_ID`, `RAFT_ADDRESS`, and `RAFT_DATA_DIR` (single-node or cluster identity)
 - `RAFT_LOG_TAIL_SIZE` (number of recent write-ahead log entries retained in memory, default `20480`)
 - `RAFT_SERVERS` (initial voting members of a multi-node cluster)
@@ -153,21 +153,21 @@ Check the catalog after each turn. The catalog should stay unchanged during the 
 
 ## Step service dev loop
 
-You can implement steps as HTTP services in any language. For quick iteration:
+You can implement Steps as HTTP services in any language. For quick iteration:
 
 1) Run the engine (Docker or local binary)
-2) Run a step service (Go builder or your own HTTP server)
-3) Register the step via API or builder
-4) Start a flow and inspect state
+2) Run a Step service (Go builder or your own HTTP server)
+3) Register the Step via API or builder
+4) Start a Flow and inspect state
 
 ## Validation checklist
 
 - UI and engine reachable at http://localhost:8080
 - Step services reachable from the engine
-- `WEBHOOK_BASE_URL` reachable from your step runtime
+- `WEBHOOK_BASE_URL` reachable from your Step runtime
 
 ## Troubleshooting
 
-- If async callbacks never complete, verify `WEBHOOK_BASE_URL` is reachable from your step runtime and includes the correct host/port.
-- If steps appear stuck in `active`, verify the step server can reach the engine and is returning valid JSON responses.
+- If async callbacks never complete, verify `WEBHOOK_BASE_URL` is reachable from your Step runtime and includes the correct host/port.
+- If Steps appear stuck in `active`, verify the Step server can reach the engine and is returning valid JSON responses.
 - If the UI is empty, verify the engine is running behind the same address as the UI.

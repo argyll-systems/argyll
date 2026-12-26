@@ -14,7 +14,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
-// Flow aggregate types and indexed flow statuses
+// Flow aggregate types and indexed Flow statuses
 const (
 	FlowPrefix          = "flow"
 	FlowStatusActive    = "active"
@@ -23,10 +23,10 @@ const (
 	ChildFlowPrefix     = "child-flow"
 )
 
-// FlowAppliers contains the event applier functions for flow events
+// FlowAppliers contains the event applier functions for Flow events
 var FlowAppliers = makeFlowAppliers()
 
-// NewFlowState creates an empty flow state with initialized maps for attributes, step executions,
+// NewFlowState creates an empty Flow state with initialized maps for Attributes, Step executions,
 // and timeouts
 func NewFlowState() api.FlowState {
 	return api.FlowState{
@@ -35,7 +35,7 @@ func NewFlowState() api.FlowState {
 	}
 }
 
-// FlowKey returns the aggregate ID for a flow, typed as a root or child flow
+// FlowKey returns the aggregate ID for a Flow, typed as a root or child Flow
 func FlowKey[T ~string](flowID T) timebox.AggregateID {
 	if strings.ContainsRune(string(flowID), ':') {
 		return timebox.NewAggregateID(ChildFlowPrefix, timebox.ID(flowID))
@@ -43,7 +43,7 @@ func FlowKey[T ~string](flowID T) timebox.AggregateID {
 	return timebox.NewAggregateID(FlowPrefix, timebox.ID(flowID))
 }
 
-// ParseFlowID returns the Flow ID of a flow aggregate
+// ParseFlowID returns the Flow ID of a Flow aggregate
 func ParseFlowID(id timebox.AggregateID) (api.FlowID, bool) {
 	if !IsFlowEventID(id) {
 		return "", false
@@ -51,7 +51,7 @@ func ParseFlowID(id timebox.AggregateID) (api.FlowID, bool) {
 	return api.FlowID(id.Key), true
 }
 
-// FlowIndexer derives the status and tag indexes of flow events
+// FlowIndexer derives the status and tag indexes of Flow events
 func FlowIndexer(evs []*timebox.Event) []*timebox.Index {
 	res := make([]*timebox.Index, 0, len(evs))
 
@@ -93,12 +93,12 @@ func FlowIndexer(evs []*timebox.Event) []*timebox.Index {
 	return res
 }
 
-// IsFlowEvent returns true if the event belongs to a flow aggregate
+// IsFlowEvent returns true if the event belongs to a Flow aggregate
 func IsFlowEvent(ev *timebox.Event) bool {
 	return IsFlowEventID(ev.AggregateID)
 }
 
-// IsFlowEventID returns true if the ID belongs to a flow aggregate
+// IsFlowEventID returns true if the ID belongs to a Flow aggregate
 func IsFlowEventID(id timebox.AggregateID) bool {
 	return (id.Type == FlowPrefix || id.Type == ChildFlowPrefix) && id.Key != ""
 }

@@ -13,7 +13,7 @@ export let options = {
 };
 
 export function setup() {
-  // Register simple step
+  // Register simple Step
   const step = {
     id: 'k6-simple-step',
     name: 'K6 Simple Step',
@@ -43,7 +43,7 @@ export function setup() {
 export default function (data) {
   const flowId = `k6-${__VU}-${__ITER}-${Date.now()}`;
 
-  // Start flow
+  // Start Flow
   const startRes = http.post(
     `${ARGYLL_URL}/engine/flows`,
     JSON.stringify({

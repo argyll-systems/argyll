@@ -444,7 +444,7 @@ func TestFollowerCallbackMiss(t *testing.T) {
 			})
 		}
 
-		// A follower holding the work item settles it and accepts the repeat as a duplicate
+		// A follower holding the Work Item settles it and accepts the repeat as a duplicate
 		path := api.CallbackPath(fs, tkn, api.ActionInvoke, helpers.CallbackSecret)
 		w := postCallback(follower, path, strings.NewReader(`{"outputs":{}}`))
 		assert.Equal(t, http.StatusOK, w.Code)
@@ -952,7 +952,7 @@ func waitInvocationPath(t *testing.T, env *testServerEnv, sid api.StepID) string
 	return u.Path
 }
 
-// dispatchedSecret returns the callback secret the engine handed the step's last invocation
+// dispatchedSecret returns the callback secret the engine handed the Step's last invocation
 func dispatchedSecret(t *testing.T, env *testServerEnv, sid api.StepID) string {
 	t.Helper()
 	assert.True(t, env.MockClient.WaitForInvocation(sid, time.Second))

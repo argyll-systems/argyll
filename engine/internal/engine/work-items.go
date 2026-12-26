@@ -8,7 +8,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
-// MaxWorkItemsPerStep limits how many work items one Step can expand into
+// MaxWorkItemsPerStep limits how many Work Items one Step can expand into
 const MaxWorkItemsPerStep = 10000
 
 var (

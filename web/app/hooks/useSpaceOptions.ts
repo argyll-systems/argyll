@@ -19,7 +19,7 @@ export const useSpaceOptions = (emptyLabel: string, Icon?: LucideIcon) => {
   );
 };
 
-// The engine plans within the Space, so a goal outside it could never run
+// The engine plans within the Space, so a Goal outside it could never run
 export const useSpaceScopedSteps = (steps: Step[], spaceId: string | null) => {
   const spaceSelection = useSpaceSelection();
   return React.useMemo(() => {

@@ -218,7 +218,7 @@ func Render(pkg *packages.Package, server bool) ([]byte, error) {
 	return service.librarySource(embedded)
 }
 
-// Steps returns the step specifications a package declares, the values Render writes as literals
+// Steps returns the Step specifications a package declares, the values Render writes as literals
 // into its generated source
 func Steps(pkg *packages.Package) ([]*api.Step, error) {
 	g := newPkgGen(pkg, serviceDialect)
@@ -232,7 +232,7 @@ func Steps(pkg *packages.Package) ([]*api.Step, error) {
 	return res, nil
 }
 
-// Schemas returns the output Schemas a package's steps declare, keyed by Attribute name, the
+// Schemas returns the output Schemas a package's Steps declare, keyed by Attribute name, the
 // values Render writes as literals into its generated source
 func Schemas(pkg *packages.Package) (api.Schemas, error) {
 	g := newPkgGen(pkg, serviceDialect)
@@ -260,7 +260,7 @@ func newPkgGen(pkg *packages.Package, d dialect) *pkgGen {
 	}
 }
 
-// collect gathers the package's steps, reporting whether it declares main
+// collect gathers the package's Steps, reporting whether it declares main
 func (g *pkgGen) collect() (bool, error) {
 	mainDeclared := false
 	for _, f := range g.pkg.Syntax {
@@ -345,7 +345,7 @@ func (g *pkgGen) serviceSteps(logging bool) ([]sourceStep, error) {
 	return res, nil
 }
 
-// embeddedSteps are keyed by step type, the ID an embedded engine runs the step's handler under
+// embeddedSteps are keyed by Step type, the ID an embedded engine runs the Step's handler under
 func (g *pkgGen) embeddedSteps() []sourceStep {
 	res := make([]sourceStep, 0, len(g.steps))
 	for _, s := range g.steps {
@@ -512,7 +512,7 @@ func (g *pkgGen) structCodec(t types.Type, u *types.Struct) (string, error) {
 	return v, nil
 }
 
-// emptyCodec is the codec of a side a step's function leaves empty
+// emptyCodec is the codec of a side a Step's function leaves empty
 func (g *pkgGen) emptyCodec() string {
 	return g.dialect.pkg + ".Struct[struct{}]()"
 }
@@ -567,7 +567,7 @@ func importBlock(paths map[string]string, extra []string) string {
 	return sb.String()
 }
 
-// embeddedSpec is the step an embedded engine runs itself, typed to name its in-process handler
+// embeddedSpec is the Step an embedded engine runs itself, typed to name its in-process handler
 func embeddedSpec(s stepModel) *api.Step {
 	embedded := s.spec.Copy()
 	embedded.Type = api.StepType(s.embedType)
@@ -576,7 +576,7 @@ func embeddedSpec(s stepModel) *api.Step {
 }
 
 // logged wraps a server's handler expression with invocation logging, leaving the absent
-// compensation handler of a step absent
+// compensation handler of a Step absent
 func logged(id api.StepID, handler string) string {
 	if handler == "" {
 		return ""
@@ -730,7 +730,7 @@ func structFields(s *types.Struct) ([]fieldSpec, error) {
 	return out, nil
 }
 
-// fieldSpecs returns the attributes one struct field contributes: the fields of an embedded struct
+// fieldSpecs returns the Attributes one struct field contributes: the fields of an embedded struct
 // it flattens into, or the field itself
 func fieldSpecs(f *types.Var, tag string) ([]fieldSpec, error) {
 	if inner, ok := embeddedStruct(f, tag); ok {
@@ -744,7 +744,7 @@ func fieldSpecs(f *types.Var, tag string) ([]fieldSpec, error) {
 }
 
 // embeddedStruct reports the struct an untagged embedded field flattens into, leaving a field its
-// tag names to be an attribute of its own
+// tag names to be an Attribute of its own
 func embeddedStruct(f *types.Var, tag string) (*types.Struct, bool) {
 	if !f.Embedded() {
 		return nil, false
@@ -756,7 +756,7 @@ func embeddedStruct(f *types.Var, tag string) (*types.Struct, bool) {
 	return st, ok
 }
 
-// checkAmbiguous rejects what flattening can collide: two attributes of the same name, or two Go
+// checkAmbiguous rejects what flattening can collide: two Attributes of the same name, or two Go
 // fields the generated accessor cannot tell apart
 func checkAmbiguous(fields []fieldSpec) error {
 	attrs := make(util.Set[string], len(fields))

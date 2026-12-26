@@ -10,14 +10,14 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// TestInitialFlowInputs verifies that flows can start with pre-populated attributes that aren't
-// produced by any step. These initial inputs are provided when the flow starts and are available to
-// all steps
+// TestInitialFlowInputs verifies that Flows can start with pre-populated Attributes that aren't
+// produced by any Step. These initial inputs are provided when the Flow starts and are available to
+// all Steps
 func TestInitialFlowInputs(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// No step produces initialValue or configValue, so both must arrive as initial flow inputs
+		// No Step produces initialValue or configValue, so both must arrive as initial Flow inputs
 		stepA := helpers.NewTestStepWithArgs(helpers.StepArgs{
 			Required: []api.Name{"initialValue", "configValue"},
 		})

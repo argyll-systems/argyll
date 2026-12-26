@@ -14,7 +14,7 @@ import (
 
 const recoveryTimeout = 10 * time.Second
 
-// TestBasicFlowRecovery tests that a single flow with pending work recovers and completes after
+// TestBasicFlowRecovery tests that a single Flow with pending work recovers and completes after
 // engine crash (new engine instance)
 func TestBasicFlowRecovery(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
@@ -74,7 +74,7 @@ func TestBasicFlowRecovery(t *testing.T) {
 	})
 }
 
-// TestMultipleFlowRecovery tests that multiple flows all recover after engine restart
+// TestMultipleFlowRecovery tests that multiple Flows all recover after engine restart
 func TestMultipleFlowRecovery(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
@@ -190,13 +190,13 @@ func TestMultipleFlowRecovery(t *testing.T) {
 	})
 }
 
-// TestRecoveryWorkStates tests recovery of flows with different work item
+// TestRecoveryWorkStates tests recovery of Flows with different Work Item
 // states: Pending, NotCompleted, and Failed
 func TestRecoveryWorkStates(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		// Step 1: Active step with pending work
+		// Step 1: Active Step with pending work
 		pending := helpers.NewSimpleStep("pending-step")
 		pending.WorkConfig = &api.WorkConfig{
 			MaxRetries:  20,
@@ -205,7 +205,7 @@ func TestRecoveryWorkStates(t *testing.T) {
 			BackoffType: api.BackoffTypeFixed,
 		}
 
-		// Step 2: Active step with not-completed work
+		// Step 2: Active Step with not-completed work
 		retry := helpers.NewSimpleStep("not-completed-step")
 		retry.WorkConfig = &api.WorkConfig{
 			MaxRetries:  20,
@@ -214,7 +214,7 @@ func TestRecoveryWorkStates(t *testing.T) {
 			BackoffType: api.BackoffTypeFixed,
 		}
 
-		// Step 3: Terminal failed flow
+		// Step 3: Terminal failed Flow
 		failed := helpers.NewSimpleStep("failed-step")
 		failed.WorkConfig = &api.WorkConfig{
 			MaxRetries:  1,
@@ -396,7 +396,7 @@ func TestRecoveryWorkStates(t *testing.T) {
 	})
 }
 
-// TestRecoveryPreservesState tests that flow state is preserved across restarts (recovery picks up
+// TestRecoveryPreservesState tests that Flow state is preserved across restarts (recovery picks up
 // where it left off)
 func TestRecoveryPreservesState(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {

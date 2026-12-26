@@ -1,4 +1,4 @@
-"""Simple sync step example."""
+"""Simple sync Step example."""
 
 from argyll import Client, StepContext
 
@@ -6,7 +6,7 @@ client = Client("http://localhost:8080")
 
 
 def handle_greeting(ctx: StepContext, args: dict) -> dict:
-    """Simple greeting step handler."""
+    """Simple greeting Step handler."""
     name = args.get("name", "World")
     greeting = f"Hello, {name}!"
     print(f"Greeting: {greeting}")

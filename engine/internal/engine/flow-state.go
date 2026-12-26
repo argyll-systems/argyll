@@ -17,13 +17,13 @@ var (
 	ErrInvalidFlowStatus = errors.New("invalid indexed flow status")
 )
 
-// GetFlowState retrieves the current state of a flow by its ID
+// GetFlowState retrieves the current state of a Flow by its ID
 func (e *Engine) GetFlowState(fid api.FlowID) (api.FlowState, error) {
 	state, _, err := e.GetFlowStateSeq(fid)
 	return state, err
 }
 
-// GetFlowStatus retrieves the current indexed status of a flow by its ID
+// GetFlowStatus retrieves the current indexed status of a Flow by its ID
 func (e *Engine) GetFlowStatus(fid api.FlowID) (api.FlowStatus, error) {
 	key := events.FlowKey(fid)
 	status, err := e.flowStore.GetAggregateStatus(key)
@@ -42,12 +42,12 @@ func (e *Engine) GetFlowStatus(fid api.FlowID) (api.FlowStatus, error) {
 	}
 }
 
-// GetFlowEvents retrieves all events for a flow aggregate
+// GetFlowEvents retrieves all events for a Flow aggregate
 func (e *Engine) GetFlowEvents(fid api.FlowID) ([]*timebox.Event, error) {
 	return e.flowStore.GetEvents(events.FlowKey(fid), 0)
 }
 
-// GetFlowStateSeq retrieves the current state and next sequence for a flow
+// GetFlowStateSeq retrieves the current state and next sequence for a Flow
 func (e *Engine) GetFlowStateSeq(fid api.FlowID) (api.FlowState, int64, error) {
 	var nextSeq int64
 	st, err := e.flowExec.Exec(events.FlowKey(fid),
@@ -67,7 +67,7 @@ func (e *Engine) GetFlowStateSeq(fid api.FlowID) (api.FlowState, int64, error) {
 	return st, nextSeq, nil
 }
 
-// GetAttribute retrieves a specific attribute value from the flow state, returning the value,
+// GetAttribute retrieves a specific Attribute value from the Flow state, returning the value,
 // whether it exists, and any error
 func (e *Engine) GetAttribute(fid api.FlowID, attr api.Name) (any, bool, error) {
 	fl, err := e.GetFlowState(fid)
@@ -81,7 +81,7 @@ func (e *Engine) GetAttribute(fid api.FlowID, attr api.Name) (any, bool, error) 
 	return nil, false, nil
 }
 
-// IsFlowFailed determines if a flow has failed by checking whether every one of its goal sets has
+// IsFlowFailed determines if a Flow has failed by checking whether every one of its Goal sets has
 // become impossible
 func (e *Engine) IsFlowFailed(fl *api.FlowState) bool {
 	return policy.FlowImpossible(fl, func(sid api.StepID) bool {
@@ -89,8 +89,8 @@ func (e *Engine) IsFlowFailed(fl *api.FlowState) bool {
 	})
 }
 
-// HasInputProvider checks if a required attribute has at least one step that can provide it in the
-// flow execution plan. Providers for a name declared by init come only from the plan
+// HasInputProvider checks if a required Attribute has at least one Step that can provide it in the
+// Flow Execution Plan. Providers for a name declared by init come only from the plan
 func (e *Engine) HasInputProvider(name api.Name, fl *api.FlowState) bool {
 	return policy.HasInputProvider(fl, name, func(sid api.StepID) bool {
 		return e.canStepComplete(sid, fl)
@@ -226,8 +226,8 @@ func (e *Engine) needsOutput(
 	return false
 }
 
-// inputHasValue reports whether an input has a candidate its match predicate accepts. A match error
-// means preparation will fail the step with that error
+// inputHasValue reports whether an input has a candidate its Match Predicate accepts. A Match error
+// means preparation will fail the Step with that error
 func (e *Engine) inputHasValue(
 	name api.Name, attr *api.AttributeSpec, fl *api.FlowState,
 ) (bool, error) {

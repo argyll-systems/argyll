@@ -1,4 +1,4 @@
-"""Async step example."""
+"""Async Step example."""
 
 import threading
 import time

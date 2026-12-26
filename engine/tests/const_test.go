@@ -9,7 +9,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// TestConstAttribute verifies const attributes always use their default value
+// TestConstAttribute verifies const Attributes always use their default value
 func TestConstAttribute(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())

@@ -764,7 +764,7 @@ func TestCompetingNodesStartOnce(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(st))
 		env.MockClient.SetResponse(st.ID, api.Args{})
 
-		// Both nodes can run the step, so both race to claim the work item
+		// Both nodes can run the Step, so both race to claim the Work Item
 		assert.NoError(t, env.Engine.UpdateStepHealth(st.ID, api.HealthHealthy, ""))
 		assert.NoError(t, peer.UpdateStepHealth(st.ID, api.HealthHealthy, ""))
 

@@ -20,7 +20,7 @@ var (
 	ErrInvalidFlowStatusEntry = errors.New("invalid flow status entry")
 )
 
-// RecoverFlows initiates recovery for all active root and child flows during engine startup,
+// RecoverFlows initiates recovery for all active root and child Flows during engine startup,
 // reading each active index a page at a time
 func (e *Engine) RecoverFlows() error {
 	now := e.Now()

@@ -16,7 +16,7 @@ type (
 		mu      sync.Mutex
 	}
 
-	// mockStep is everything the mock was told about one step
+	// mockStep is everything the mock was told about one Step
 	mockStep struct {
 		response   api.Args
 		err        error
@@ -27,15 +27,15 @@ type (
 		invokedCh  chan struct{}
 	}
 
-	// MockInvoke stands in for a step's invocation
+	// MockInvoke stands in for a Step's invocation
 	MockInvoke func(*api.Step, api.Args, api.Metadata) (api.Args, error)
 
-	// MockCompensate stands in for a step's compensation
+	// MockCompensate stands in for a Step's compensation
 	MockCompensate func(*api.Step, api.Args, api.Metadata) error
 )
 
 // NewMockClient creates a mock HTTP client that allows setting responses and errors for specific
-// step IDs
+// Step IDs
 func NewMockClient() *MockClient {
 	return &MockClient{
 		steps:   map[api.StepID]*mockStep{},
@@ -86,7 +86,7 @@ func (c *MockClient) Compensate(st *api.Step, args api.Args, md api.Metadata) er
 	return err
 }
 
-// SetCompensate configures a custom compensation handler for a step
+// SetCompensate configures a custom compensation handler for a Step
 func (c *MockClient) SetCompensate(sid api.StepID, fn MockCompensate) {
 	c.update(sid, func(s *mockStep) { s.compensate = fn })
 }
@@ -96,46 +96,46 @@ func (c *MockClient) SetCompError(sid api.StepID, err error) {
 	c.update(sid, func(s *mockStep) { s.compErr = err })
 }
 
-// SetResponse configures the mock to return specific outputs for a step
+// SetResponse configures the mock to return specific outputs for a Step
 func (c *MockClient) SetResponse(sid api.StepID, outputs api.Args) {
 	c.update(sid, func(s *mockStep) { s.response = outputs })
 }
 
-// SetError configures the mock to return an error for a step
+// SetError configures the mock to return an error for a Step
 func (c *MockClient) SetError(sid api.StepID, err error) {
 	c.update(sid, func(s *mockStep) { s.err = err })
 }
 
-// SetInvoke configures a custom invocation handler for a step
+// SetInvoke configures a custom invocation handler for a Step
 func (c *MockClient) SetInvoke(sid api.StepID, fn MockInvoke) {
 	c.update(sid, func(s *mockStep) { s.invoke = fn })
 }
 
-// ClearInvoke removes a custom handler for a step
+// ClearInvoke removes a custom handler for a Step
 func (c *MockClient) ClearInvoke(sid api.StepID) {
 	c.update(sid, func(s *mockStep) { s.invoke = nil })
 }
 
-// ClearError removes any configured error for a step
+// ClearError removes any configured error for a Step
 func (c *MockClient) ClearError(sid api.StepID) {
 	c.update(sid, func(s *mockStep) { s.err = nil })
 }
 
-// GetInvocations returns the list of step IDs that were invoked
+// GetInvocations returns the list of Step IDs that were invoked
 func (c *MockClient) GetInvocations() []api.StepID {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return slices.Clone(c.invoked)
 }
 
-// WasInvoked returns whether a specific step was invoked
+// WasInvoked returns whether a specific Step was invoked
 func (c *MockClient) WasInvoked(sid api.StepID) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.wasInvokedLocked(sid)
 }
 
-// WaitForInvocation blocks until a step is invoked or the timeout expires
+// WaitForInvocation blocks until a Step is invoked or the timeout expires
 func (c *MockClient) WaitForInvocation(sid api.StepID, timeout time.Duration) bool {
 	c.mu.Lock()
 	if c.wasInvokedLocked(sid) {
@@ -160,7 +160,7 @@ func (c *MockClient) WaitForInvocation(sid api.StepID, timeout time.Duration) bo
 	}
 }
 
-// LastMetadata returns the most recent metadata passed for a step invocation
+// LastMetadata returns the most recent metadata passed for a Step invocation
 func (c *MockClient) LastMetadata(sid api.StepID) api.Metadata {
 	c.mu.Lock()
 	defer c.mu.Unlock()

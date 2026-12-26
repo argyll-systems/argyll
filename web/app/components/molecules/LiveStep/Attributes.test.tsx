@@ -659,7 +659,7 @@ describe("Attributes", () => {
       outputs: { result: 42 },
       started_at: "2024-01-01T00:00:00Z",
     };
-    // Not in attributeProvenance means not winner (another step produced this attribute first)
+    // Not in attributeProvenance means not winner (another Step produced this Attribute first)
     const attributeProvenance = new Map([["result", "step-0"]]);
 
     const { container } = render(

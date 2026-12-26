@@ -52,7 +52,7 @@ export function useFlowSummarySubscription(
 
       switch (wsEvent.type) {
         case "flow_started":
-          // Child Flows stay out of the list, as they do in flow queries
+          // Child Flows stay out of the list, as they do in Flow queries
           if (wsEvent.data?.metadata?.[META_KEY_PARENT_FLOW_ID]) break;
           addFlow({ id: flowId, status: "active", timestamp });
           break;

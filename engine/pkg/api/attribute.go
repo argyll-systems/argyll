@@ -10,10 +10,10 @@ import (
 )
 
 type (
-	// AttributeSpecs maps attribute names to their specifications
+	// AttributeSpecs maps Attribute names to their specifications
 	AttributeSpecs Map[Name, *AttributeSpec]
 
-	// AttributeSpec defines the specification for a step attribute
+	// AttributeSpec defines the specification for a Step Attribute
 	AttributeSpec struct {
 		Required    *RequiredConfig `json:"required,omitempty"`
 		Optional    *OptionalConfig `json:"optional,omitempty"`
@@ -27,14 +27,14 @@ type (
 		Compensated bool            `json:"compensated,omitempty"`
 	}
 
-	// RequiredConfig configures a required input attribute
+	// RequiredConfig configures a required input Attribute
 	RequiredConfig struct {
 		Mapping *MappingConfig `json:"mapping,omitempty"`
 		Collect InputCollect   `json:"collect,omitempty"`
 		ForEach bool           `json:"for_each,omitempty"`
 	}
 
-	// OptionalConfig configures an optional input attribute
+	// OptionalConfig configures an optional input Attribute
 	OptionalConfig struct {
 		Mapping  *MappingConfig `json:"mapping,omitempty"`
 		Collect  InputCollect   `json:"collect,omitempty"`
@@ -43,28 +43,28 @@ type (
 		ForEach  bool           `json:"for_each,omitempty"`
 	}
 
-	// ConstConfig carries the fixed value for a const attribute
+	// ConstConfig carries the fixed value for a const Attribute
 	ConstConfig struct {
 		Value string `json:"value"`
 	}
 
-	// MetaConfig carries the metadata key for a meta attribute
+	// MetaConfig carries the metadata key for a meta Attribute
 	MetaConfig struct {
 		Key string `json:"key"`
 	}
 
-	// FeedConfig names the Feed a feed attribute reads
+	// FeedConfig names the Feed a Feed Attribute reads
 	FeedConfig struct {
 		ID FeedID `json:"id"`
 	}
 
-	// OutputConfig configures an output attribute
+	// OutputConfig configures an output Attribute
 	OutputConfig struct {
 		Mapping *MappingConfig `json:"mapping,omitempty"`
 	}
 
-	// MetricConfig selects, from the metrics the engine measures of a Step's finished work, the
-	// value a metric attribute carries
+	// MetricConfig selects, from the Metrics the engine measures of a Step's finished work, the
+	// value a Metric Attribute carries
 	MetricConfig struct {
 		Selector *ScriptConfig `json:"selector"`
 	}
@@ -75,15 +75,15 @@ type (
 		Name     string        `json:"name,omitempty"`
 	}
 
-	// AttributeRole defines how a Step uses an attribute: as a required, optional, const, meta, or
-	// feed input, or as an output or metric
+	// AttributeRole defines how a Step uses an Attribute: as a required, optional, const, meta, or
+	// Feed input, or as an output or Metric
 	AttributeRole string
 
 	// InputCollect defines how an input collects upstream provider outputs
 	InputCollect string
 )
 
-// Roles an attribute can take
+// Roles an Attribute can take
 const (
 	RoleRequired AttributeRole = "required"
 	RoleOptional AttributeRole = "optional"
@@ -94,7 +94,7 @@ const (
 	RoleMetric   AttributeRole = "metric"
 )
 
-// Top-level metric names a metric selector reads
+// Top-level Metric names a Metric Selector reads
 const (
 	MetricSucceeded Name = "succeeded"
 	MetricSkipped   Name = "skipped"
@@ -102,7 +102,7 @@ const (
 	MetricWork      Name = "work"
 )
 
-// Fields of the work metric and its per Work Item statistics
+// Fields of the work Metric and its per Work Item statistics
 const (
 	MetricItems    = "items"
 	MetricFailed   = "failed"
@@ -123,7 +123,7 @@ const (
 	InputCollectNone  InputCollect = "none"
 )
 
-// Bounds of an optional attribute's deadline in milliseconds
+// Bounds of an optional Attribute's deadline in milliseconds
 const (
 	MinAttributeDeadline = 0
 	MaxAttributeDeadline = Year
@@ -160,7 +160,7 @@ var (
 	)
 )
 
-// Validate checks if the attribute specification is valid
+// Validate checks if the Attribute specification is valid
 func (s *AttributeSpec) Validate(name Name) error {
 	if err := s.validateStructure(name); err != nil {
 		return err
@@ -168,63 +168,63 @@ func (s *AttributeSpec) Validate(name Name) error {
 	return s.validateExpressions(name)
 }
 
-// IsConsumer returns true if the attribute consumes a value from the Flow (required or optional)
+// IsConsumer returns true if the Attribute consumes a value from the Flow (required or optional)
 func (s *AttributeSpec) IsConsumer() bool {
 	return s.Role == RoleRequired || s.Role == RoleOptional
 }
 
-// IsMatchable returns true if the attribute's values can be tested by a match predicate
+// IsMatchable returns true if the Attribute's values can be tested by a Match Predicate
 func (s *AttributeSpec) IsMatchable() bool {
 	return s.IsConsumer() || s.IsFeed()
 }
 
-// IsRuntimeInput returns true if the attribute is passed into a step
+// IsRuntimeInput returns true if the Attribute is passed into a Step
 func (s *AttributeSpec) IsRuntimeInput() bool {
 	return s.IsConsumer() || s.IsConst() || s.IsMeta() || s.IsFeed()
 }
 
-// IsOutput returns true if the attribute is an output
+// IsOutput returns true if the Attribute is an output
 func (s *AttributeSpec) IsOutput() bool {
 	return s.Role == RoleOutput
 }
 
-// IsMetric returns true if the engine measures the attribute when the Step completes or fails
+// IsMetric returns true if the engine measures the Attribute when the Step completes or fails
 func (s *AttributeSpec) IsMetric() bool {
 	return s.Role == RoleMetric
 }
 
-// IsProducer returns true if the Step produces the attribute's value for the Flow, as an output or
-// a metric
+// IsProducer returns true if the Step produces the Attribute's value for the Flow, as an output or
+// a Metric
 func (s *AttributeSpec) IsProducer() bool {
 	return s.IsOutput() || s.IsMetric()
 }
 
-// IsRequired returns true if the attribute is required
+// IsRequired returns true if the Attribute is required
 func (s *AttributeSpec) IsRequired() bool {
 	return s.Role == RoleRequired
 }
 
-// IsOptional returns true if the attribute is optional
+// IsOptional returns true if the Attribute is optional
 func (s *AttributeSpec) IsOptional() bool {
 	return s.Role == RoleOptional
 }
 
-// IsConst returns true if the attribute is a constant input
+// IsConst returns true if the Attribute is a constant input
 func (s *AttributeSpec) IsConst() bool {
 	return s.Role == RoleConst
 }
 
-// IsMeta returns true if the attribute is a metadata input
+// IsMeta returns true if the Attribute is a metadata input
 func (s *AttributeSpec) IsMeta() bool {
 	return s.Role == RoleMeta
 }
 
-// IsFeed returns true if the attribute reads a Feed
+// IsFeed returns true if the Attribute reads a Feed
 func (s *AttributeSpec) IsFeed() bool {
 	return s.Role == RoleFeed
 }
 
-// Mapping returns the mapping for the attribute, if any
+// Mapping returns the Mapping for the Attribute, if any
 func (s *AttributeSpec) Mapping() *MappingConfig {
 	switch {
 	case s.Role == RoleRequired && s.Required != nil:
@@ -248,7 +248,7 @@ func (s *AttributeSpec) ForEach() bool {
 	return false
 }
 
-// ConstValue returns the JSON value of a const attribute
+// ConstValue returns the JSON value of a const Attribute
 func (s *AttributeSpec) ConstValue() string {
 	if s.Const == nil {
 		return ""
@@ -256,7 +256,7 @@ func (s *AttributeSpec) ConstValue() string {
 	return s.Const.Value
 }
 
-// MetaKey returns the metadata key a meta attribute reads
+// MetaKey returns the metadata key a meta Attribute reads
 func (s *AttributeSpec) MetaKey() string {
 	if s.Meta == nil {
 		return ""
@@ -264,7 +264,7 @@ func (s *AttributeSpec) MetaKey() string {
 	return s.Meta.Key
 }
 
-// MetricSelector returns the script a metric attribute selects its value with
+// MetricSelector returns the script a Metric Attribute selects its value with
 func (s *AttributeSpec) MetricSelector() *ScriptConfig {
 	if s.Metric == nil {
 		return nil
@@ -272,7 +272,7 @@ func (s *AttributeSpec) MetricSelector() *ScriptConfig {
 	return s.Metric.Selector
 }
 
-// FeedID returns the ID of the Feed a feed attribute reads
+// FeedID returns the ID of the Feed a Feed Attribute reads
 func (s *AttributeSpec) FeedID() FeedID {
 	if s.Feed == nil {
 		return ""
@@ -280,7 +280,7 @@ func (s *AttributeSpec) FeedID() FeedID {
 	return s.Feed.ID
 }
 
-// OptionalDefault returns the JSON default of an optional attribute
+// OptionalDefault returns the JSON default of an optional Attribute
 func (s *AttributeSpec) OptionalDefault() string {
 	if s.Optional == nil {
 		return ""
@@ -288,7 +288,7 @@ func (s *AttributeSpec) OptionalDefault() string {
 	return s.Optional.Default
 }
 
-// OptionalDeadline returns the inactivity window of an optional attribute in milliseconds
+// OptionalDeadline returns the inactivity window of an optional Attribute in milliseconds
 func (s *AttributeSpec) OptionalDeadline() int64 {
 	if s.Optional == nil {
 		return 0
@@ -296,7 +296,7 @@ func (s *AttributeSpec) OptionalDeadline() int64 {
 	return s.Optional.Deadline
 }
 
-// Collect returns the input's collection policy, defaulting to first
+// Collect returns the input's Collection Policy, defaulting to first
 func (s *AttributeSpec) Collect() InputCollect {
 	switch {
 	case s.Role == RoleRequired && s.Required != nil && s.Required.Collect != "":
@@ -307,7 +307,7 @@ func (s *AttributeSpec) Collect() InputCollect {
 	return InputCollectFirst
 }
 
-// Equal returns true if two attribute specs are equal
+// Equal returns true if two Attribute specs are equal
 func (s *AttributeSpec) Equal(other *AttributeSpec) bool {
 	if s == other {
 		return true
@@ -341,7 +341,7 @@ func (s *AttributeSpec) Sanitized() *AttributeSpec {
 	return res
 }
 
-// Equal returns true if two attribute spec maps are equal
+// Equal returns true if two Attribute spec maps are equal
 func (a AttributeSpecs) Equal(other AttributeSpecs) bool {
 	if len(a) != len(other) {
 		return false

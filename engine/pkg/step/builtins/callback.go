@@ -12,7 +12,7 @@ import (
 )
 
 type (
-	// CallbackEngine records the outcomes that step callbacks report
+	// CallbackEngine records the outcomes that Step callbacks report
 	CallbackEngine interface {
 		GetFlowState(api.FlowID) (api.FlowState, error)
 		CompleteWork(api.FlowStep, api.Token, api.Args, api.Usage) error
@@ -22,7 +22,7 @@ type (
 		FailCompensation(fs api.FlowStep, tkn api.Token, errMsg string) error
 	}
 
-	// CallbackRequest carries the outcome an async step reported for one of its work items: its
+	// CallbackRequest carries the outcome an async Step reported for one of its Work Items: its
 	// outputs, or the problem that ended it, with the usage the attempt consumed
 	CallbackRequest struct {
 		FlowStep api.FlowStep
@@ -46,8 +46,8 @@ var (
 
 var callbackActions = util.SetOf(api.ActionInvoke, api.ActionAgent, api.ActionCompensate)
 
-// Callback records the outcome an async step reported. A success whose result is discarded returns
-// ErrCallbackRejected. Any other outcome its work item already settled is accepted as a duplicate
+// Callback records the outcome an async Step reported. A success whose result is discarded returns
+// ErrCallbackRejected. Any other outcome its Work Item already settled is accepted as a duplicate
 func Callback(eng CallbackEngine, req *CallbackRequest) error {
 	if !callbackActions.Contains(req.Action) {
 		return fmt.Errorf("%w: %s", ErrInvalidCallbackAction, req.Action)

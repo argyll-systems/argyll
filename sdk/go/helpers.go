@@ -15,7 +15,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/log"
 )
 
-// StepAddr is the port a step server listens on and the base URL it advertises to the engine
+// StepAddr is the port a Step server listens on and the base URL it advertises to the engine
 type StepAddr struct {
 	BaseURL string
 	Port    string
@@ -44,7 +44,7 @@ var (
 	ErrHandlerPanic       = errors.New("step handler panicked")
 )
 
-// LocalStepAddr reads step server address from STEP_HOSTNAME and STEP_PORT environment variables
+// LocalStepAddr reads Step server address from STEP_HOSTNAME and STEP_PORT environment variables
 func LocalStepAddr() StepAddr {
 	port := EnvOr(EnvLookup{
 		Name:    "STEP_PORT",

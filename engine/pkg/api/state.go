@@ -11,22 +11,22 @@ import (
 )
 
 type (
-	// FlowStatus represents the current state of a flow
+	// FlowStatus represents the current state of a Flow
 	FlowStatus string
 
-	// StepStatus represents the current state of a step execution
+	// StepStatus represents the current state of a Step execution
 	StepStatus string
 
-	// HealthStatus represents the health of a step service
+	// HealthStatus represents the health of a Step service
 	HealthStatus string
 
-	// WorkStatus represents the state of a single work item
+	// WorkStatus represents the state of a single Work Item
 	WorkStatus string
 
-	// Token uniquely identifies a work item within a step
+	// Token uniquely identifies a Work Item within a Step
 	Token string
 
-	// CatalogState contains the global step catalog for the cluster
+	// CatalogState contains the global Step catalog for the cluster
 	CatalogState struct {
 		LastUpdated time.Time      `json:"last_updated"`
 		Steps       Steps          `json:"steps"`
@@ -62,7 +62,7 @@ type (
 		Version     string    `json:"version"`
 	}
 
-	// FlowState contains the complete state of a flow execution
+	// FlowState contains the complete state of a Flow execution
 	FlowState struct {
 		CreatedAt     time.Time       `json:"created_at"`
 		CompletedAt   time.Time       `json:"completed_at"`
@@ -79,20 +79,20 @@ type (
 		Error         string          `json:"error,omitempty"`
 	}
 
-	// Executions contains the execution progress of multiple steps
+	// Executions contains the execution progress of multiple Steps
 	Executions = Map[StepID, ExecutionState]
 
-	// AttributeValues contains fulfilled attribute values and their sources
+	// AttributeValues contains fulfilled Attribute values and their sources
 	AttributeValues = Map[Name, Slice[*AttributeValue]]
 
-	// AttributeValue stores an attribute value and which step produced it
+	// AttributeValue stores an Attribute value and which Step produced it
 	AttributeValue struct {
 		SetAt time.Time `json:"set_at"`
 		Value any       `json:"value"`
 		Step  StepID    `json:"step,omitempty"`
 	}
 
-	// ExecutionState contains the state of a step execution
+	// ExecutionState contains the state of a Step execution
 	ExecutionState struct {
 		Start       Position   `json:"start"`
 		Completion  Position   `json:"completion"`
@@ -111,10 +111,10 @@ type (
 		Seq int64     `json:"seq"`
 	}
 
-	// WorkItems contains the state of multiple work items
+	// WorkItems contains the state of multiple Work Items
 	WorkItems = Map[Token, WorkState]
 
-	// WorkState contains the state of a single work item
+	// WorkState contains the state of a single Work Item
 	WorkState struct {
 		StartedAt   time.Time  `json:"started_at"`
 		CompletedAt time.Time  `json:"completed_at"`
@@ -132,21 +132,21 @@ type (
 	// Usage measures what work consumed as named numeric dimensions, such as tokens or cost
 	Usage map[string]float64
 
-	// HealthState contains the health status of a step service
+	// HealthState contains the health status of a Step service
 	HealthState struct {
 		Status HealthStatus `json:"status"`
 		Error  string       `json:"error,omitempty"`
 	}
 )
 
-// Statuses a flow can take
+// Statuses a Flow can take
 const (
 	FlowActive    FlowStatus = "active"
 	FlowCompleted FlowStatus = "completed"
 	FlowFailed    FlowStatus = "failed"
 )
 
-// Statuses a step execution can take
+// Statuses a Step execution can take
 const (
 	StepPending   StepStatus = "pending"
 	StepActive    StepStatus = "active"
@@ -155,7 +155,7 @@ const (
 	StepFailed    StepStatus = "failed"
 )
 
-// Statuses a work item can take
+// Statuses a Work Item can take
 const (
 	WorkPending      WorkStatus = "pending"
 	WorkActive       WorkStatus = "active"
@@ -168,14 +168,14 @@ const (
 	WorkCompFailed   WorkStatus = "compensate_failed"
 )
 
-// Statuses a step's health can take
+// Statuses a Step's health can take
 const (
 	HealthHealthy   HealthStatus = "healthy"
 	HealthUnhealthy HealthStatus = "unhealthy"
 	HealthUnknown   HealthStatus = "unknown"
 )
 
-// SetStep returns a new CatalogState with the specified step registered
+// SetStep returns a new CatalogState with the specified Step registered
 func (c CatalogState) SetStep(id StepID, st *Step) CatalogState {
 	oldStep, exists := c.Steps[id]
 	c.Steps = c.Steps.Set(id, st)
@@ -188,7 +188,7 @@ func (c CatalogState) SetStep(id StepID, st *Step) CatalogState {
 	return c
 }
 
-// DeleteStep returns a new CatalogState with the specified step removed
+// DeleteStep returns a new CatalogState with the specified Step removed
 func (c CatalogState) DeleteStep(id StepID) CatalogState {
 	step, ok := c.Steps[id]
 	if !ok {
@@ -200,7 +200,7 @@ func (c CatalogState) DeleteStep(id StepID) CatalogState {
 	return c
 }
 
-// SpaceSteps returns the steps the specified space selects
+// SpaceSteps returns the Steps the specified Space selects
 func (c *CatalogState) SpaceSteps(id SpaceID) Steps {
 	selected := c.Spaces.Selected[id]
 	res := make(Steps, len(selected))
@@ -212,19 +212,19 @@ func (c *CatalogState) SpaceSteps(id SpaceID) Steps {
 	return res
 }
 
-// SetSpaceSelection returns a new CatalogState with the space's selected steps replaced
+// SetSpaceSelection returns a new CatalogState with the Space's selected Steps replaced
 func (c CatalogState) SetSpaceSelection(id SpaceID, steps []StepID) CatalogState {
 	c.Spaces.Selected = c.Spaces.Selected.Set(id, steps)
 	return c
 }
 
-// DeleteSpaceSelection returns a new CatalogState with the space's selected steps removed
+// DeleteSpaceSelection returns a new CatalogState with the Space's selected Steps removed
 func (c CatalogState) DeleteSpaceSelection(id SpaceID) CatalogState {
 	c.Spaces.Selected = c.Spaces.Selected.Delete(id)
 	return c
 }
 
-// SetStepSpaces returns a new CatalogState where the step is selected by exactly these spaces
+// SetStepSpaces returns a new CatalogState where the Step is selected by exactly these Spaces
 func (c CatalogState) SetStepSpaces(id StepID, spaces []SpaceID) CatalogState {
 	next := util.SetOf(spaces...)
 	selection := Map[SpaceID, Slice[StepID]]{}
@@ -251,37 +251,37 @@ func (c CatalogState) SetStepSpaces(id StepID, spaces []SpaceID) CatalogState {
 	return c
 }
 
-// SetSpace returns a new CatalogState with the specified space registered
+// SetSpace returns a new CatalogState with the specified Space registered
 func (c CatalogState) SetSpace(id SpaceID, space Space) CatalogState {
 	c.Spaces.Defined = c.Spaces.Defined.Set(id, space)
 	return c
 }
 
-// DeleteSpace returns a new CatalogState with the specified space removed
+// DeleteSpace returns a new CatalogState with the specified Space removed
 func (c CatalogState) DeleteSpace(id SpaceID) CatalogState {
 	c.Spaces.Defined = c.Spaces.Defined.Delete(id)
 	return c
 }
 
-// SetFeed returns a new CatalogState with the specified feed registered
+// SetFeed returns a new CatalogState with the specified Feed registered
 func (c CatalogState) SetFeed(id FeedID, feed *Feed) CatalogState {
 	c.Feeds = c.Feeds.Set(id, feed)
 	return c
 }
 
-// DeleteFeed returns a new CatalogState with the specified feed removed
+// DeleteFeed returns a new CatalogState with the specified Feed removed
 func (c CatalogState) DeleteFeed(id FeedID) CatalogState {
 	c.Feeds = c.Feeds.Delete(id)
 	return c
 }
 
-// SetSchema returns a new CatalogState with the Attribute name's schema registered
+// SetSchema returns a new CatalogState with the Attribute name's Schema registered
 func (c CatalogState) SetSchema(s *Schema) CatalogState {
 	c.Schemas = c.Schemas.Set(s.Name, s)
 	return c
 }
 
-// DeleteSchema returns a new CatalogState with the Attribute name's schema removed
+// DeleteSchema returns a new CatalogState with the Attribute name's Schema removed
 func (c CatalogState) DeleteSchema(name Name) CatalogState {
 	c.Schemas = c.Schemas.Delete(name)
 	return c
@@ -330,7 +330,7 @@ func (c ClusterState) SetLastUpdated(t time.Time) ClusterState {
 	return c
 }
 
-// SetHealth returns a new NodeState with updated health for a given step
+// SetHealth returns a new NodeState with updated health for a given Step
 func (n NodeState) SetHealth(id StepID, h HealthState) NodeState {
 	n.Health = n.Health.Set(id, h)
 	return n
@@ -366,7 +366,7 @@ func (f FeedState) SetLastUpdated(t time.Time) FeedState {
 	return f
 }
 
-// GetAttributes returns all attribute values as Args
+// GetAttributes returns all Attribute values as Args
 func (f *FlowState) GetAttributes() Args {
 	result := make(Args, len(f.Attributes))
 	for key, values := range f.Attributes {
@@ -383,13 +383,13 @@ func (f FlowState) SetStatus(s FlowStatus) FlowState {
 	return f
 }
 
-// SetAttribute returns a new FlowState with the specified attribute appended
+// SetAttribute returns a new FlowState with the specified Attribute appended
 func (f FlowState) SetAttribute(name Name, attr *AttributeValue) FlowState {
 	f.Attributes = f.Attributes.Set(name, f.Attributes[name].Append(attr))
 	return f
 }
 
-// FirstAttribute returns the earliest value recorded for an attribute
+// FirstAttribute returns the earliest value recorded for an Attribute
 func (f *FlowState) FirstAttribute(name Name) (*AttributeValue, bool) {
 	values, ok := f.Attributes[name]
 	if !ok || len(values) == 0 {
@@ -398,7 +398,7 @@ func (f *FlowState) FirstAttribute(name Name) (*AttributeValue, bool) {
 	return values[0], true
 }
 
-// LastAttribute returns the latest value recorded for an attribute
+// LastAttribute returns the latest value recorded for an Attribute
 func (f *FlowState) LastAttribute(name Name) (*AttributeValue, bool) {
 	values, ok := f.Attributes[name]
 	if !ok || len(values) == 0 {
@@ -407,12 +407,12 @@ func (f *FlowState) LastAttribute(name Name) (*AttributeValue, bool) {
 	return values[len(values)-1], true
 }
 
-// AttributeValues returns every value recorded for an attribute, in arrival order
+// AttributeValues returns every value recorded for an Attribute, in arrival order
 func (f *FlowState) AttributeValues(name Name) []*AttributeValue {
 	return f.Attributes[name]
 }
 
-// HasInit reports whether the flow's initial state declared this attribute, even with zero values
+// HasInit reports whether the Flow's initial state declared this Attribute, even with zero values
 func (f *FlowState) HasInit(name Name) bool {
 	return slices.Contains(f.Init, name)
 }
@@ -508,13 +508,13 @@ func (e ExecutionState) SetError(err string) ExecutionState {
 	return e
 }
 
-// SetWorkItem returns a new ExecutionState with the work item state updated
+// SetWorkItem returns a new ExecutionState with the Work Item state updated
 func (e ExecutionState) SetWorkItem(tkn Token, item WorkState) ExecutionState {
 	e.WorkItems = e.WorkItems.Set(tkn, item)
 	return e
 }
 
-// RemoveWorkItem returns a new ExecutionState with the work item removed
+// RemoveWorkItem returns a new ExecutionState with the Work Item removed
 func (e ExecutionState) RemoveWorkItem(tkn Token) ExecutionState {
 	e.WorkItems = e.WorkItems.Delete(tkn)
 	return e

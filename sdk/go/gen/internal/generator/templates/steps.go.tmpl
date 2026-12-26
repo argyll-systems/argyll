@@ -3,7 +3,7 @@
 package {{.Package}}
 
 {{.Imports -}}
-// ArgyllServiceSteps returns the steps generated for this package, served
+// ArgyllServiceSteps returns the Steps generated for this package, served
 // over HTTP
 func ArgyllServiceSteps() []gen.StepDef {
 {{range .Decls -}}
@@ -13,8 +13,8 @@ func ArgyllServiceSteps() []gen.StepDef {
 return {{template "step-defs" .}}
 }
 
-// ArgyllEmbeddedHandlers returns in-process handlers for the steps generated
-// for this package, keyed by the step type ArgyllEmbeddedSteps gives each
+// ArgyllEmbeddedHandlers returns in-process handlers for the Steps generated
+// for this package, keyed by the Step type ArgyllEmbeddedSteps gives each
 func ArgyllEmbeddedHandlers() step.Handlers {
 {{range .EmbeddedDecls -}}
 {{.}}
@@ -32,7 +32,7 @@ Compensate: {{.Compensate}},
 }
 }
 
-// ArgyllEmbeddedSteps returns the steps generated for this package, typed to
+// ArgyllEmbeddedSteps returns the Steps generated for this package, typed to
 // run in an embedded engine on the handlers ArgyllEmbeddedHandlers returns
 func ArgyllEmbeddedSteps() []*api.Step {
 return {{.EmbeddedSpecs}}

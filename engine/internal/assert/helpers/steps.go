@@ -6,7 +6,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// NewTestStep creates a basic HTTP step for testing with required, optional, and output attributes
+// NewTestStep creates a basic HTTP Step for testing with required, optional, and output Attributes
 func NewTestStep() *api.Step {
 	return &api.Step{
 		ID:   api.StepID("test-step-" + uuid.New().String()[:8]),
@@ -32,13 +32,13 @@ func NewTestStep() *api.Step {
 	}
 }
 
-// StepArgs names the inputs of a test step
+// StepArgs names the inputs of a test Step
 type StepArgs struct {
 	Required []api.Name
 	Optional []api.Name
 }
 
-// NewTestStepWithArgs creates an HTTP step with the specified required and optional input arguments
+// NewTestStepWithArgs creates an HTTP Step with the specified required and optional input arguments
 func NewTestStepWithArgs(args StepArgs) *api.Step {
 	st := NewTestStep()
 
@@ -58,7 +58,7 @@ func NewTestStepWithArgs(args StepArgs) *api.Step {
 	return st
 }
 
-// NewSimpleStep creates a minimal HTTP step with the specified ID
+// NewSimpleStep creates a minimal HTTP Step with the specified ID
 func NewSimpleStep(id api.StepID) *api.Step {
 	return &api.Step{
 		ID:         id,
@@ -71,7 +71,7 @@ func NewSimpleStep(id api.StepID) *api.Step {
 	}
 }
 
-// NewStepWithOutputs creates an HTTP step that produces the specified output attributes
+// NewStepWithOutputs creates an HTTP Step that produces the specified output Attributes
 func NewStepWithOutputs(id api.StepID, outputs ...api.Name) *api.Step {
 	st := NewSimpleStep(id)
 	if st.Attributes == nil {
@@ -85,7 +85,7 @@ func NewStepWithOutputs(id api.StepID, outputs ...api.Name) *api.Step {
 	return st
 }
 
-// NewScriptStep creates a script step with the given script and output attributes
+// NewScriptStep creates a Script Step with the given script and output Attributes
 func NewScriptStep(id api.StepID, script *api.ScriptConfig, outputs ...api.Name) *api.Step {
 	st := &api.Step{
 		ID:         id,
@@ -102,7 +102,7 @@ func NewScriptStep(id api.StepID, script *api.ScriptConfig, outputs ...api.Name)
 	return st
 }
 
-// NewStepWithPredicate creates an HTTP step gated by an Argyll Expression
+// NewStepWithPredicate creates an HTTP Step gated by an Argyll Expression
 func NewStepWithPredicate(id api.StepID, src string, outputs ...api.Name) *api.Step {
 	st := NewStepWithOutputs(id, outputs...)
 	st.Predicate = ArgEx(src)

@@ -14,7 +14,7 @@ from .types import (
 
 
 def validate_step(step: Step) -> None:
-    """Validate a step definition, raising StepValidationError on failure."""
+    """Validate a Step definition, raising StepValidationError on failure."""
     _check_identity(step)
     _check_type_config(step)
     _check_attributes(step)

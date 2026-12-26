@@ -81,7 +81,7 @@ func (c *Config) EngineStoreConfig() timebox.Config {
 	})
 }
 
-// FlowStoreConfig returns the flow store configuration derived from the shared Timebox defaults
+// FlowStoreConfig returns the Flow store configuration derived from the shared Timebox defaults
 func (c *Config) FlowStoreConfig() timebox.Config {
 	return c.Timebox.With(timebox.Config{
 		SnapshotRatio: DefaultFlowSnapshotRatio,

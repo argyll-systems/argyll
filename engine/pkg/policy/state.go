@@ -2,44 +2,44 @@ package policy
 
 import "github.com/argyll-systems/argyll/engine/pkg/api"
 
-// FlowTerminal reports whether a flow has reached an outcome state. Terminal flows should not start
-// more steps or work, though active work may still need to finish before deactivation
+// FlowTerminal reports whether a Flow has reached an outcome state. Terminal Flows should not start
+// more Steps or work, though active work may still need to finish before deactivation
 func FlowTerminal(status api.FlowStatus) bool {
 	return FlowTransitions.IsTerminal(status)
 }
 
-// StepTerminal reports whether a step can no longer change state
+// StepTerminal reports whether a Step can no longer change state
 func StepTerminal(status api.StepStatus) bool {
 	return StepTransitions.IsTerminal(status)
 }
 
-// StepComplete reports whether a step counts as done for flow completion Skipped steps are complete
+// StepComplete reports whether a Step counts as done for Flow completion Skipped Steps are complete
 // because the engine intentionally determined their outputs are not needed
 func StepComplete(status api.StepStatus) bool {
 	return status == api.StepCompleted || status == api.StepSkipped
 }
 
-// StepSucceeded reports whether a step completed with outputs available for downstream consumers
+// StepSucceeded reports whether a Step completed with outputs available for downstream consumers
 func StepSucceeded(status api.StepStatus) bool {
 	return status == api.StepCompleted
 }
 
-// StepPending reports whether a step is waiting to be started or skipped
+// StepPending reports whether a Step is waiting to be started or skipped
 func StepPending(status api.StepStatus) bool {
 	return status == api.StepPending
 }
 
-// StepActive reports whether a step has started and owns work items
+// StepActive reports whether a Step has started and owns Work Items
 func StepActive(status api.StepStatus) bool {
 	return status == api.StepActive
 }
 
-// StepFailed reports whether a step reached a failed terminal state
+// StepFailed reports whether a Step reached a failed terminal state
 func StepFailed(status api.StepStatus) bool {
 	return status == api.StepFailed
 }
 
-// MetricsAwaitChildren reports whether a Step's Feed metrics must wait for final child usage
+// MetricsAwaitChildren reports whether a Step's Feed Metrics must wait for final child usage
 func MetricsAwaitChildren(kind api.StepType, status api.StepStatus) bool {
 	if kind != api.StepTypeFlow {
 		return false
@@ -47,19 +47,19 @@ func MetricsAwaitChildren(kind api.StepType, status api.StepStatus) bool {
 	return StepSucceeded(status) || StepFailed(status)
 }
 
-// WorkCanTransition reports whether a work item status change is valid
+// WorkCanTransition reports whether a Work Item status change is valid
 func WorkCanTransition(args TransitionArgs[api.WorkStatus]) bool {
 	return WorkTransitions.CanTransition(args)
 }
 
-// WorkActive reports whether a work item is currently executing
+// WorkActive reports whether a Work Item is currently executing
 func WorkActive(status api.WorkStatus) bool {
 	return status == api.WorkActive
 }
 
-// WorkBlocksFlowDeactivation reports whether a work item still prevents a terminal flow from being
+// WorkBlocksFlowDeactivation reports whether a Work Item still prevents a terminal Flow from being
 // deactivated. Pending work can still be claimed or cancelled, active work may still report back,
-// and compensating work must finish before the flow is considered fully settled
+// and compensating work must finish before the Flow is considered fully settled
 func WorkBlocksFlowDeactivation(status api.WorkStatus) bool {
 	return status == api.WorkPending ||
 		status == api.WorkActive ||
@@ -67,27 +67,27 @@ func WorkBlocksFlowDeactivation(status api.WorkStatus) bool {
 		status == api.WorkCompensating
 }
 
-// WorkSucceeded reports whether a work item produced successful outputs
+// WorkSucceeded reports whether a Work Item produced successful outputs
 func WorkSucceeded(status api.WorkStatus) bool {
 	return status == api.WorkSucceeded
 }
 
-// WorkPending reports whether a work item is waiting to be dispatched
+// WorkPending reports whether a Work Item is waiting to be dispatched
 func WorkPending(status api.WorkStatus) bool {
 	return status == api.WorkPending
 }
 
-// WorkNotCompleted reports whether a work item asked to be retried rather than finalized
+// WorkNotCompleted reports whether a Work Item asked to be retried rather than finalized
 func WorkNotCompleted(status api.WorkStatus) bool {
 	return status == api.WorkNotCompleted
 }
 
-// WorkClaimableForRetry reports whether retry task handling may try to start the work item
+// WorkClaimableForRetry reports whether retry task handling may try to start the Work Item
 func WorkClaimableForRetry(status api.WorkStatus) bool {
 	return status == api.WorkPending || status == api.WorkNotCompleted
 }
 
-// WorkCompActive reports whether a work item is in the compensation phase
+// WorkCompActive reports whether a Work Item is in the compensation phase
 func WorkCompActive(status api.WorkStatus) bool {
 	return status == api.WorkCompensating
 }
@@ -107,7 +107,7 @@ func WorkAcceptsCompCallback(status api.WorkStatus) bool {
 	return WorkCompUnsettled(status) || workCompSettled(status)
 }
 
-// WorkAcceptsResult reports whether a work item can still take an outcome
+// WorkAcceptsResult reports whether a Work Item can still take an outcome
 func WorkAcceptsResult(status api.WorkStatus) bool {
 	return status == api.WorkPending ||
 		status == api.WorkActive ||
@@ -119,7 +119,7 @@ func WorkRollbackSettled(status api.WorkStatus) bool {
 	return status == api.WorkFailed || workCompSettled(status)
 }
 
-// WorkEffectStands reports whether a work item's effect remains in place, which includes work whose
+// WorkEffectStands reports whether a Work Item's effect remains in place, which includes work whose
 // compensation failed
 func WorkEffectStands(status api.WorkStatus) bool {
 	return WorkSucceeded(status) || status == api.WorkCompFailed

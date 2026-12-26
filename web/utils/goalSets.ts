@@ -7,7 +7,7 @@ import {
   Step,
 } from "@/app/api";
 
-// The engine's skip reason for a Goal pruned by a required match
+// The engine's skip reason for a Goal pruned by a required Match
 const REQUIRED_MATCH_SKIP_REASON = "required match did not match";
 
 const isInput = (spec: AttributeSpec): boolean =>
@@ -38,7 +38,7 @@ export const nonEmptyGoalSets = (goals: GoalSets): GoalSets =>
 export const formatGoals = (goals: GoalSets): string =>
   goals.map((set) => set.join(", ")).join(" ELSE ");
 
-// upstreamSteps returns every Step that can feed the given goals through the
+// upstreamSteps returns every Step that can feed the given Goals through the
 // catalog's Attribute providers. Scoped to one AND-set by its callers
 export function upstreamSteps(steps: Step[], goals: string[]): Set<string> {
   const providers = new Map<string, string[]>();
@@ -79,7 +79,7 @@ export const currentGoalScope = (
   return new Set([...current, ...upstreamSteps(steps, current)]);
 };
 
-// addGoal appends a goal to one AND-set, pruning goals already upstream of it
+// addGoal appends a Goal to one AND-set, pruning Goals already upstream of it
 export const addGoal = (
   steps: Step[],
   set: string[],

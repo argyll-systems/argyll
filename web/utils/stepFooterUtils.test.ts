@@ -70,7 +70,7 @@ describe("stepFooterUtils", () => {
       );
     });
 
-    // a generated QBE selector arrives joined on " ||\n" and " &&\n    "
+    // a generated QBE Selector arrives joined on " ||\n" and " &&\n    "
     it("collapses a multi-line ArgEx selector", () => {
       const script =
         'value.type == "service" &&\n' +

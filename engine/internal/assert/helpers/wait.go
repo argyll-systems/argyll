@@ -20,7 +20,7 @@ type FlowStateQuery struct {
 
 const waitPollInterval = 10 * time.Millisecond
 
-// WaitForTerminalFlowState waits for a flow to reach a terminal state
+// WaitForTerminalFlowState waits for a Flow to reach a terminal state
 func WaitForTerminalFlowState(t *testing.T, eng *engine.Engine, fid api.FlowID) api.FlowState {
 	t.Helper()
 	return WaitForFlowState(t, eng, FlowStateQuery{
@@ -30,7 +30,7 @@ func WaitForTerminalFlowState(t *testing.T, eng *engine.Engine, fid api.FlowID) 
 	})
 }
 
-// WaitForFlowExists waits for a flow state to become readable
+// WaitForFlowExists waits for a Flow state to become readable
 func WaitForFlowExists(t *testing.T, eng *engine.Engine, fid api.FlowID) api.FlowState {
 	t.Helper()
 	return WaitForFlowState(t, eng, FlowStateQuery{
@@ -39,7 +39,7 @@ func WaitForFlowExists(t *testing.T, eng *engine.Engine, fid api.FlowID) api.Flo
 	})
 }
 
-// WaitForFlowState waits for a flow state accepted by query.Accept
+// WaitForFlowState waits for a Flow state accepted by query.Accept
 func WaitForFlowState(t *testing.T, eng *engine.Engine, q FlowStateQuery) api.FlowState {
 	t.Helper()
 
@@ -109,7 +109,7 @@ func (e *TestEngineEnv) WaitAfterAll(count int, fn func([]*wait.Wait)) {
 	fn(waits)
 }
 
-// WaitForFlowStatus runs fn, then waits for the flow to reach a terminal state
+// WaitForFlowStatus runs fn, then waits for the Flow to reach a terminal state
 func (e *TestEngineEnv) WaitForFlowStatus(
 	fid api.FlowID, fn func(),
 ) api.FlowState {
@@ -122,13 +122,13 @@ func (e *TestEngineEnv) WaitForFlowStatus(
 	return e.WaitForTerminalFlow(fid)
 }
 
-// WaitForTerminalFlow waits for the flow to reach a terminal state
+// WaitForTerminalFlow waits for the Flow to reach a terminal state
 func (e *TestEngineEnv) WaitForTerminalFlow(fid api.FlowID) api.FlowState {
 	e.T.Helper()
 	return WaitForTerminalFlowState(e.T, e.Engine, fid)
 }
 
-// WaitForTerminalFlows waits for all flows to reach terminal states
+// WaitForTerminalFlows waits for all Flows to reach terminal states
 func (e *TestEngineEnv) WaitForTerminalFlows(
 	flowIDs []api.FlowID, timeout time.Duration,
 ) map[api.FlowID]api.FlowState {
@@ -165,7 +165,7 @@ func (e *TestEngineEnv) WaitForTerminalFlows(
 	}
 }
 
-// WaitForStepStarted waits for a step to start and returns the execution
+// WaitForStepStarted waits for a Step to start and returns the execution
 func (e *TestEngineEnv) WaitForStepStarted(
 	fs api.FlowStep, fn func(),
 ) api.ExecutionState {
@@ -178,7 +178,7 @@ func (e *TestEngineEnv) WaitForStepStarted(
 	return e.waitForStartedStepExec(fs.FlowID, fs.StepID)
 }
 
-// WaitForStepStatus waits for a step to finish and returns the execution
+// WaitForStepStatus waits for a Step to finish and returns the execution
 func (e *TestEngineEnv) WaitForStepStatus(
 	fid api.FlowID, sid api.StepID, fn func(),
 ) api.ExecutionState {

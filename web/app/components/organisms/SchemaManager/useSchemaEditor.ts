@@ -27,7 +27,7 @@ export const useSchemaEditor = (onClose: () => void) => {
   const [error, setError] = React.useState<string | null>(null);
   const { isSaving, run } = useCatalogAction(setError);
 
-  // Names the Steps declare that have no schema yet
+  // Names the Steps declare that have no Schema yet
   const untypedNames = React.useMemo(() => {
     const typed = new Set(schemas.map((s) => s.name));
     return attributeNames(steps).filter((name) => !typed.has(name));

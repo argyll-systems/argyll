@@ -9,7 +9,7 @@ import (
 )
 
 type (
-	// RequiredMatchStep carries layer facts needed to evaluate required match gates for a step
+	// RequiredMatchStep carries layer facts needed to evaluate required Match gates for a Step
 	RequiredMatchStep struct {
 		Step      *api.Step
 		Values    func(api.Name) []*api.AttributeValue
@@ -17,8 +17,8 @@ type (
 		Match     api.Matcher
 	}
 
-	// RequiredMatchSpec carries layer facts needed to evaluate required match gates for an
-	// attribute specification
+	// RequiredMatchSpec carries layer facts needed to evaluate required Match gates for an
+	// Attribute specification
 	RequiredMatchSpec struct {
 		Attr     *api.AttributeSpec
 		Match    api.Matcher
@@ -26,14 +26,14 @@ type (
 		Provider ProviderSummary
 	}
 
-	// MatchGate is a step's combined required match decision, with the inputs whose gates closed it
+	// MatchGate is a Step's combined required Match decision, with the inputs whose gates closed it
 	// in name order
 	MatchGate struct {
 		Unmatched []api.Name
 		Status    MatchStatus
 	}
 
-	// MatchStatus classifies a required match gate as absent, pending, open, or closed
+	// MatchStatus classifies a required Match gate as absent, pending, open, or closed
 	MatchStatus int
 )
 
@@ -44,7 +44,7 @@ const (
 	MatchMatched
 	MatchUnmatched
 
-	// RequiredMatchSkipReason identifies a Step skipped by a required match
+	// RequiredMatchSkipReason identifies a Step skipped by a required Match
 	RequiredMatchSkipReason = "required match did not match"
 )
 
@@ -52,8 +52,8 @@ var (
 	ErrMatcherMissing = errors.New("match evaluator missing")
 )
 
-// InputHasMatch reports whether an input (required, optional, or feed) has a non-empty match
-// predicate that should filter its candidate values
+// InputHasMatch reports whether an input (required, optional, or Feed) has a non-empty match
+// Predicate that should filter its candidate values
 func InputHasMatch(attr *api.AttributeSpec) bool {
 	return attr.IsMatchable() && attr.Match != nil && attr.Match.Source != ""
 }
@@ -70,7 +70,7 @@ func MatchGateNames(st *api.Step) []api.Name {
 	return names
 }
 
-// RequiredMatchStepGate combines a step's required match gates, evaluated once each in name order.
+// RequiredMatchStepGate combines a Step's required Match gates, evaluated once each in name order.
 // An error outranks every decision, then UNMATCHED, then UNKNOWN, then MATCHED
 func RequiredMatchStepGate(facts RequiredMatchStep) (MatchGate, error) {
 	return matchStepGate(facts, false)
@@ -81,14 +81,14 @@ func RuntimeMatchStepGate(facts RequiredMatchStep) (MatchGate, error) {
 	return matchStepGate(facts, true)
 }
 
-// RequiredInputHasMatch reports whether a required or feed input has a match predicate that gates
-// step-level readiness and skip decisions. An optional input's match predicate filters its
-// candidates but never gates the step
+// RequiredInputHasMatch reports whether a required or Feed input has a Match Predicate that gates
+// step-level readiness and skip decisions. An optional input's Match Predicate filters its
+// candidates but never gates the Step
 func RequiredInputHasMatch(attr *api.AttributeSpec) bool {
 	return (attr.IsRequired() || attr.IsFeed()) && InputHasMatch(attr)
 }
 
-// RequiredMatchStatus evaluates one required input's match predicate against each candidate value
+// RequiredMatchStatus evaluates one required input's Match Predicate against each candidate value
 // and applies the input's collect policy to those results
 func RequiredMatchStatus(facts RequiredMatchSpec) (MatchStatus, error) {
 	if !InputHasMatch(facts.Attr) {
@@ -126,18 +126,18 @@ func MatchAllowsNormalDemand(status MatchStatus) bool {
 	return status == MatchNotGated || status == MatchMatched
 }
 
-// MatchAllowsStepSkip reports whether a gate status should prune the step instead of starting work
+// MatchAllowsStepSkip reports whether a gate status should prune the Step instead of starting work
 func MatchAllowsStepSkip(status MatchStatus) bool {
 	return status == MatchUnmatched
 }
 
-// StepPrunedByRequiredMatch reports whether a skipped step was pruned by a required match gate
-// rather than by a step predicate
+// StepPrunedByRequiredMatch reports whether a skipped Step was pruned by a required Match gate
+// rather than by a Step Predicate
 func StepPrunedByRequiredMatch(status api.StepStatus, reason string) bool {
 	return status == api.StepSkipped && reason == RequiredMatchSkipReason
 }
 
-// MatchCandidateValues returns only candidate values that satisfy a required match predicate, plus
+// MatchCandidateValues returns only candidate values that satisfy a required Match Predicate, plus
 // the count of candidates that were evaluated and failed
 func MatchCandidateValues(
 	attr *api.AttributeSpec, values []*api.AttributeValue, match api.Matcher,

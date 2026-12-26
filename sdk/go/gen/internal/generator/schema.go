@@ -126,7 +126,7 @@ func (b *schemaBuilder) build(t types.Type) jsonSchema {
 	case *types.Struct:
 		return b.structSchema(t, u)
 	default:
-		// the codec pass rejects every other type before any schema is built
+		// the codec pass rejects every other type before any Schema is built
 		return jsonSchema{}
 	}
 }

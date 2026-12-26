@@ -9,28 +9,28 @@ import (
 )
 
 type (
-	// InvokeHandler runs a step with its context and inputs
+	// InvokeHandler runs a Step with its context and inputs
 	InvokeHandler func(StepContext, api.Args) (api.Args, error)
 
-	// CompensateHandler undoes a completed work item
+	// CompensateHandler undoes a completed Work Item
 	CompensateHandler func(StepContext, api.Args) error
 
-	// StepContext provides context and execution metadata to step handlers
+	// StepContext provides context and execution metadata to Step handlers
 	StepContext interface {
 		// Context is the standard Go context for cancellation and deadlines
 		context.Context
 
-		// FlowID is the ID of the current flow
+		// FlowID is the ID of the current Flow
 		FlowID() api.FlowID
 
-		// StepID is the ID of the current step being executed
+		// StepID is the ID of the current Step being executed
 		StepID() api.StepID
 
-		// Metadata contains additional context passed to step handlers
+		// Metadata contains additional context passed to Step handlers
 		Metadata() api.Metadata
 	}
 
-	// HTTPError allows step handlers to return specific HTTP status codes
+	// HTTPError allows Step handlers to return specific HTTP status codes
 	HTTPError struct {
 		StatusCode int
 		Message    string
@@ -67,7 +67,7 @@ var (
 	ServiceUnavailable = MakeHTTPError(http.StatusServiceUnavailable)
 )
 
-// NewStepContext creates a handler context for the current work item
+// NewStepContext creates a handler context for the current Work Item
 func NewStepContext(
 	ctx context.Context, fid api.FlowID, sid api.StepID, meta api.Metadata,
 ) StepContext {
@@ -99,17 +99,17 @@ func (e *HTTPError) Error() string {
 	return fmt.Sprintf("HTTP %d: %s", e.StatusCode, e.Message)
 }
 
-// FlowID returns the ID of this work item's flow
+// FlowID returns the ID of this Work Item's Flow
 func (s *stepContext) FlowID() api.FlowID {
 	return s.flowID
 }
 
-// StepID returns the ID of the step running this work item
+// StepID returns the ID of the Step running this Work Item
 func (s *stepContext) StepID() api.StepID {
 	return s.stepID
 }
 
-// Metadata returns the metadata for this work item
+// Metadata returns the metadata for this Work Item
 func (s *stepContext) Metadata() api.Metadata {
 	return s.metadata
 }

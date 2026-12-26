@@ -53,15 +53,15 @@ func (*Server) registerGuidance(reg *toolRegistry) {
 	}, "engine-semantics.md")
 	addGuide(srv, &mcp.Resource{
 		URI:         "/sdk/steps",
-		Description: "Guidance for implementing Argyll steps with the Go and Python SDKs",
+		Description: "Guidance for implementing Argyll Steps with the Go and Python SDKs",
 	}, "sdk-steps.md")
 	addGuide(srv, &mcp.Resource{
 		URI:         "/sdk/go/steps",
-		Description: "Go SDK patterns for implementing Argyll steps",
+		Description: "Go SDK patterns for implementing Argyll Steps",
 	}, "go-steps.md")
 	addGuide(srv, &mcp.Resource{
 		URI:         "/sdk/python/steps",
-		Description: "Python SDK patterns for implementing Argyll steps",
+		Description: "Python SDK patterns for implementing Argyll Steps",
 	}, "python-steps.md")
 	addGuide(srv, &mcp.Resource{
 		URI:         "/openapi/ingestion",
@@ -70,7 +70,7 @@ func (*Server) registerGuidance(reg *toolRegistry) {
 
 	addPrompt(srv, &mcp.Prompt{
 		Name:        "implement_step",
-		Description: "Guide an agent through implementing an Argyll step with the SDKs",
+		Description: "Guide an agent through implementing an Argyll Step with the SDKs",
 	}, "implement-step-prompt.md", "language", "step_name", "requirements")
 	addPrompt(srv, &mcp.Prompt{
 		Name:        "ingest_openapi_services",
@@ -79,7 +79,7 @@ func (*Server) registerGuidance(reg *toolRegistry) {
 
 	addTool(reg, &mcp.Tool{
 		Name:        "sdk_step_template",
-		Description: "Return a minimal Go or Python Argyll SDK step implementation template",
+		Description: "Return a minimal Go or Python Argyll SDK Step implementation template",
 	}, func(_ context.Context, args sdkStepTemplateInput) (any, error) {
 		code, err := sdkStepTemplate(args)
 		if err != nil {

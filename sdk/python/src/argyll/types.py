@@ -30,7 +30,7 @@ class StepType(str, Enum):
 
 
 class Handling(str, Enum):
-    """How completed step work is retained or reversed."""
+    """How completed Step work is retained or reversed."""
 
     STANDARD = "standard"
     MEMOIZED = "memoized"
@@ -38,7 +38,7 @@ class Handling(str, Enum):
 
 
 class AttributeRole(str, Enum):
-    """Attribute role in step definition."""
+    """Attribute role in Step definition."""
 
     REQUIRED = "required"
     OPTIONAL = "optional"
@@ -60,7 +60,7 @@ class InputCollect(str, Enum):
 
 
 class ScriptLanguage(str, Enum):
-    """Script language for script steps."""
+    """Script language for Script Steps."""
 
     LUA = "lua"
     ARGYLL = "argyll"
@@ -76,7 +76,7 @@ class BackoffType(str, Enum):
 
 @dataclass(frozen=True)
 class MappingConfig:
-    """Mapping configuration for attribute transformation."""
+    """Mapping configuration for Attribute transformation."""
 
     name: str = ""
     selector: Optional["ScriptConfig"] = None
@@ -93,7 +93,7 @@ class MappingConfig:
 
 @dataclass(frozen=True)
 class RequiredConfig:
-    """Configuration for required attributes."""
+    """Configuration for required Attributes."""
 
     collect: InputCollect = InputCollect.FIRST
     for_each: bool = False
@@ -113,7 +113,7 @@ class RequiredConfig:
 
 @dataclass(frozen=True)
 class OptionalConfig:
-    """Configuration for optional attributes."""
+    """Configuration for optional Attributes."""
 
     collect: InputCollect = InputCollect.FIRST
     for_each: bool = False
@@ -139,7 +139,7 @@ class OptionalConfig:
 
 @dataclass(frozen=True)
 class ConstConfig:
-    """Configuration for const attributes."""
+    """Configuration for const Attributes."""
 
     value: str = ""
 
@@ -150,7 +150,7 @@ class ConstConfig:
 
 @dataclass(frozen=True)
 class MetaConfig:
-    """Configuration for meta attributes."""
+    """Configuration for meta Attributes."""
 
     key: str = ""
 
@@ -161,7 +161,7 @@ class MetaConfig:
 
 @dataclass(frozen=True)
 class FeedConfig:
-    """Configuration for feed attributes, naming the Feed they read."""
+    """Configuration for Feed Attributes, naming the Feed they read."""
 
     id: str = ""
 
@@ -172,7 +172,7 @@ class FeedConfig:
 
 @dataclass(frozen=True)
 class OutputConfig:
-    """Configuration for output attributes."""
+    """Configuration for output Attributes."""
 
     mapping: Optional[MappingConfig] = None
 
@@ -186,7 +186,7 @@ class OutputConfig:
 
 @dataclass(frozen=True)
 class MetricConfig:
-    """Configuration for metric attributes, selecting from measured work."""
+    """Configuration for Metric Attributes, selecting from measured work."""
 
     selector: "ScriptConfig"
 
@@ -197,7 +197,7 @@ class MetricConfig:
 
 @dataclass(frozen=True)
 class AttributeSpec:
-    """Specification for a step attribute."""
+    """Specification for a Step Attribute."""
 
     role: AttributeRole
     required: Optional[RequiredConfig] = None
@@ -236,7 +236,7 @@ class AttributeSpec:
 
 @dataclass(frozen=True)
 class HTTPAction:
-    """A single callable endpoint on a step's service."""
+    """A single callable endpoint on a Step's service."""
 
     endpoint: str
     method: str = ""
@@ -257,7 +257,7 @@ class HTTPAction:
 
 @dataclass(frozen=True)
 class HTTPConfig:
-    """HTTP configuration for service steps."""
+    """HTTP configuration for Service Steps."""
 
     invoke: HTTPAction
     compensate: Optional[HTTPAction] = None
@@ -316,7 +316,7 @@ class WorkConfig:
 
 @dataclass(frozen=True)
 class Goals:
-    """Chain of fallback goal sets.
+    """Chain of fallback Goal sets.
 
     Every one of steps must complete or skip. The set in else_ is attempted
     only when steps becomes impossible.
@@ -326,13 +326,13 @@ class Goals:
     else_: Optional["Goals"] = None
 
     def with_goal(self, step_id: StepID) -> "Goals":
-        """Return a copy with step_id added to the last goal set."""
+        """Return a copy with step_id added to the last Goal set."""
         if self.else_ is None:
             return Goals(steps=[*self.steps, step_id])
         return Goals(steps=self.steps, else_=self.else_.with_goal(step_id))
 
     def sets(self) -> List[List[StepID]]:
-        """Return the goal sets in the order they are attempted."""
+        """Return the Goal sets in the order they are attempted."""
         rest = self.else_.sets() if self.else_ else []
         return [self.steps, *rest]
 
@@ -345,7 +345,7 @@ class Goals:
 
     @staticmethod
     def from_dict(data: Dict[str, Any]) -> "Goals":
-        """Build a goal chain from its API dictionary format."""
+        """Build a Goal chain from its API dictionary format."""
         rest = data.get("else")
         return Goals(
             steps=list(data["steps"]),
@@ -355,7 +355,7 @@ class Goals:
 
 @dataclass(frozen=True)
 class FlowConfig:
-    """Flow configuration for flow steps."""
+    """Flow configuration for Flow Steps."""
 
     goals: Goals
     space_id: str = ""
@@ -370,7 +370,7 @@ class FlowConfig:
 
 @dataclass(frozen=True)
 class Step:
-    """Complete step definition."""
+    """Complete Step definition."""
 
     id: StepID
     name: str
@@ -427,7 +427,7 @@ class Step:
 
 @dataclass(frozen=True)
 class ProblemDetails:
-    """RFC 9457 problem details for failed step execution."""
+    """RFC 9457 problem details for failed Step execution."""
 
     status: int
     detail: str

@@ -20,7 +20,7 @@ export interface AttributeGroups {
 }
 
 /**
- * Groups attributes by their role (required, optional, output)
+ * Groups Attributes by their role (required, optional, output)
  * Returns sorted arrays for each type
  */
 export const groupAttributesByRole = (
@@ -51,8 +51,8 @@ export const generateHandleId = (type: string, name: string): string => {
 };
 
 /**
- * Builds provenance map from flow state
- * Maps attribute name to the step ID that produced it
+ * Builds provenance map from Flow state
+ * Maps Attribute name to the Step ID that produced it
  */
 export const buildProvenanceMap = (
   flowState?: Record<string, any>

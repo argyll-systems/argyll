@@ -6,7 +6,7 @@ import (
 )
 
 type (
-	// Engine runs flows inside an embedding application. New opens the stores it runs on and Stop
+	// Engine runs Flows inside an embedding application. New opens the stores it runs on and Stop
 	// closes them
 	Engine interface {
 		Steps
@@ -15,56 +15,56 @@ type (
 		Flows
 		Work
 
-		// Start begins scheduling work and recovers interrupted flows
+		// Start begins scheduling work and recovers interrupted Flows
 		Start() error
 
 		// Stop shuts the engine down and closes the stores New opened
 		Stop() error
 
-		// GetCatalogState returns the registered steps, spaces, and attributes
+		// GetCatalogState returns the registered Steps, Spaces, and Attributes
 		GetCatalogState() (api.CatalogState, error)
 	}
 
 	// Steps registers what the engine can run and reports how it is faring
 	Steps interface {
-		// ListSteps returns every registered step
+		// ListSteps returns every registered Step
 		ListSteps() ([]*api.Step, error)
 
-		// RegisterStep adds a step to the catalog
+		// RegisterStep adds a Step to the catalog
 		RegisterStep(*api.Step) error
 
-		// RegisterSteps adds several steps in one transaction, so a conflict among them leaves the
+		// RegisterSteps adds several Steps in one transaction, so a conflict among them leaves the
 		// catalog as it was
 		RegisterSteps(...*api.Step) error
 
-		// UpdateStep replaces an existing step's registration
+		// UpdateStep replaces an existing Step's registration
 		UpdateStep(*api.Step) error
 
-		// UnregisterStep removes a step from the catalog
+		// UnregisterStep removes a Step from the catalog
 		UnregisterStep(api.StepID) error
 
-		// GetStepHealth resolves cluster-wide health for a single step
+		// GetStepHealth resolves cluster-wide health for a single Step
 		GetStepHealth(api.StepID) (api.HealthState, error)
 
-		// UpdateStepHealth records the health of a single step
+		// UpdateStepHealth records the health of a single Step
 		UpdateStepHealth(sid api.StepID, health api.HealthStatus, errMsg string) error
 	}
 
-	// Spaces scopes the catalog to the steps a flow may plan over
+	// Spaces scopes the catalog to the Steps a Flow may plan over
 	Spaces interface {
-		// ListSpaces returns every planning space
+		// ListSpaces returns every planning Space
 		ListSpaces() ([]api.Space, error)
 
-		// RegisterSpace adds a planning space to the catalog
+		// RegisterSpace adds a planning Space to the catalog
 		RegisterSpace(api.Space) error
 
-		// UpdateSpace replaces an existing space's definition
+		// UpdateSpace replaces an existing Space's definition
 		UpdateSpace(api.Space) error
 
-		// UnregisterSpace removes a planning space
+		// UnregisterSpace removes a planning Space
 		UnregisterSpace(api.SpaceID) error
 
-		// PreviewSpace normalizes an unsaved space and reports what it selects
+		// PreviewSpace normalizes an unsaved Space and reports what it selects
 		PreviewSpace(api.Space) (api.SpacePreviewResponse, error)
 	}
 
@@ -86,17 +86,17 @@ type (
 		GetFeed(api.FeedID) (api.FeedResponse, error)
 	}
 
-	// Flows plans work and starts and reports on the flows that run it
+	// Flows plans work and starts and reports on the Flows that run it
 	Flows interface {
-		// StartFlow validates a request, plans it, and starts the flow. If the flow already exists,
-		// it succeeds when the goals and init match, and returns ErrFlowExists when they don't
+		// StartFlow validates a request, plans it, and starts the Flow. If the Flow already exists,
+		// it succeeds when the Goals and init match, and returns ErrFlowExists when they don't
 		StartFlow(api.CreateFlowRequest) error
 
-		// CreatePlan builds the execution plan StartPlan runs, init included, over the current
-		// catalog, narrowed to a space when one is named
+		// CreatePlan builds the Execution Plan StartPlan runs, init included, over the current
+		// catalog, narrowed to a Space when one is named
 		CreatePlan(api.ExecutionPlanRequest) (*api.ExecutionPlan, error)
 
-		// ValidatePlan checks a supplied plan tree, including its Steps, schemas, and Feed folds,
+		// ValidatePlan checks a supplied plan tree, including its Steps, Schemas, and Feed Folds,
 		// before runtime inputs are bound
 		ValidatePlan(*api.ExecutionPlan) error
 
@@ -104,29 +104,29 @@ type (
 		// first for plans supplied by other callers
 		StartPlan(api.FlowID, *api.ExecutionPlan, ...flow.Applier) error
 
-		// ListFlows returns one page of all root flow summaries, resuming at a cursor from a prior
+		// ListFlows returns one page of all root Flow summaries, resuming at a cursor from a prior
 		// page
 		ListFlows(cursor string, limit int) (*api.QueryFlowsResponse, error)
 
-		// QueryFlows returns flow summaries matching the request's filters
+		// QueryFlows returns Flow summaries matching the request's filters
 		QueryFlows(*api.QueryFlowsRequest) (*api.QueryFlowsResponse, error)
 
-		// GetFlowState returns a flow's complete execution state
+		// GetFlowState returns a Flow's complete execution state
 		GetFlowState(api.FlowID) (api.FlowState, error)
 
-		// GetFlowStatus returns only a flow's status
+		// GetFlowStatus returns only a Flow's status
 		GetFlowStatus(api.FlowID) (api.FlowStatus, error)
 	}
 
-	// Work is how a step reports the outcome of what it was asked to do
+	// Work is how a Step reports the outcome of what it was asked to do
 	Work interface {
-		// CompleteWork records a work item's successful outputs and the usage its attempt reported
+		// CompleteWork records a Work Item's successful outputs and the usage its attempt reported
 		CompleteWork(api.FlowStep, api.Token, api.Args, api.Usage) error
 
-		// RetryWork records a work item's failure for its retry settings to try again
+		// RetryWork records a Work Item's failure for its retry settings to try again
 		RetryWork(api.FlowStep, api.Token, error, api.Usage) error
 
-		// FailWork records a work item's permanent failure
+		// FailWork records a Work Item's permanent failure
 		FailWork(api.FlowStep, api.Token, error, api.Usage) error
 
 		// CompleteCompensation records a compensation as completed

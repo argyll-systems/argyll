@@ -5,17 +5,17 @@ import (
 	"unicode"
 )
 
-// SnakeCase converts a Go identifier to an Argyll attribute name
+// SnakeCase converts a Go identifier to an Argyll Attribute name
 func SnakeCase(s string) string {
 	return strings.Join(splitWords(s), "_")
 }
 
-// KebabCase converts a Go identifier to an Argyll step ID
+// KebabCase converts a Go identifier to an Argyll Step ID
 func KebabCase(s string) string {
 	return strings.Join(splitWords(s), "-")
 }
 
-// TitleCase converts a Go identifier to a human readable step name
+// TitleCase converts a Go identifier to a human readable Step name
 func TitleCase(s string) string {
 	words := splitWords(s)
 	for i, w := range words {
@@ -24,7 +24,7 @@ func TitleCase(s string) string {
 	return strings.Join(words, " ")
 }
 
-// ExportedName converts an Argyll attribute name to a Go field name
+// ExportedName converts an Argyll Attribute name to a Go field name
 func ExportedName(s string) string {
 	var sb strings.Builder
 	for _, w := range splitWords(s) {

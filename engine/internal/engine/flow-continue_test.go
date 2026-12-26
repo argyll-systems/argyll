@@ -123,7 +123,7 @@ func TestPendingUnusedSkip(t *testing.T) {
 		env.MockClient.SetResponse(providerA.ID, api.Args{"opt": "value"})
 		env.MockClient.SetResponse(consumer.ID, api.Args{"result": "done"})
 
-		// The seed arrives only after A has made provider-b unnecessary
+		// The Seed arrives only after A has made provider-b unnecessary
 		release := make(chan struct{})
 		unblock := sync.OnceFunc(func() { close(release) })
 		defer unblock()

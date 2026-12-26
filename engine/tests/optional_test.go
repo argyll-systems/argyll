@@ -9,8 +9,8 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// TestOptionalInputsWithDefaults verifies that steps with optional inputs use default values when
-// those inputs aren't provided by upstream steps
+// TestOptionalInputsWithDefaults verifies that Steps with optional inputs use default values when
+// those inputs aren't provided by upstream Steps
 func TestOptionalInputsWithDefaults(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())

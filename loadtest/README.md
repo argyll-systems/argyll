@@ -47,11 +47,11 @@ k6 run --vus 100 --duration 30s --env ARGYLL_URL=https://staging.example.com k6-
 ## What It Tests
 
 The test:
-1. Registers a Lua script step that returns `{result = "hello"}`
-2. Each VU starts flows with unique IDs
+1. Registers a Lua Script Step that returns `{result = "hello"}`
+2. Each VU starts Flows with unique IDs
 3. Tracks success/failure rates and throughput
 
-A script step runs in the transaction that starts its flow, so a flow has already completed when its start request returns.
+A Script Step runs in the transaction that starts its Flow, so a Flow has already completed when its start request returns.
 
 ## Output
 

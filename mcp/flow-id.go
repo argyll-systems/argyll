@@ -12,7 +12,7 @@ import (
 
 const flowIDHashLen = 8
 
-// newFlowID joins the first goal set's Step IDs and appends a short hash of the current time
+// newFlowID joins the first Goal set's Step IDs and appends a short hash of the current time
 func (s *Server) newFlowID(goals api.Goals) api.FlowID {
 	steps := make([]string, 0, len(goals.Steps))
 	for _, sid := range goals.Steps {

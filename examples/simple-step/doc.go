@@ -1,2 +1,2 @@
-// Package main registers several script-based example steps
+// Package main registers several script-based example Steps
 package main

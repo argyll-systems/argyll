@@ -95,7 +95,7 @@ export const useFlowCreateForm = (onCreateStep?: (draft?: Step) => void) => {
     setFocusedPreviewAttribute,
   });
 
-  // Excludes the flow ID: disabling its input on an empty ID would make the
+  // Excludes the Flow ID: disabling its input on an empty ID would make the
   // ID impossible to type
   const isStartSectionDisabled =
     creating ||

@@ -3,37 +3,37 @@ package api
 import "time"
 
 type (
-	// StepRegisteredEvent is emitted when a step is registered with the engine
+	// StepRegisteredEvent is emitted when a Step is registered with the engine
 	StepRegisteredEvent struct {
 		Step   *Step     `json:"step"`
 		Spaces []SpaceID `json:"spaces,omitempty"`
 	}
 
-	// StepUnregisteredEvent is emitted when a step is removed from the engine
+	// StepUnregisteredEvent is emitted when a Step is removed from the engine
 	StepUnregisteredEvent struct {
 		StepID StepID    `json:"step_id"`
 		Spaces []SpaceID `json:"spaces,omitempty"`
 	}
 
-	// StepUpdatedEvent is emitted when a step definition is modified
+	// StepUpdatedEvent is emitted when a Step definition is modified
 	StepUpdatedEvent struct {
 		Step   *Step     `json:"step"`
 		Spaces []SpaceID `json:"spaces,omitempty"`
 	}
 
-	// SpaceRegisteredEvent is emitted when a space is registered
+	// SpaceRegisteredEvent is emitted when a Space is registered
 	SpaceRegisteredEvent struct {
 		Space   Space    `json:"space"`
 		StepIDs []StepID `json:"step_ids,omitempty"`
 	}
 
-	// SpaceUpdatedEvent is emitted when a space is updated
+	// SpaceUpdatedEvent is emitted when a Space is updated
 	SpaceUpdatedEvent struct {
 		Space   Space    `json:"space"`
 		StepIDs []StepID `json:"step_ids,omitempty"`
 	}
 
-	// SpaceUnregisteredEvent is emitted when a space is removed
+	// SpaceUnregisteredEvent is emitted when a Space is removed
 	SpaceUnregisteredEvent struct {
 		SpaceID SpaceID `json:"space_id"`
 	}
@@ -53,12 +53,12 @@ type (
 		FeedID FeedID `json:"feed_id"`
 	}
 
-	// SchemaRegisteredEvent is emitted when an Attribute name gains a schema
+	// SchemaRegisteredEvent is emitted when an Attribute name gains a Schema
 	SchemaRegisteredEvent struct {
 		Schema *Schema `json:"schema"`
 	}
 
-	// SchemaUpdatedEvent is emitted when an Attribute name's schema is replaced
+	// SchemaUpdatedEvent is emitted when an Attribute name's Schema is replaced
 	SchemaUpdatedEvent struct {
 		Schema *Schema `json:"schema"`
 	}
@@ -75,7 +75,7 @@ type (
 		Version string `json:"version"`
 	}
 
-	// FeedFoldFailedEvent records a contribution the fold rejected
+	// FeedFoldFailedEvent records a contribution the Fold rejected
 	FeedFoldFailedEvent struct {
 		Outputs Args   `json:"outputs"`
 		FeedID  FeedID `json:"feed_id"`
@@ -85,7 +85,7 @@ type (
 		Error   string `json:"error"`
 	}
 
-	// StepHealthChangedEvent is emitted when a step's health status changes
+	// StepHealthChangedEvent is emitted when a Step's health status changes
 	StepHealthChangedEvent struct {
 		NodeID NodeID       `json:"node_id"`
 		StepID StepID       `json:"step_id"`
@@ -93,7 +93,7 @@ type (
 		Error  string       `json:"error,omitempty"`
 	}
 
-	// FlowStartedEvent is emitted when a flow execution begins
+	// FlowStartedEvent is emitted when a Flow execution begins
 	FlowStartedEvent struct {
 		Plan     *ExecutionPlan `json:"plan"`
 		Metadata Metadata       `json:"metadata,omitempty"`
@@ -101,19 +101,19 @@ type (
 		FlowID   FlowID         `json:"flow_id"`
 	}
 
-	// FlowCompletedEvent is emitted when a flow completes successfully
+	// FlowCompletedEvent is emitted when a Flow completes successfully
 	FlowCompletedEvent struct {
 		Result Args   `json:"result"`
 		FlowID FlowID `json:"flow_id"`
 	}
 
-	// FlowFailedEvent is emitted when a flow fails
+	// FlowFailedEvent is emitted when a Flow fails
 	FlowFailedEvent struct {
 		FlowID FlowID `json:"flow_id"`
 		Error  string `json:"error"`
 	}
 
-	// StepStartedEvent is emitted when a step begins execution
+	// StepStartedEvent is emitted when a Step begins execution
 	StepStartedEvent struct {
 		Inputs    Args           `json:"inputs"`
 		WorkItems map[Token]Args `json:"work_items"`
@@ -121,7 +121,7 @@ type (
 		StepID    StepID         `json:"step_id"`
 	}
 
-	// StepCompletedEvent is emitted when a step completes successfully
+	// StepCompletedEvent is emitted when a Step completes successfully
 	StepCompletedEvent struct {
 		Outputs  Args   `json:"outputs"`
 		FlowID   FlowID `json:"flow_id"`
@@ -129,7 +129,7 @@ type (
 		Duration int64  `json:"duration"`
 	}
 
-	// StepFailedEvent is emitted when a step fails
+	// StepFailedEvent is emitted when a Step fails
 	StepFailedEvent struct {
 		FlowID      FlowID `json:"flow_id"`
 		StepID      StepID `json:"step_id"`
@@ -138,7 +138,7 @@ type (
 		Unsatisfied []Name `json:"unsatisfied,omitempty"`
 	}
 
-	// StepSkippedEvent is emitted when a step is skipped due to predicate
+	// StepSkippedEvent is emitted when a Step is skipped due to Predicate
 	StepSkippedEvent struct {
 		FlowID      FlowID `json:"flow_id"`
 		StepID      StepID `json:"step_id"`
@@ -147,7 +147,7 @@ type (
 		Unsatisfied []Name `json:"unsatisfied,omitempty"`
 	}
 
-	// AttributeSetEvent is emitted when a flow attribute value is set
+	// AttributeSetEvent is emitted when a Flow Attribute value is set
 	AttributeSetEvent struct {
 		Value  any    `json:"value"`
 		FlowID FlowID `json:"flow_id"`
@@ -155,7 +155,7 @@ type (
 		Key    Name   `json:"key"`
 	}
 
-	// WorkStartedEvent is emitted when a work item begins execution
+	// WorkStartedEvent is emitted when a Work Item begins execution
 	WorkStartedEvent struct {
 		Inputs   Args   `json:"inputs"`
 		FlowID   FlowID `json:"flow_id"`
@@ -164,7 +164,7 @@ type (
 		Callback string `json:"callback,omitempty"`
 	}
 
-	// WorkSucceededEvent is emitted when a work item succeeds
+	// WorkSucceededEvent is emitted when a Work Item succeeds
 	WorkSucceededEvent struct {
 		Outputs Args   `json:"outputs"`
 		Usage   Usage  `json:"usage,omitempty"`
@@ -173,7 +173,7 @@ type (
 		Token   Token  `json:"token"`
 	}
 
-	// ChildUsageUpdatedEvent replaces a settled flow step work item's usage with its child flow's
+	// ChildUsageUpdatedEvent replaces a settled Flow Step Work Item's usage with its child Flow's
 	// latest total
 	ChildUsageUpdatedEvent struct {
 		Usage  Usage  `json:"usage"`
@@ -182,7 +182,7 @@ type (
 		Token  Token  `json:"token"`
 	}
 
-	// WorkFailedEvent is emitted when a work item fails permanently
+	// WorkFailedEvent is emitted when a Work Item fails permanently
 	WorkFailedEvent struct {
 		Usage  Usage  `json:"usage,omitempty"`
 		FlowID FlowID `json:"flow_id"`
@@ -191,7 +191,7 @@ type (
 		Error  string `json:"error"`
 	}
 
-	// WorkNotCompletedEvent is emitted when a work item fails transiently
+	// WorkNotCompletedEvent is emitted when a Work Item fails transiently
 	WorkNotCompletedEvent struct {
 		Usage  Usage  `json:"usage,omitempty"`
 		FlowID FlowID `json:"flow_id"`
@@ -200,7 +200,7 @@ type (
 		Error  string `json:"error"`
 	}
 
-	// WorkRetryScheduledEvent is emitted when a failed work item is to be retried
+	// WorkRetryScheduledEvent is emitted when a failed Work Item is to be retried
 	WorkRetryScheduledEvent struct {
 		NextRetryAt time.Time `json:"next_retry_at"`
 		FlowID      FlowID    `json:"flow_id"`
@@ -217,13 +217,13 @@ type (
 		StepID StepID `json:"step_id"`
 	}
 
-	// FlowDeactivatedEvent is emitted when a flow becomes inactive
+	// FlowDeactivatedEvent is emitted when a Flow becomes inactive
 	FlowDeactivatedEvent struct {
 		FlowID FlowID     `json:"flow_id"`
 		Status FlowStatus `json:"status"`
 	}
 
-	// CompStartedEvent is emitted when compensation begins for a work item
+	// CompStartedEvent is emitted when compensation begins for a Work Item
 	CompStartedEvent struct {
 		FlowID   FlowID `json:"flow_id"`
 		StepID   StepID `json:"step_id"`
@@ -260,7 +260,7 @@ type (
 	EventType string
 )
 
-// Event types of the catalog, cluster, Feed, and flow aggregates
+// Event types of the catalog, cluster, Feed, and Flow aggregates
 const (
 	EventTypeStepRegistered     EventType = "step_registered"
 	EventTypeStepUnregistered   EventType = "step_unregistered"

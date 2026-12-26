@@ -41,7 +41,7 @@ Work transitions:
     COMP_PENDING  -> COMPENSATING | COMPENSATED | COMP_FAILED
 ```
 
-COMPLETED, FAILED, and SKIPPED steps are terminal, as are COMPLETED and FAILED flows. Sequences order events within a flow, and timestamps measure elapsed time. Init values and the flow-start anchor use sequence zero.
+COMPLETED, FAILED, and SKIPPED Steps are terminal, as are COMPLETED and FAILED Flows. Sequences order events within a Flow, and timestamps measure elapsed time. Init values and the flow-start anchor use sequence zero.
 
 ## Transactions and events
 
@@ -49,13 +49,13 @@ A transaction joins every aggregate it touches, stages their events, and commits
 
 Reducers in [flow.go](../engine/pkg/events/flow.go) record what each event carries. These effects matter to the algorithm:
 
-- `flow_started` creates a PENDING execution for each planned step, records every init name, and appends each init value.
-- `step_started` freezes the step's inputs and creates its PENDING work items.
+- `flow_started` creates a PENDING execution for each planned Step, records every init name, and appends each init value.
+- `step_started` freezes the Step's inputs and creates its PENDING Work Items.
 - `step_started` sets `start`, and `step_completed`, `step_failed`, and `step_skipped` set `completion`, each to its event's position.
 - `attribute_set` appends a value, so values keep their arrival order.
 - `work_started` and `comp_started` restart the attempt clock and add the attempt's callback hash.
-- `work_succeeded`, `work_failed`, and `work_not_completed` add the attempt's usage to the work item. `child_usage_updated` replaces it.
-- When applying `work_succeeded` for an invocation with a callback, the reducer sets `discarded` if handling is standard and the step or flow was already terminal. This decision follows event order and survives replay, clock changes, and later sibling failures.
+- `work_succeeded`, `work_failed`, and `work_not_completed` add the attempt's usage to the Work Item. `child_usage_updated` replaces it.
+- When applying `work_succeeded` for an invocation with a callback, the reducer sets `discarded` if handling is standard and the Step or Flow was already terminal. This decision follows event order and survives replay, clock changes, and later sibling failures.
 - `work_retry_scheduled` and `comp_retry_scheduled` set the incremented `retryCount` and `nextRetryAt`.
 
 Flow transactions advance execution. WebSocket publication notifies subscribers after commit.
@@ -64,7 +64,7 @@ Flow transactions advance execution. WebSocket publication notifies subscribers 
 
 Sources: [plan.go](../engine/pkg/plan/plan.go), [feeds.go](../engine/pkg/plan/feeds.go), [collect.go](../engine/pkg/policy/collect.go), [match.go](../engine/pkg/policy/match.go).
 
-An init key is a declaration of intent. Its presence states that the listed values, possibly none, are the resolved values for that name, and freezes the name for the flow. Its absence leaves the name to providers. A placeholder is a name a parent step is guaranteed to pass to its child flow. It counts as declared, and its value arrives when the child starts.
+An init key is a declaration of intent. Its presence states that the listed values, possibly none, are the resolved values for that name, and freezes the name for the Flow. Its absence leaves the name to providers. A placeholder is a name a parent Step is guaranteed to pass to its child Flow. It counts as declared, and its value arrives when the child starts.
 
 ```text
 CREATE_PLAN(request):
@@ -152,13 +152,13 @@ SNAPSHOT_FEED(feed):
     an error fails planning when the plan needs the value
 ```
 
-A closed gate means `PLANNING_GATE` returned UNMATCHED. A closed step would only skip, so the planner selects its alternatives, or records the input as externally required when none remain. A goal step with a closed gate stays in the plan, where it skips.
+A closed gate means `PLANNING_GATE` returned UNMATCHED. A closed Step would only skip, so the planner selects its alternatives, or records the input as externally required when none remain. A Goal Step with a closed gate stays in the plan, where it skips.
 
 A plan's required list names every external required input. Subtract the names declared in `init` to find the inputs still needed. The preview planner uses the same traversal, and falls back to all of an input's providers when none are satisfiable.
 
-An attribute name accepts any JSON value until the catalog registers a JSON Schema for it. A flow keeps the schemas its plan copied. The engine checks schemas when steps, schemas, and supplied plans arrive, against const values and optional defaults, and passes runtime values through. It also checks that typed inputs fit the shape each Argyll Expression needs, as argex infers it. Each input takes its schema's shape under its collection policy: an array for `some` and `all`, one item at a time under `for_each`, possibly absent when optional, and any value after an input selector. A `match` script reads one candidate value. A Script Step's result shape must satisfy the schema of each output it produces. Lua Script Steps, metric selectors, feed folds, and space selectors stay untyped.
+An Attribute name accepts any JSON value until the catalog registers a JSON Schema for it. A Flow keeps the Schemas its plan copied. The engine checks Schemas when Steps, Schemas, and supplied plans arrive, against const values and optional defaults, and passes runtime values through. It also checks that typed inputs fit the shape each Argyll Expression needs, as argex infers it. Each input takes its Schema's shape under its Collection Policy: an array for `some` and `all`, one item at a time under `for_each`, possibly absent when optional, and any value after an input Selector. A `match` script reads one candidate value. A Script Step's result shape must satisfy the Schema of each output it produces. Lua Script Steps, Metric Selectors, Feed Folds, and Space Selectors stay untyped.
 
-## Starting a flow
+## Starting a Flow
 
 Sources: [flow-start.go](../engine/internal/engine/flow-start.go), [validate.go](../engine/pkg/plan/validate.go).
 
@@ -179,17 +179,17 @@ BEGIN_PLAN(id, plan, options):
     ADVANCE_FLOW()
 ```
 
-Goal-based starts compare goals and init, so concurrent requests share the winning flow even when their Feed snapshots differ. Each flow checks required inputs when it starts, since a child receives its runtime values at dispatch.
+Goal-based starts compare Goals and init, so concurrent requests share the winning Flow even when their Feed snapshots differ. Each Flow checks required inputs when it starts, since a child receives its runtime values at dispatch.
 
-`POST /engine/flows/plan` accepts a complete plan tree, including steps outside the catalog. The handler calls `ValidatePlan` on the tree, then `StartPlan`, which enters `BEGIN_PLAN` directly. Validation checks each plan's structure, cycles, schemas, steps, and Feed folds, and its wiring under the same match and collection rules as the planner. A child plan must match its parent step's goals, and may be absent when that step's gate is closed. Embedded applications call `ValidatePlan` for plans from other sources, since `StartPlan` trusts its caller.
+`POST /engine/flows/plan` accepts a complete plan tree, including Steps outside the catalog. The handler calls `ValidatePlan` on the tree, then `StartPlan`, which enters `BEGIN_PLAN` directly. Validation checks each plan's structure, cycles, Schemas, Steps, and Feed Folds, and its wiring under the same match and collection rules as the planner. A child plan must match its parent Step's Goals, and may be absent when that Step's gate is closed. Embedded applications call `ValidatePlan` for plans from other sources, since `StartPlan` trusts its caller.
 
 With authentication enabled, `POST /engine/flows` requires at least `operator`, and `POST /engine/flows/plan` requires at least `planner`. Admins inherit both.
 
-## Collect policy and match gates
+## Collect policy and Match gates
 
 Sources: [collect.go](../engine/pkg/policy/collect.go), [match.go](../engine/pkg/policy/match.go), [providers.go](../engine/pkg/policy/providers.go).
 
-A match predicate filters an input's candidate values and keeps their arrival order. On a required or feed input it also gates the step. On an optional input it only filters.
+A Match Predicate filters an input's candidate values and keeps their arrival order. On a required or Feed input it also gates the Step. On an optional input it only filters.
 
 ```text
 INPUT_VALUES(input):
@@ -235,25 +235,25 @@ CLOSED_MATCH_INPUTS(step):
         collect the input if its status is UNMATCHED
 ```
 
-A feed input's gate tests the one value the plan captured, so the planner decides it. An evaluation error takes precedence over gate decisions. The planner keeps every candidate and the step fails with the error at runtime.
+A Feed input's gate tests the one value the plan captured, so the planner decides it. An evaluation error takes precedence over gate decisions. The planner keeps every candidate and the Step fails with the error at runtime.
 
 An empty init list has these results:
 
 | Input | `first`, `last` | `some`, `all` |
 | --- | --- | --- |
-| Required | step fails | empty list |
-| Required with match | step skips | step skips |
+| Required | Step fails | empty list |
+| Required with match | Step skips | Step skips |
 | Optional | default or omitted | empty list |
 
-With a nonempty init list, an optional `some` or `all` input resolves to the values its match predicate accepts, possibly none.
+With a nonempty init list, an optional `some` or `all` input resolves to the values its Match Predicate accepts, possibly none.
 
-A `for_each` input requires `collect: all` or `collect: some`, and step preparation fans its list out into one work item per element.
+A `for_each` input requires `collect: all` or `collect: some`, and Step preparation fans its list out into one Work Item per element.
 
 ## Required readiness and optional windows
 
 Sources: [step-start.go](../engine/internal/engine/step-start.go), [step-continue.go](../engine/internal/engine/step-continue.go).
 
-The latest event that completed a step's required inputs is its anchor. Every optional input's window opens there.
+The latest event that completed a Step's required inputs is its anchor. Every optional input's window opens there.
 
 ```text
 REQUIRED_READY_AT(step):
@@ -294,7 +294,7 @@ OPTIONAL_DECISION(step, input, anchor, now):
 
 An input becomes fulfilled at the first accepted value for `first`, at the last provider completion for `none`, and at the later of the last accepted value and the last provider completion for the other modes.
 
-FALLBACK uses the configured JSON default, or omits the input when it has none. Partial results are discarded. USE, FALLBACK, and ERROR all count as decided, so the step starts, and preparation fails it on an ERROR.
+FALLBACK uses the configured JSON default, or omits the input when it has none. Partial results are discarded. USE, FALLBACK, and ERROR all count as decided, so the Step starts, and preparation fails it on an ERROR.
 
 Each value arriving while the window is open extends it. A zero deadline freezes collection at the anchor. For example, a `collect: none` FALLBACK stays in place when Argyll later skips an unneeded provider.
 
@@ -357,13 +357,13 @@ OUTPUTS_NEEDED(step, goals):
         NEEDS_OUTPUT(name, GOAL_SCOPE(goals))
 ```
 
-Demand is shared across consumers: one decided optional input leaves the demand of every other pending consumer in place. When a step that runs for other reasons also outputs a declared name, that output is discarded.
+Demand is shared across consumers: one decided optional input leaves the demand of every other pending consumer in place. When a Step that runs for other reasons also outputs a declared name, that output is discarded.
 
-## Advancing a flow
+## Advancing a Flow
 
 Source: [flow-continue.go](../engine/internal/engine/flow-continue.go).
 
-Every path that changes flow state ends here, inside the same transaction.
+Every path that changes Flow state ends here, inside the same transaction.
 
 ```text
 ADVANCE_FLOW():
@@ -395,9 +395,9 @@ START_READY_PENDING_STEPS():
             IF step is still PENDING: PREPARE_STEP(step)
 ```
 
-Failing every unreachable step before each skip keeps the outcome independent of iteration order.
+Failing every unreachable Step before each skip keeps the outcome independent of iteration order.
 
-## Preparing a step
+## Preparing a Step
 
 Sources: [step-start.go](../engine/internal/engine/step-start.go), [work-items.go](../engine/internal/engine/work-items.go).
 
@@ -439,7 +439,7 @@ COMPUTE_WORK_ITEMS(step, inputs):
     RETURN the product as per-item input overrides
 ```
 
-A step with zero work items completes immediately. `step_started` freezes the inputs and accepted items, and dispatch, retries, and recovery all use them as recorded.
+A Step with zero Work Items completes immediately. `step_started` freezes the inputs and accepted items, and dispatch, retries, and recovery all use them as recorded.
 
 ## Work dispatch
 
@@ -481,7 +481,7 @@ ON_DISPATCH_WAKEUP(step):
     ELSE: start eligible pending work and invoke it after commit
 ```
 
-Handlers add the step's meta attributes to its inputs. A synchronous handler completes the work item with its response. Agent and async HTTP handlers send a callback URL carrying the attempt's secret, and the item waits for that callback or its deadline. An Agent Step goes to the worker serving its provider, or else to the worker serving any provider. A Script Step's outcome also updates its health.
+Handlers add the Step's meta Attributes to its inputs. A synchronous handler completes the Work Item with its response. Agent and async HTTP handlers send a callback URL carrying the attempt's secret, and the item waits for that callback or its deadline. An Agent Step goes to the worker serving its provider, or else to the worker serving any provider. A Script Step's outcome also updates its health.
 
 Transport failures and retryable HTTP statuses (408, 429, and 500 through 599) call `RETRY_WORK`, or `RETRY_COMPENSATION` for a compensator. A stale settlement is ignored. Every other handler error is permanent, and calls `FAIL_WORK` or `SETTLE_COMPENSATION`.
 
@@ -489,7 +489,7 @@ Transport failures and retryable HTTP statuses (408, 429, and 500 through 599) c
 
 Sources: [callback.go](../engine/pkg/step/builtins/callback.go), [webhooks.go](../engine/cmd/argyll/internal/server/webhooks.go).
 
-A callback names its flow, step, and work token, and its secret must match a hash recorded for the same phase, invocation or compensation. Any earlier attempt in that phase can still settle the item. The Raft leader, or a standalone node, rejects a callback that names an unknown flow, execution, work item, or secret. A follower answers 503, since it may still be applying that item, and the caller retries.
+A callback names its Flow, Step, and work token, and its secret must match a hash recorded for the same phase, invocation or compensation. Any earlier attempt in that phase can still settle the item. The Raft leader, or a standalone node, rejects a callback that names an unknown Flow, execution, Work Item, or secret. A follower answers 503, since it may still be applying that item, and the caller retries.
 
 An invocation callback reports outputs, which complete the item, or a problem, which retries the item when its status is retryable and fails it otherwise. Agent callbacks also report usage. A compensation callback completes the compensation, or fails it with the reported problem.
 
@@ -554,19 +554,19 @@ COLLECT_STEP_OUTPUTS(step):
     map declared outputs from raw, omitting absent outputs and failed mappings
 ```
 
-`work_succeeded` preserves raw outputs in work history. `RETAINED` selects the values to publish as flow attributes. For example, a late value for an optional input that already took its default stays in work history unless a retained goal or another consumer needs it.
+`work_succeeded` preserves raw outputs in work history. `RETAINED` selects the values to publish as Flow Attributes. For example, a late value for an optional input that already took its default stays in work history unless a retained Goal or another consumer needs it.
 
-An active item can succeed after its step or flow ends. The engine records the raw result and usage. It compensates work with compensated handling and caches memoized results as usual. For a discarded callback result, the engine keeps the raw outputs in work history and returns the rejection to the reporting system. Step outputs and Feed folds use accepted results. When retries are exhausted, the engine fails the item before releasing its providers. A subsequent success for that failed item receives a rejection regardless of handling.
+An active item can succeed after its Step or Flow ends. The engine records the raw result and usage. It compensates work with compensated handling and caches memoized results as usual. For a discarded callback result, the engine keeps the raw outputs in work history and returns the rejection to the reporting system. Step outputs and Feed Folds use accepted results. When retries are exhausted, the engine fails the item before releasing its providers. A subsequent success for that failed item receives a rejection regardless of handling.
 
 ### Memoization
 
-Memoization applies to steps with `memoized` handling. A memoized result is the pending `memo_expired` task for a key made of the step hash and input hash, plus a hash of the declared schemas for an Agent Step. The task carries the raw outputs, and `MEMO_LOOKUP` reads it inside the current transaction. The first recorded success wins, because the commit is checked against the task the transaction read. Its delivery at the memo TTL removes it. The TTL is the step's `work_config.memo_ttl`, defaulted from the engine's `MEMO_TTL`.
+Memoization applies to Steps with `memoized` handling. A memoized result is the pending `memo_expired` task for a key made of the Step hash and input hash, plus a hash of the declared Schemas for an Agent Step. The task carries the raw outputs, and `MEMO_LOOKUP` reads it inside the current transaction. The first recorded success wins, because the commit is checked against the task the transaction read. Its delivery at the memo TTL removes it. The TTL is the Step's `work_config.memo_ttl`, defaulted from the engine's `MEMO_TTL`.
 
 ## Retries, deadlines, and scheduled tasks
 
 Sources: [retry.go](../engine/pkg/policy/retry.go), [work-continue.go](../engine/internal/engine/work-continue.go), [work-deadline.go](../engine/internal/engine/work-deadline.go), [schedule-event.go](../engine/internal/engine/schedule-event.go).
 
-A step's nonzero retry settings override the engine defaults. Negative `max_retries` retries without limit. The delay is `init_backoff` when fixed, `init_backoff * (retryCount + 1)` when linear, and `init_backoff * 2 ^ retryCount` when exponential, capped at `max_backoff`. An unknown backoff type uses the fixed delay. Invocation and compensation share these settings and the item's `retryCount`.
+A Step's nonzero retry settings override the engine defaults. Negative `max_retries` retries without limit. The delay is `init_backoff` when fixed, `init_backoff * (retryCount + 1)` when linear, and `init_backoff * 2 ^ retryCount` when exponential, capped at `max_backoff`. An unknown backoff type uses the fixed delay. Invocation and compensation share these settings and the item's `retryCount`.
 
 ```text
 SCHEDULE_RETRY(step, token):
@@ -598,11 +598,11 @@ SCHEDULE_OPTIONAL_TIMEOUTS():
             while the step is PENDING
 ```
 
-An ACTIVE or COMPENSATING item outside nested flows has a deadline of `startedAt` plus the step's timeout for that action. The compensation timeout defaults to the invoke timeout, and both default to the engine's step timeout.
+An ACTIVE or COMPENSATING item outside nested Flows has a deadline of `startedAt` plus the Step's timeout for that action. The compensation timeout defaults to the invoke timeout, and both default to the engine's Step timeout.
 
-Tasks are durable and keyed, so scheduling an identical task leaves it unchanged. Delivery consumes the task in the same transaction as the events it produces, rechecks current state, and applies work that is due. When the step cannot dispatch locally, the delivery rolls back and the scheduler retries it.
+Tasks are durable and keyed, so scheduling an identical task leaves it unchanged. Delivery consumes the task in the same transaction as the events it produces, rechecks current state, and applies work that is due. When the Step cannot dispatch locally, the delivery rolls back and the scheduler retries it.
 
-## Nested flows
+## Nested Flows
 
 Sources: [flow-start.go](../engine/internal/engine/flow-start.go), [flow-stop.go](../engine/internal/engine/flow-stop.go), [flow-usage.go](../engine/internal/engine/flow-usage.go).
 
@@ -627,11 +627,11 @@ REPORT_USAGE(item, usage):
         REPORT_USAGE(its parent item, sum of its flow's usage)
 ```
 
-Parent work start and child creation commit together, as do child outcome and parent settlement. The child flow controls when its parent item completes.
+Parent work start and child creation commit together, as do child outcome and parent settlement. The child Flow controls when its parent item completes.
 
-Usage rolls up level by level, since a flow step's work item already holds its child's total. A settlement that carries usage in a terminal flow, and a child settling a parent item, also report upward, so usage that arrives after a child's outcome still reaches every ancestor.
+Usage rolls up level by level, since a Flow Step's Work Item already holds its child's total. A settlement that carries usage in a terminal Flow, and a child settling a parent item, also report upward, so usage that arrives after a child's outcome still reaches every ancestor.
 
-A Flow Step's reported health describes the dependencies its current catalog preview would use, leaving out steps behind a closed gate. Dispatch uses the saved child plan, whose space and Feed snapshots may differ from the preview, and each handler in that plan checks local availability when its work is due.
+A Flow Step's reported health describes the dependencies its current catalog preview would use, leaving out Steps behind a closed gate. Dispatch uses the saved child plan, whose Space and Feed snapshots may differ from the preview, and each handler in that plan checks local availability when its work is due.
 
 ## Flow completion and deactivation
 
@@ -669,15 +669,15 @@ MAYBE_DEACTIVATE():
     FOR each child flow: MAYBE_DEACTIVATE(child)
 ```
 
-A terminal flow has an outcome. A flow deactivates once all work and compensation have settled and any parent has released it from rollback. A successful child therefore stays retained until its parent deactivates or settles its item.
+A terminal Flow has an outcome. A Flow deactivates once all work and compensation have settled and any parent has released it from rollback. A successful child therefore stays retained until its parent deactivates or settles its item.
 
 ## Feeds
 
 Sources: [feed-fold.go](../engine/internal/engine/feed-fold.go), [feed-metric.go](../engine/internal/engine/feed-metric.go), [feeds.go](../engine/internal/engine/feeds.go).
 
-A Feed folds settled values of its attributes, from every flow, into one catalog-wide value. Any step that outputs or measures one of them contributes, limited to a space's steps when the Feed names one. Steps read a Feed through a `feed` attribute. A Feed must exist before a step can read it, and stays registered while a step reads it. A space stays registered while a Feed or Flow Step names it.
+A Feed folds settled values of its Attributes, from every Flow, into one catalog-wide value. Any Step that outputs or measures one of them contributes, limited to a Space's Steps when the Feed names one. Steps read a Feed through a `feed` Attribute. A Feed must exist before a Step can read it, and stays registered while a Step reads it. A Space stays registered while a Feed or Flow Step names it.
 
-The value is keyed by the Feed ID and a hash of its seed, fold, attributes, and space. A definition change starts a new value at the seed, while flows planned under the old definition keep folding into the old one. Each flow tree reads the snapshot its plan captured, and folds under the space membership it was planned with.
+The value is keyed by the Feed ID and a hash of its Seed, Fold, Attributes, and Space. A definition change starts a new value at the Seed, while Flows planned under the old definition keep folding into the old one. Each Flow tree reads the snapshot its plan captured, and folds under the Space membership it was planned with.
 
 ```text
 FOLD_FEEDS(step, values):
@@ -723,15 +723,15 @@ STEP_METRICS(step, outcome):
         bind {step: step ID, value: result}, omitting the attribute on error
 ```
 
-Folds are permanent. A Feed folds accepted outputs independently of downstream use. Standard and memoized steps fold outputs at completion. Completed steps with compensated handling fold outputs at deactivation for work that remains in effect, including work whose compensation failed. A failed fold preserves the current value and the flow continues. Contributions apply in commit order, which can differ from step completion order, so a fold suits Feeds best when its result is independent of that order.
+Folds are permanent. A Feed folds accepted outputs independently of downstream use. Standard and memoized Steps fold outputs at completion. Completed Steps with compensated handling fold outputs at deactivation for work that remains in effect, including work whose compensation failed. A failed Fold preserves the current value and the Flow continues. Contributions apply in commit order, which can differ from Step completion order, so a Fold suits Feeds best when its result is independent of that order.
 
-A metric attribute is a producer like an output, and its selector is an Argyll Expression. Outputs come from completed steps, while metrics come from completed steps, steps whose work failed, and steps a predicate or match gate skipped at runtime. A step can therefore handle another's failure or skip by reading its metrics. A nested-flow step folds its metrics after its children deactivate, since a child can still report usage after the step settles.
+A Metric Attribute is a producer like an output, and its Selector is an Argyll Expression. Outputs come from completed Steps, while Metrics come from completed Steps, Steps whose work failed, and Steps a Predicate or Match gate skipped at runtime. A Step can therefore handle another's failure or skip by reading its Metrics. A nested-flow Step folds its Metrics after its children deactivate, since a child can still report usage after the Step settles.
 
 ## Compensation
 
 Sources: [work-compensate.go](../engine/internal/engine/work-compensate.go), [goals.go](../engine/pkg/policy/goals.go).
 
-Compensation applies to steps that declare a compensator, including those in child flows. A failed step compensates its own succeeded work. A failed flow rolls back every step. Other flows roll back unused work outside their retained goals, such as a late optional provider, a losing `first` or `last` candidate, or partial results discarded at expiry. Once a goal set fails, steps outside the reach of every remaining fallback set unwind while the fallback runs.
+Compensation applies to Steps that declare a compensator, including those in child Flows. A failed Step compensates its own succeeded work. A failed Flow rolls back every Step. Other Flows roll back unused work outside their retained Goals, such as a late optional provider, a losing `first` or `last` candidate, or partial results discarded at expiry. Once a Goal set fails, Steps outside the reach of every remaining fallback set unwind while the fallback runs.
 
 ```text
 FLOW_ROLLS_BACK(step):
@@ -796,13 +796,13 @@ ON_COMPENSATION_RETRY(step, token):
 
 Rollback runs from consumers toward providers, one settled wave at a time, so a provider waits for all downstream work and compensation, including active siblings of a failed item.
 
-Use is derived from existing events as of each consumer's own position. Event sequence fixes the choice when timestamps are equal. Values that decided a match or predicate skip in the kept goals' scope remain used even when a later step discards that branch. `ADVANCE_FLOW` starts ready consumers before it compensates, which releases losing providers in the same advance.
+Use is derived from existing events as of each consumer's own position. Event sequence fixes the choice when timestamps are equal. Values that decided a Match or Predicate skip in the kept Goals' scope remain used even when a later Step discards that branch. `ADVANCE_FLOW` starts ready consumers before it compensates, which releases losing providers in the same advance.
 
 ## Startup and recovery
 
 Sources: [engine-start.go](../engine/internal/engine/engine-start.go), [recover.go](../engine/internal/engine/recover.go), [reconcile.go](../engine/internal/engine/reconcile.go).
 
-At startup the engine loads this node's health, starts the scheduler, and schedules `RECOVER_FLOW` for every root and child flow that has not deactivated. A committed `dispatch_deferred` event schedules the same recovery after the local dispatch backoff, so a node able to run the step picks it up.
+At startup the engine loads this node's health, starts the scheduler, and schedules `RECOVER_FLOW` for every root and child Flow that has not deactivated. A committed `dispatch_deferred` event schedules the same recovery after the local dispatch backoff, so a node able to run the Step picks it up.
 
 ```text
 RECOVER_FLOW(flowID):

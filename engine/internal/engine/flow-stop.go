@@ -166,7 +166,7 @@ func (tx *flowTx) releaseChildFlows() error {
 	return nil
 }
 
-// completeParentWork settles this flow's outcome with its parent in tx and returns the parent's
+// completeParentWork settles this Flow's outcome with its parent in tx and returns the parent's
 // resulting state, so both halves land in one commit
 func (tx *flowTx) completeParentWork() (api.FlowState, error) {
 	fl := tx.Value()
@@ -218,7 +218,7 @@ func (tx *flowTx) settleChildWork(child api.FlowState, target *parentWork, usage
 	return tx.failWork(target.fs.StepID, target.token, errMsg, usage)
 }
 
-// flowResult includes initial outputs of goals excluded as already satisfied
+// flowResult includes initial outputs of Goals excluded as already satisfied
 func flowResult(fl *api.FlowState) api.Args {
 	res := api.Args{}
 	for _, sid := range policy.StartGoals(fl) {

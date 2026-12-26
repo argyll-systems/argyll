@@ -134,7 +134,7 @@ func (e *Engine) prepareFeed(f *api.Feed) (*api.Feed, error) {
 	return f, nil
 }
 
-// feedState reads the folded value of a Feed's current version, substituting the seed for a version
+// feedState reads the folded value of a Feed's current version, substituting the Seed for a version
 // that has never folded
 func (e *Engine) feedState(f *api.Feed) (api.FeedState, error) {
 	version := f.Version()
@@ -170,7 +170,7 @@ func validateStepFeeds(cat *api.CatalogState, st *api.Step) error {
 }
 
 // checkFeedCatalog requires the Feed's Space to exist and each of its Attributes to be the output
-// or metric of a registered Step
+// or Metric of a registered Step
 func checkFeedCatalog(cat *api.CatalogState, f *api.Feed) error {
 	if _, ok := cat.Spaces.Defined[f.SpaceID]; !ok && f.SpaceID != api.NoSpace {
 		return fmt.Errorf("%w: %w: %s", api.ErrInvalidFeed, api.ErrSpaceNotFound, f.SpaceID)

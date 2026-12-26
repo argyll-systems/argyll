@@ -10,7 +10,7 @@ import (
 )
 
 // TestDependencyChain tests that a linear dependency chain A→B→C executes correctly with proper
-// attribute propagation
+// Attribute propagation
 func TestDependencyChain(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())

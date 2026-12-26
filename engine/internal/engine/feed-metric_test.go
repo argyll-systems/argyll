@@ -409,7 +409,7 @@ func metricSpec(src string) *api.AttributeSpec {
 	}
 }
 
-// newMeasuredStep builds a Step that outputs amount alongside the given metric Attributes
+// newMeasuredStep builds a Step that outputs amount alongside the given Metric Attributes
 func newMeasuredStep(id api.StepID, metrics api.AttributeSpecs) *api.Step {
 	return &api.Step{
 		ID:   id,
@@ -441,7 +441,7 @@ func newConsumerStep(id api.StepID, input api.Name) *api.Step {
 }
 
 // newCompensatedMeasuredStep builds a compensated Step whose compensated amount output sits
-// alongside the given metric Attributes
+// alongside the given Metric Attributes
 func newCompensatedMeasuredStep(id api.StepID, metrics api.AttributeSpecs) *api.Step {
 	return &api.Step{
 		ID:       id,

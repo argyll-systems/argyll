@@ -67,7 +67,7 @@ func (tx *flowTx) failFinishedStep(st *api.Step, ex *api.ExecutionState, reason 
 	return tx.deliverMetrics(st, outcomeFailed)
 }
 
-// deliverMetrics measures a Step that finished without completing, records the metric values its
+// deliverMetrics measures a Step that finished without completing, records the Metric values its
 // consumers need, and folds them into Feeds. Outputs come only from completed Steps
 func (tx *flowTx) deliverMetrics(st *api.Step, outcome stepOutcome) error {
 	fl := tx.Value()

@@ -74,7 +74,7 @@ func buildStepDiffs(
 				diffs = append(diffs, stepDiff{
 					ID:       id,
 					Action:   "skip",
-					Reason:   "proposed step is identical to the current registration",
+					Reason:   "proposed Step is identical to the current registration",
 					Current:  curr,
 					Proposed: proposed,
 				})
@@ -84,7 +84,7 @@ func buildStepDiffs(
 			diffs = append(diffs, stepDiff{
 				ID:       id,
 				Action:   "update",
-				Reason:   "proposed step differs from the current registration",
+				Reason:   "proposed Step differs from the current registration",
 				Fields:   fields,
 				Current:  curr,
 				Proposed: proposed,

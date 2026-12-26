@@ -37,7 +37,7 @@ type (
 	// ProblemType identifies the kind of problem a problem details response reports
 	ProblemType string
 
-	// CallbackAction names the step action whose outcome a callback reports
+	// CallbackAction names the Step action whose outcome a callback reports
 	CallbackAction string
 
 	problemKind struct {
@@ -47,16 +47,16 @@ type (
 )
 
 const (
-	// ActionInvoke reports the outcome of a step invocation
+	// ActionInvoke reports the outcome of a Step invocation
 	ActionInvoke CallbackAction = "invoke"
 
 	// ActionAgent reports an Agent invocation's outcome envelope
 	ActionAgent CallbackAction = "agent"
 
-	// ActionCompensate reports the outcome of a step compensation
+	// ActionCompensate reports the outcome of a Step compensation
 	ActionCompensate CallbackAction = "compensate"
 
-	// CallbackRoute is the router pattern serving step callbacks. Its parameters and CallbackPath
+	// CallbackRoute is the router pattern serving Step callbacks. Its parameters and CallbackPath
 	// describe the same URL
 	CallbackRoute = "/callbacks/:flow_id/:step_id/:token/:action/:secret"
 	ParamFlowID   = "flow_id"
@@ -65,16 +65,16 @@ const (
 	ParamAction   = "action"
 	ParamSecret   = "secret"
 
-	// HeaderFlowID carries the executing flow ID on HTTP step requests
+	// HeaderFlowID carries the executing Flow ID on HTTP Step requests
 	HeaderFlowID = "Argyll-Flow-ID"
 
-	// HeaderStepID carries the executing step ID on HTTP step requests
+	// HeaderStepID carries the executing Step ID on HTTP Step requests
 	HeaderStepID = "Argyll-Step-ID"
 
 	// HeaderWorkToken carries the work token for idempotency
 	HeaderWorkToken = "Argyll-Work-Token"
 
-	// HeaderWebhookURL carries the async completion URL for async HTTP steps
+	// HeaderWebhookURL carries the async completion URL for async HTTP Steps
 	HeaderWebhookURL = "Argyll-Webhook-URL"
 
 	// JSONContentType is the standard JSON media type

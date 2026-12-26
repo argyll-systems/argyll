@@ -9,8 +9,8 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// TestLazyEvaluation tests that only steps required to reach the goal are executed, even when many
-// other steps are registered
+// TestLazyEvaluation tests that only Steps required to reach the Goal are executed, even when many
+// other Steps are registered
 func TestLazyEvaluation(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())

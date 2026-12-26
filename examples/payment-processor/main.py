@@ -1,4 +1,4 @@
-"""Payment processor step - async payment processing."""
+"""Payment processor Step - async payment processing."""
 
 import logging
 import os

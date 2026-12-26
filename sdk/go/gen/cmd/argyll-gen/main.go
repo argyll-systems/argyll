@@ -1,4 +1,4 @@
-// Command argyll-gen generates Argyll step adapters for Go functions marked with //argyll:step or
+// Command argyll-gen generates Argyll Step adapters for Go functions marked with //argyll:step or
 // //argyll:wrap directives
 package main
 
@@ -12,7 +12,7 @@ import (
 
 func main() {
 	server := flag.Bool("server", false,
-		"generate a main function that registers and serves the steps")
+		"generate a main function that registers and serves the Steps")
 	flag.Parse()
 
 	patterns := flag.Args()

@@ -268,7 +268,7 @@ func setRole(s *api.AttributeSpec, role api.AttributeRole) error {
 	return nil
 }
 
-// withMetrics adds the metric Attributes a metrics directive names, each by the script selecting
+// withMetrics adds the Metric Attributes a Metrics directive names, each by the script selecting
 // its value, since the engine supplies them and no signature carries them
 func withMetrics(attrs api.AttributeSpecs, metrics Options) (api.AttributeSpecs, error) {
 	res := attrs

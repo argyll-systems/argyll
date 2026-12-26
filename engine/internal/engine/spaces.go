@@ -14,7 +14,7 @@ var (
 	ErrSpaceGoalExcluded = api.NewProblemError(api.ProblemInUse, "goal not in space")
 )
 
-// RegisterSpace persists a new planning space
+// RegisterSpace persists a new planning Space
 func (e *Engine) RegisterSpace(sp api.Space) error {
 	sp, err := e.prepareSpace(sp)
 	if err != nil {
@@ -62,7 +62,7 @@ func (e *Engine) PreviewSpace(sp api.Space) (api.SpacePreviewResponse, error) {
 	}, nil
 }
 
-// ListSpaces returns all planning spaces
+// ListSpaces returns all planning Spaces
 func (e *Engine) ListSpaces() ([]api.Space, error) {
 	cat, err := e.GetCatalogState()
 	if err != nil {
@@ -75,7 +75,7 @@ func (e *Engine) ListSpaces() ([]api.Space, error) {
 	return res, nil
 }
 
-// UpdateSpace persists changes to an existing planning space
+// UpdateSpace persists changes to an existing planning Space
 func (e *Engine) UpdateSpace(sp api.Space) error {
 	sp, err := e.prepareSpace(sp)
 	if err != nil {
@@ -106,7 +106,7 @@ func (e *Engine) UpdateSpace(sp api.Space) error {
 	})
 }
 
-// UnregisterSpace removes a planning space
+// UnregisterSpace removes a planning Space
 func (e *Engine) UnregisterSpace(spaceID api.SpaceID) error {
 	return e.catalogTx(func(tx *catalogTx) error {
 		cat := tx.ag.Value()

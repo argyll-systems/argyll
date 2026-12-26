@@ -31,7 +31,7 @@ type (
 	}
 )
 
-// MergeNodeHealth reduces per-node step health into a cluster-wide worst-case view while preserving
+// MergeNodeHealth reduces per-node Step health into a cluster-wide worst-case view while preserving
 // stable results
 func MergeNodeHealth(cluster *api.ClusterState) map[api.StepID]api.HealthState {
 	res := map[api.StepID]api.HealthState{}
@@ -65,7 +65,7 @@ func MergeNodeHealth(cluster *api.ClusterState) map[api.StepID]api.HealthState {
 	return res
 }
 
-// RefreshStepHealth records externally probed step health, derives script and flow step health from
+// RefreshStepHealth records externally probed Step health, derives script and Flow Step health from
 // it, and persists whatever the engine can determine
 func (e *Engine) RefreshStepHealth(probed map[api.StepID]api.HealthState) error {
 	cat, err := e.GetCatalogState()
@@ -105,7 +105,7 @@ func (e *Engine) RefreshStepHealth(probed map[api.StepID]api.HealthState) error 
 	return errors.Join(errs...)
 }
 
-// GetStepHealth resolves cluster-wide health for a single registered step
+// GetStepHealth resolves cluster-wide health for a single registered Step
 func (e *Engine) GetStepHealth(sid api.StepID) (api.HealthState, error) {
 	cat, err := e.GetCatalogState()
 	if err != nil {
@@ -124,7 +124,7 @@ func (e *Engine) GetStepHealth(sid api.StepID) (api.HealthState, error) {
 	return h, nil
 }
 
-// UpdateStepHealth updates the health status of a registered step, used primarily for tracking HTTP
+// UpdateStepHealth updates the health status of a registered Step, used primarily for tracking HTTP
 // service availability and script errors
 func (e *Engine) UpdateStepHealth(sid api.StepID, health api.HealthStatus, errMsg string) error {
 	return e.engStore.Transact(func(t *timebox.Transaction) error {
@@ -286,7 +286,7 @@ func (r *healthResolver) resolveStepHealth(st *api.Step, sid api.StepID) api.Hea
 	return h
 }
 
-// updateStepHealth records the step's health on the cluster aggregate in tx, so a catalog change
+// updateStepHealth records the Step's health on the cluster aggregate in tx, so a catalog change
 // and the health it implies commit together
 func updateStepHealth(tx storeTx, sid api.StepID, health api.HealthStatus, errMsg string) error {
 	nid := tx.LocalNodeID()

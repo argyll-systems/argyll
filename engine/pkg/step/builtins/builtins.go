@@ -1,4 +1,4 @@
-// Package builtins provides Argyll's standard step implementations
+// Package builtins provides Argyll's standard Step implementations
 package builtins
 
 import (
@@ -7,7 +7,7 @@ import (
 )
 
 type (
-	// Client invokes HTTP-backed steps
+	// Client invokes HTTP-backed Steps
 	Client interface {
 		Invoke(*api.Step, api.Args, api.Metadata) (api.Args, error)
 		Compensate(*api.Step, api.Args, api.Metadata) error

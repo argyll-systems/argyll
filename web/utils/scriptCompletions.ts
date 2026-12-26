@@ -15,7 +15,7 @@ const TYPED_ROLES = new Set(["required", "optional", "const"]);
 const COLLECTED = new Set(["some", "all", "none"]);
 const SUBSCHEMA_KEYS = ["allOf", "anyOf", "oneOf"];
 
-// attribute names come from Step authors, so only the engine's own field
+// Attribute names come from Step authors, so only the engine's own field
 // names are safe as bare dot segments
 const ARGYLL_DOT_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -43,7 +43,7 @@ export const stepAttributeCompletions = (
 ];
 
 // a script reads a typed input as its Schema describes only when it arrives
-// as one value: collected arrays and selector output have other shapes
+// as one value: collected arrays and Selector output have other shapes
 const readsSchemaValue = (attr: AttributeCompletion): boolean =>
   TYPED_ROLES.has(attr.role) &&
   !attr.mappingScript?.trim() &&

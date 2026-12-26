@@ -7,7 +7,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
-// FlowComplete requires a successful goal set and a terminal outcome for every planned Step
+// FlowComplete requires a successful Goal set and a terminal outcome for every planned Step
 func FlowComplete(fl *api.FlowState) bool {
 	active := activeGoals(fl)
 	if active == nil || !goalsComplete(active.Steps, fl) {
@@ -21,7 +21,7 @@ func FlowComplete(fl *api.FlowState) bool {
 	return true
 }
 
-// FlowImpossible reports whether every goal set has failed or contains an unreachable goal
+// FlowImpossible reports whether every Goal set has failed or contains an unreachable Goal
 func FlowImpossible(fl *api.FlowState, canComplete func(api.StepID) bool) bool {
 	for g := &fl.Plan.Goals; g != nil; g = g.Else {
 		if goalSetFailed(g.Steps, fl) {
@@ -38,7 +38,7 @@ func FlowImpossible(fl *api.FlowState, canComplete func(api.StepID) bool) bool {
 	return true
 }
 
-// StartGoals returns the first goal set that has not failed
+// StartGoals returns the first Goal set that has not failed
 func StartGoals(fl *api.FlowState) []api.StepID {
 	if active := activeGoals(fl); active != nil {
 		return active.Steps
@@ -46,7 +46,7 @@ func StartGoals(fl *api.FlowState) []api.StepID {
 	return nil
 }
 
-// KeptGoals retains the active goals and their fallbacks until the active set succeeds
+// KeptGoals retains the active Goals and their fallbacks until the active set succeeds
 func KeptGoals(fl *api.FlowState) []api.StepID {
 	active := activeGoals(fl)
 	if active == nil {
@@ -86,7 +86,7 @@ func UnusedFilter(
 	return func(sid api.StepID) bool { return !kept.Contains(sid) }
 }
 
-// GoalScope returns the goals and every planned Step that can feed them
+// GoalScope returns the Goals and every planned Step that can feed them
 func GoalScope(pl *api.ExecutionPlan, goals []api.StepID) util.Set[api.StepID] {
 	return reachableSteps(pl, slices.Clone(goals), nil)
 }

@@ -28,7 +28,7 @@ interface AttributesProps {
   satisfiedArgs: Set<string>;
   availableArgs?: Set<string>;
   execution?: ExecutionResult;
-  // attribute name -> step ID that produced it
+  // Attribute name -> Step ID that produced it
   attributeProvenance?: Map<string, string>;
 }
 

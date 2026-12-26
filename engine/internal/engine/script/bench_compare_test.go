@@ -15,7 +15,7 @@ type benchCase struct {
 // compilePadding varies a source so repeated compiles miss the script cache
 const compilePadding = 64
 
-// matchDoc is the shape a Space selector sees: stable Step metadata
+// matchDoc is the shape a Space Selector sees: stable Step metadata
 var matchDoc = map[string]any{
 	"tags": []any{
 		"domain:payments", "capability:create", "environment:production",
@@ -29,7 +29,7 @@ var matchDoc = map[string]any{
 	},
 }
 
-// predicateArgs is the shape a Step predicate sees: its input arguments
+// predicateArgs is the shape a Step Predicate sees: its input arguments
 var predicateArgs = api.Args{
 	"user_info": map[string]any{
 		"id": "u-1", "name": "Alice", "account_type": "business",
@@ -49,7 +49,7 @@ var predicateStep = &api.Step{
 	},
 }
 
-// matchCases evaluate one document, as Space selectors and attribute matches do
+// matchCases evaluate one document, as Space Selectors and Attribute Matches do
 var matchCases = []benchCase{
 	{
 		name:  "SingleTag",

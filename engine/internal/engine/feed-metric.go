@@ -21,8 +21,8 @@ const (
 	outcomeSkipped
 )
 
-// stepMetrics selects each metric Attribute's value from a completed, failed, or skipped Step's
-// measured work, tagged with the Step that produced it. A failed selector omits its metric
+// stepMetrics selects each Metric Attribute's value from a completed, failed, or skipped Step's
+// measured work, tagged with the Step that produced it. A failed Selector omits its Metric
 func (tx *flowTx) stepMetrics(st *api.Step, outcome stepOutcome) api.Args {
 	var metrics api.Args
 	res := api.Args{}
@@ -50,7 +50,7 @@ func (tx *flowTx) stepMetrics(st *api.Step, outcome stepOutcome) api.Args {
 	return res
 }
 
-// measureMetrics builds every metric of a finished Step. A skipped Step never started, so it
+// measureMetrics builds every Metric of a finished Step. A skipped Step never started, so it
 // measures no elapsed time. A Step measured after it settled ends at its completion
 func (tx *flowTx) measureMetrics(ex *api.ExecutionState, outcome stepOutcome) api.Args {
 	end := tx.Now()

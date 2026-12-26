@@ -13,10 +13,10 @@ import (
 )
 
 const (
-	// FailureStatus reports a step function that returned an error
+	// FailureStatus reports a Step function that returned an error
 	FailureStatus = http.StatusUnprocessableEntity
 
-	// PanicStatus reports a step function that panicked
+	// PanicStatus reports a Step function that panicked
 	PanicStatus = http.StatusInternalServerError
 )
 
@@ -24,7 +24,7 @@ var (
 	ErrMethod = errors.New("method not allowed")
 )
 
-// Invoke adapts a plain Go function to a synchronous Argyll step handler
+// Invoke adapts a plain Go function to a synchronous Argyll Step handler
 func Invoke[I, O any](
 	in codec.Codec[I], out codec.Codec[O], fn func(I) (O, error),
 ) http.HandlerFunc {

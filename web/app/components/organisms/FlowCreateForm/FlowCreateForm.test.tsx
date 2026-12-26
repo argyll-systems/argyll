@@ -853,7 +853,7 @@ describe("FlowCreateForm", () => {
     const { container } = renderWithProvider();
 
     expect(
-      container.querySelector('[title="Already included in execution plan"]')
+      container.querySelector('[title="Already included in Execution Plan"]')
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Test Step").closest("div")!);
     await waitFor(() => {

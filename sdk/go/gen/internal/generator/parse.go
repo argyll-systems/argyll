@@ -64,13 +64,13 @@ type (
 		args string
 	}
 
-	// wrapNames are attribute names a wrap directive declares, nil on a side left to the signature
+	// wrapNames are Attribute names a wrap directive declares, nil on a side left to the signature
 	wrapNames struct {
 		inputs  []string
 		outputs []string
 	}
 
-	// stepDirectives are the directives a step declares alongside its own
+	// stepDirectives are the directives a Step declares alongside its own
 	stepDirectives struct {
 		tags        api.Tags
 		predicate   *api.ScriptConfig
@@ -80,7 +80,7 @@ type (
 		metrics     Options
 	}
 
-	// stepDecl is what a step's directives declare
+	// stepDecl is what a Step's directives declare
 	stepDecl struct {
 		tags        api.Tags
 		predicate   *api.ScriptConfig
@@ -111,7 +111,7 @@ const (
 	compDirective      = "compensate"
 	embedDirective     = "embed"
 
-	// registration prepends the host the step server is reachable on
+	// registration prepends the host the Step server is reachable on
 	healthPath = "/health"
 )
 
@@ -209,8 +209,8 @@ func (g *pkgGen) stepIDOf(fn *ast.FuncDecl, decl Head, wrap bool) (string, error
 	return id, nil
 }
 
-// claimEmbedType is the step type an embedded engine runs a step as, the embed directive's or the
-// step's ID, and names one function's handler
+// claimEmbedType is the Step type an embedded engine runs a Step as, the embed directive's or the
+// Step's ID, and names one function's handler
 func (g *pkgGen) claimEmbedType(fn *ast.FuncDecl, id string) (string, error) {
 	typ, err := embedIn(fn)
 	if err != nil {

@@ -11,7 +11,7 @@ import (
 	argyll "github.com/argyll-systems/argyll/sdk/go"
 )
 
-// StepDef is a generated step: its specification, the Schemas of its outputs, and the handlers
+// StepDef is a generated Step: its specification, the Schemas of its outputs, and the handlers
 // serving it
 type StepDef struct {
 	Invoke     http.HandlerFunc
@@ -23,7 +23,7 @@ type StepDef struct {
 // DefaultTimeout is the engine client timeout used while registering
 const DefaultTimeout = 30 * time.Second
 
-// Serve registers the given steps with the engine and serves their handlers. The Argyll URL,
+// Serve registers the given Steps with the engine and serves their handlers. The Argyll URL,
 // hostname and port come from ARGYLL_URL, STEP_HOSTNAME and STEP_PORT environment variables
 func Serve(ctx context.Context, steps ...StepDef) error {
 	addr := argyll.LocalStepAddr()
@@ -45,8 +45,8 @@ func Serve(ctx context.Context, steps ...StepDef) error {
 	return server.ListenAndServe()
 }
 
-// Register registers the given steps and the Schemas of their outputs with the engine, pointing the
-// steps at the handlers served under the base URL
+// Register registers the given Steps and the Schemas of their outputs with the engine, pointing the
+// Steps at the handlers served under the base URL
 func Register(ctx context.Context, client *argyll.Client, base string, steps ...StepDef) error {
 	for _, s := range steps {
 		for _, sch := range s.Schemas {
@@ -61,7 +61,7 @@ func Register(ctx context.Context, client *argyll.Client, base string, steps ...
 	return nil
 }
 
-// Mux returns a handler serving the steps and a health endpoint
+// Mux returns a handler serving the Steps and a health endpoint
 func Mux(steps ...StepDef) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", argyll.HealthHandler(""))

@@ -26,7 +26,7 @@ var (
 	ErrInvariantViolated = errors.New("engine invariant violated")
 )
 
-// StartFlow validates a request, plans it against the catalog, and starts the flow it describes
+// StartFlow validates a request, plans it against the catalog, and starts the Flow it describes
 func (e *Engine) StartFlow(req api.CreateFlowRequest) error {
 	if err := req.Validate(); err != nil {
 		return err
@@ -51,7 +51,7 @@ func (e *Engine) StartFlow(req api.CreateFlowRequest) error {
 	})
 }
 
-// CreatePlan builds an execution plan over the current catalog, narrowed to a space when given
+// CreatePlan builds an Execution Plan over the current catalog, narrowed to a Space when given
 func (e *Engine) CreatePlan(req api.ExecutionPlanRequest) (*api.ExecutionPlan, error) {
 	planReq, err := e.planRequest(req)
 	if err != nil {

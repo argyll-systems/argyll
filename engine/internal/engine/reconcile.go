@@ -15,8 +15,8 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util/call"
 )
 
-// HandleCommitted requests reconciliation for flows whose committed work this node could not
-// dispatch, so a replica able to run the step picks it up
+// HandleCommitted requests reconciliation for Flows whose committed work this node could not
+// dispatch, so a replica able to run the Step picks it up
 func (e *Engine) HandleCommitted(evs ...*timebox.Event) {
 	requested := util.Set[api.FlowID]{}
 	for _, ev := range evs {
@@ -28,7 +28,7 @@ func (e *Engine) HandleCommitted(evs ...*timebox.Event) {
 		}
 	}
 
-	// No node could run the step, so poll rather than spin
+	// No node could run the Step, so poll rather than spin
 	at := e.Now().Add(localDispatchBackoff)
 	for fid := range requested {
 		if e.ctx.Err() != nil {
@@ -40,9 +40,9 @@ func (e *Engine) HandleCommitted(evs ...*timebox.Event) {
 	}
 }
 
-// RecoverFlow arms whatever the committed state of a flow still calls for. It only adds tasks,
+// RecoverFlow arms whatever the committed state of a Flow still calls for. It only adds tasks,
 // since a stale one rechecks state and stops, while a cancelled one that no path rearms would stall
-// the flow for good
+// the Flow for good
 func (e *Engine) RecoverFlow(fid api.FlowID) error {
 	return e.flowTx(fid, func(tx *flowTx) error {
 		return tx.recoverFlow()
@@ -61,7 +61,7 @@ func (tx *flowTx) recoverFlow() error {
 	if err := tx.recoverCompensations(); err != nil {
 		return err
 	}
-	// Compensation runs on terminal flows, so bound its attempts before the terminal handling below
+	// Compensation runs on terminal Flows, so bound its attempts before the terminal handling below
 	// returns
 	if err := tx.recoverInFlightWork(tx.Value()); err != nil {
 		return err
@@ -87,7 +87,7 @@ func (tx *flowTx) recoverFlow() error {
 	)
 }
 
-// scheduleFlowReconcile arms the reconciliation of a single flow, keyed so that duplicate requests
+// scheduleFlowReconcile arms the reconciliation of a single Flow, keyed so that duplicate requests
 // collapse into one task
 func (e *Engine) scheduleFlowReconcile(fid api.FlowID, at time.Time) error {
 	return e.flowStore.Transact(func(tx *timebox.Transaction) error {

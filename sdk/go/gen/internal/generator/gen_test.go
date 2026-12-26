@@ -251,10 +251,10 @@ func TestContractInference(t *testing.T) {
 	assert.True(t, attrs["customer_id"].IsRequired())
 	assert.True(t, attrs["approved"].IsOutput())
 
-	// a pointer field is an optional attribute
+	// a pointer field is an optional Attribute
 	assert.True(t, attrs["note"].IsOptional())
 
-	// an error is control-plane information, never a step output
+	// an error is control-plane information, never a Step output
 	assert.NotContains(t, attrs, api.Name("err"))
 }
 
@@ -275,7 +275,7 @@ func TestWrapInference(t *testing.T) {
 	text := string(src)
 	byID := steps(t, "../../../example")
 
-	// an ID beside the attribute spec, inputs inferred from the parameters
+	// an ID beside the Attribute spec, inputs inferred from the parameters
 	assert.Contains(t, byID, api.StepID("rate-customer-v2"))
 	assert.Contains(t, text, "type RateCustomerIn struct {\n\t\tCustomerId")
 
@@ -468,7 +468,7 @@ func TestStepConfig(t *testing.T) {
 	assert.Equal(t, api.ScriptLangArgyll, st.Predicate.Language)
 	assert.Equal(t, "amount > 0", st.Predicate.Source)
 
-	// the endpoints are paths until the step server knows its own host
+	// the endpoints are paths until the Step server knows its own host
 	assert.Equal(t, "/charge-card-v2", st.HTTP.Invoke.Endpoint)
 	assert.Equal(t, "/health", st.HTTP.Health)
 
@@ -1095,7 +1095,7 @@ func TestTags(t *testing.T) {
 
 	assert.Equal(t, api.Tags{"domain:risk", "scoring"}, byID["calculate-risk"].Tags)
 
-	// a step without tags directives declares none
+	// a Step without tags directives declares none
 	assert.Empty(t, byID["greet"].Tags)
 }
 
@@ -1170,13 +1170,13 @@ func writeSource(t *testing.T, src string) string {
 	return path
 }
 
-// sourceSteps returns specifications the generator infers from an ad-hoc source, keyed by step ID
+// sourceSteps returns specifications the generator infers from an ad-hoc source, keyed by Step ID
 func sourceSteps(t *testing.T, src string) map[api.StepID]*api.Step {
 	t.Helper()
 	return steps(t, "file="+writeSource(t, src))
 }
 
-// steps returns the specifications the generator emits as literals, keyed by step ID
+// steps returns the specifications the generator emits as literals, keyed by Step ID
 func steps(t *testing.T, pattern string) map[api.StepID]*api.Step {
 	t.Helper()
 	pkgs, err := generator.Load(".", pattern)

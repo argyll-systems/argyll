@@ -9,7 +9,7 @@ import (
 )
 
 type (
-	// ExecutionPlan represents the compiled execution plan for a flow
+	// ExecutionPlan represents the compiled Execution Plan for a Flow
 	ExecutionPlan struct {
 		Excluded   ExcludedSteps             `json:"excluded"`
 		Steps      Steps                     `json:"steps"`
@@ -23,34 +23,34 @@ type (
 		Required   []Name                    `json:"required"`
 	}
 
-	// Goals is a chain of fallback goal sets. Every one of Steps must complete or skip, and Else is
+	// Goals is a chain of fallback Goal sets. Every one of Steps must complete or skip, and Else is
 	// attempted only when Steps becomes impossible
 	Goals struct {
 		Else  *Goals   `json:"else,omitempty"`
 		Steps []StepID `json:"steps"`
 	}
 
-	// ExcludedSteps contains steps encountered during dependency traversal that were not included
-	// in the plan. Only steps reachable from the goal set appear here, so unrelated catalog steps
+	// ExcludedSteps contains Steps encountered during dependency traversal that were not included
+	// in the plan. Only Steps reachable from the Goal set appear here, so unrelated catalog Steps
 	// are not represented
 	ExcludedSteps struct {
-		// Satisfied maps step ID to output names that were already available from init state,
-		// making the step's execution unnecessary
+		// Satisfied maps Step ID to output names that were already available from init state,
+		// making the Step's execution unnecessary
 		Satisfied map[StepID][]Name `json:"satisfied,omitempty"`
 
-		// Blocked maps step ID to input names whose init values prevent the step from ever
-		// satisfying its collection policy, or whose init or Feed values close its match gate
+		// Blocked maps Step ID to input names whose init values prevent the Step from ever
+		// satisfying its Collection Policy, or whose init or Feed values close its Match gate
 		Blocked map[StepID][]Name `json:"blocked,omitempty"`
 
-		// Missing maps step ID to the required input names that could not be satisfied, including
+		// Missing maps Step ID to the required input names that could not be satisfied, including
 		// alternative providers rejected in favor of a satisfiable one
 		Missing map[StepID][]Name `json:"missing,omitempty"`
 	}
 
-	// AttributeGraph is a dependency graph of attribute producers/consumers
+	// AttributeGraph is a dependency graph of Attribute producers/consumers
 	AttributeGraph Map[Name, *AttributeEdges]
 
-	// AttributeEdges tracks which steps provide and consume an attribute
+	// AttributeEdges tracks which Steps provide and consume an Attribute
 	AttributeEdges struct {
 		Providers Slice[StepID] `json:"providers"`
 		Consumers Slice[StepID] `json:"consumers"`
@@ -197,7 +197,7 @@ func (p *ExecutionPlan) ValidateInputs() error {
 	return nil
 }
 
-// Contains reports whether the plan excluded a step for any reason
+// Contains reports whether the plan excluded a Step for any reason
 func (e *ExcludedSteps) Contains(sid StepID) bool {
 	_, satisfied := e.Satisfied[sid]
 	_, blocked := e.Blocked[sid]
@@ -205,7 +205,7 @@ func (e *ExcludedSteps) Contains(sid StepID) bool {
 	return satisfied || blocked || missing
 }
 
-// Copy returns a deep copy of the goal chain and its step slices
+// Copy returns a deep copy of the Goal chain and its Step slices
 func (g *Goals) Copy() *Goals {
 	if g == nil {
 		return nil
@@ -222,7 +222,7 @@ func (g *Goals) Copy() *Goals {
 	return res
 }
 
-// Sanitized returns the goal chain, or a copy with every step ID sanitized
+// Sanitized returns the Goal chain, or a copy with every Step ID sanitized
 func (g *Goals) Sanitized() *Goals {
 	if g == nil {
 		return nil
@@ -238,7 +238,7 @@ func (g *Goals) Sanitized() *Goals {
 	}
 }
 
-// Sets returns the chain's goal sets in the order they are attempted
+// Sets returns the chain's Goal sets in the order they are attempted
 func (g *Goals) Sets() [][]StepID {
 	var res [][]StepID
 	for next := g; next != nil; next = next.Else {
@@ -247,7 +247,7 @@ func (g *Goals) Sets() [][]StepID {
 	return res
 }
 
-// AllSteps returns every goal step in the chain once, in the order the chain names them
+// AllSteps returns every Goal Step in the chain once, in the order the chain names them
 func (g *Goals) AllSteps() []StepID {
 	var res []StepID
 	for _, set := range g.Sets() {
@@ -261,12 +261,12 @@ func (g *Goals) AllSteps() []StepID {
 	return res
 }
 
-// Valid reports whether every goal set in the chain names at least one step
+// Valid reports whether every Goal set in the chain names at least one Step
 func (g *Goals) Valid() bool {
 	return len(g.Steps) > 0 && (g.Else == nil || g.Else.Valid())
 }
 
-// Equal reports whether two chains name the same goal sets in the same order
+// Equal reports whether two chains name the same Goal sets in the same order
 func (g *Goals) Equal(other *Goals) bool {
 	if g == other {
 		return true
@@ -277,7 +277,7 @@ func (g *Goals) Equal(other *Goals) bool {
 	return slices.EqualFunc(g.Sets(), other.Sets(), slices.Equal)
 }
 
-// AddStep adds a step's contributions to the graph
+// AddStep adds a Step's contributions to the graph
 func (g AttributeGraph) AddStep(st *Step) AttributeGraph {
 	res := maps.Clone(g)
 
@@ -304,7 +304,7 @@ func (g AttributeGraph) AddStep(st *Step) AttributeGraph {
 	return res
 }
 
-// RemoveStep removes a step's contributions from the graph
+// RemoveStep removes a Step's contributions from the graph
 func (g AttributeGraph) RemoveStep(st *Step) AttributeGraph {
 	res := maps.Clone(g)
 

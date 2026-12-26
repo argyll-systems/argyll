@@ -37,7 +37,7 @@ var (
 	ErrPredicateFalse = errors.New("predicate returned false")
 )
 
-// Matcher returns the engine's shared match predicate evaluator
+// Matcher returns the engine's shared Match Predicate evaluator
 func (e *Engine) Matcher(cfg *api.ScriptConfig, value any) (bool, error) {
 	comp, err := e.scripts.Compile(script.MatchStep, cfg)
 	if err != nil {
@@ -279,7 +279,7 @@ func (s *stepEval) canStart() (bool, time.Time) {
 		return false, time.Time{}
 	}
 
-	// Let preparation record a closed or broken match gate's outcome
+	// Let preparation record a closed or broken Match gate's outcome
 	gate, err := s.engine.matchGate(s.step, s.flow)
 	if err != nil || policy.MatchAllowsStepSkip(gate.Status) {
 		return true, time.Time{}

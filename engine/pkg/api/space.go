@@ -9,7 +9,7 @@ import (
 )
 
 type (
-	// Space defines a dynamic planning scope over registered steps
+	// Space defines a dynamic planning scope over registered Steps
 	Space struct {
 		Selector    *ScriptConfig `json:"selector"`
 		QBE         SpaceQuery    `json:"qbe,omitempty"`
@@ -18,14 +18,14 @@ type (
 		Description string        `json:"description,omitempty"`
 	}
 
-	// SpaceID uniquely identifies a planning space
+	// SpaceID uniquely identifies a planning Space
 	SpaceID string
 
-	// SpaceQuery matches steps against alternative tag sets, selecting a step that carries every
+	// SpaceQuery matches Steps against alternative tag sets, selecting a Step that carries every
 	// tag of any one of them
 	SpaceQuery Slice[SpaceQueryTerm]
 
-	// SpaceQueryTerm matches steps carrying every one of its tags
+	// SpaceQueryTerm matches Steps carrying every one of its tags
 	SpaceQueryTerm = Slice[string]
 )
 
@@ -40,7 +40,7 @@ var (
 	ErrInvalidSpaceQuery  = errors.New("invalid space query")
 )
 
-// Validate checks if the space definition is valid
+// Validate checks if the Space definition is valid
 func (s Space) Validate() error {
 	if s.ID == "" {
 		return ErrSpaceIDEmpty
@@ -54,7 +54,7 @@ func (s Space) Validate() error {
 	return s.ValidateSelector()
 }
 
-// ValidateSelector checks if the space selector and its QBE source are valid
+// ValidateSelector checks if the Space Selector and its QBE source are valid
 func (s Space) ValidateSelector() error {
 	if s.Selector == nil {
 		return ErrSpaceSelectorEmpty
@@ -77,7 +77,7 @@ func (s Space) Normalize() Space {
 	return s
 }
 
-// Sanitized returns the space, or a copy with its ID sanitized
+// Sanitized returns the Space, or a copy with its ID sanitized
 func (s *Space) Sanitized() *Space {
 	if s == nil {
 		return &Space{}
@@ -91,7 +91,7 @@ func (s *Space) Sanitized() *Space {
 	return res
 }
 
-// Equal returns true if two normalized space definitions are equal
+// Equal returns true if two normalized Space definitions are equal
 func (s Space) Equal(other Space) bool {
 	sameIdentity := s.ID == other.ID && s.Name == other.Name &&
 		s.Description == other.Description

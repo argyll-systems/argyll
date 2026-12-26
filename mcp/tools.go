@@ -75,7 +75,7 @@ const (
 		"key to allow providers or optional fallback. See /engine/semantics for collect policies"
 	stepShape = "Use id, name, type and the corresponding config (http for service, script, " +
 		"flow or agent). Each attributes key is an Attribute name with a role. Reuse upstream " +
-		"output names. Gate on one value with match beside role on a required or feed input. " +
+		"output names. Gate on one value with match beside role on a required or Feed input. " +
 		"Give match language argyll and a source that tests the candidate as value. " +
 		"Use predicate for cross-input conditions or per-item filtering after expansion"
 	registeredShape = "Registered Steps join existing_steps unless include_registered is false"
@@ -142,7 +142,7 @@ func (s *Server) registerStepTools(reg *toolRegistry) {
 	}, pathTool(s.httpGet, "/engine/steps"))
 	addTool(reg, &mcp.Tool{
 		Name: "get_step",
-		Description: "Fetch one Step's registration: Attributes with roles, predicate, and type " +
+		Description: "Fetch one Step's registration: Attributes with roles, Predicate, and type " +
 			"configuration",
 	}, idTool(s.httpGet, "/engine/steps/%s"))
 	addTool(reg, &mcp.Tool{
@@ -177,11 +177,11 @@ func (s *Server) registerStepTools(reg *toolRegistry) {
 	}, s.diffProposedSteps)
 	addTool(reg, &mcp.Tool{
 		Name: "apply_proposed_steps",
-		Description: "Apply proposed step registrations using existing register/update " +
+		Description: "Apply proposed Step registrations using existing register/update " +
 			"operations. Set skip_updates to true to register new Steps only. Not atomic: errors " +
 			"report applied, skipped, failed, and pending operations. Read the catalog before " +
-			"retrying; a failed request may have committed. Verification covers mappings, " +
-			"matches, and metric selectors, not runtime behavior",
+			"retrying; a failed request may have committed. Verification covers Mappings, " +
+			"Matches, and Metric Selectors, not runtime behavior",
 	}, s.applyProposedSteps)
 }
 
@@ -252,7 +252,7 @@ func (s *Server) registerFlowWriteTools(reg *toolRegistry) {
 	})
 	addTool(reg, &mcp.Tool{
 		Name: "start_plan",
-		Description: "Start a Flow that runs a supplied execution plan, such as one preview_plan " +
+		Description: "Start a Flow that runs a supplied Execution Plan, such as one preview_plan " +
 			"returned with every required name declared in its init. Needs the planner role. " +
 			"The engine validates the plan and its child plans. The response names the Flow " +
 			"ID. Never reuse an earlier ID",

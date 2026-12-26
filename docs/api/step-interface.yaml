@@ -3,8 +3,8 @@ info:
   title: Argyll Step Interface Contract
   version: 2.0.0
   description: |
-    HTTP steps are JSON endpoints invoked by the Argyll engine. The request body
-    is the step's input arguments. Argyll execution context is sent in HTTP
+    HTTP Steps are JSON endpoints invoked by the Argyll engine. The request body
+    is the Step's input arguments. Argyll execution context is sent in HTTP
     headers. Successful responses return output arguments directly. Failed
     responses use HTTP status codes and RFC 9457 Problem Details
     (`application/problem+json`).
@@ -37,22 +37,22 @@ paths:
         The engine calls the configured invocation or compensation endpoint with
         a flattened JSON object using invocation-mapped field names.
 
-        An invocation receives the step's input arguments. The configured method
+        An invocation receives the Step's input arguments. The configured method
         may be `GET`, `POST`, `PUT`, or `DELETE`. `GET` and `DELETE` use an
         empty body and carry their data in endpoint placeholders. An action
         with `mode: async` also receives `Argyll-Webhook-URL` and completes
         later by POSTing to that URL.
 
-        A compensation call undoes a succeeded work item when its step fails,
-        when the Flow rolls back, or when the step is outside retained goals
+        A compensation call undoes a succeeded Work Item when its Step fails,
+        when the Flow rolls back, or when the Step is outside retained Goals
         and no consumer used or can still use its outputs. It receives the
-        attributes marked `compensated` so the handler can undo the work. A
+        Attributes marked `compensated` so the handler can undo the work. A
         `mode: async` compensation also receives `Argyll-Webhook-URL`. POST an
         empty success response or Problem Details to that URL when rollback
         finishes.
 
         A success POSTed to `Argyll-Webhook-URL` receives 409 with type
-        `urn:argyll:problem:result-rejected` if the work item failed or if a
+        `urn:argyll:problem:result-rejected` if the Work Item failed or if a
         standard Step first reports success after its Step or Flow ended.
         The reporting system must then undo the work idempotently. Repeating
         an accepted success still returns 200. For active items, the engine
@@ -63,7 +63,7 @@ paths:
 
         - 2xx: a sync action succeeded, or an async action was accepted.
         - 5xx, 408, 429, or transport error: temporary failure. The engine
-          retries using the step's `work_config` backoff settings.
+          retries using the Step's `work_config` backoff settings.
         - Any other status: permanent failure.
       operationId: handleWorkItem
       tags:
@@ -87,7 +87,7 @@ paths:
               $ref: "#/components/schemas/Args"
             examples:
               execution:
-                summary: Execute a text-processing step
+                summary: Execute a text-processing Step
                 value:
                   input_text: "Hello World"
                   format: "uppercase"
@@ -132,7 +132,7 @@ components:
       required: true
       schema:
         type: string
-      description: Executing flow ID.
+      description: Executing Flow ID.
       example: wf-123
     ArgyllStepID:
       name: Argyll-Step-ID
@@ -165,7 +165,7 @@ components:
   schemas:
     Args:
       type: object
-      description: JSON object containing step input or output arguments.
+      description: JSON object containing Step input or output arguments.
       additionalProperties: true
       example:
         input_text: "Hello World"
@@ -194,7 +194,7 @@ components:
   responses:
     Problem:
       description: |
-        Step failed. 5xx, 408, and 429 are retryable according to step retry
+        Step failed. 5xx, 408, and 429 are retryable according to Step retry
         configuration. Other statuses are permanent failures.
       content:
         application/problem+json:
@@ -220,7 +220,7 @@ x-implementation-notes: |
   Permanent failure: return a 4xx other than 408 or 429, such as 409 or 422,
   with `Content-Type: application/problem+json`.
   Retryable failure: return 5xx, 408, 429, timeout, or close the connection. Argyll
-  records the work item as not completed and applies retry policy.
+  records the Work Item as not completed and applies retry policy.
   Async invocation completion: POST the success output object or problem
   details object to `Argyll-Webhook-URL`. A problem's status follows the failure
   rules above, and a missing status is a permanent failure.

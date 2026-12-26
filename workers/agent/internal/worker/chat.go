@@ -266,7 +266,7 @@ func actionSchema() map[string]any {
 				},
 				"description": "open_overview shows the overview, in space_id when set. " +
 					"open_flow shows the Flow flow_id. " +
-					"select_goals selects goals in the new Flow form. " +
+					"select_goals selects Goals in the new Flow form. " +
 					"open_step opens the Step step_id in the Step editor. " +
 					"open_space opens the Space manager, at space_id when set. " +
 					"open_feed opens the Feed manager, at feed_id when set",

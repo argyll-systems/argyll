@@ -11,8 +11,8 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// TestPartialFlowFailure tests that when one step in a flow fails, independent steps complete
-// successfully while dependent steps fail
+// TestPartialFlowFailure tests that when one Step in a Flow fails, independent Steps complete
+// successfully while dependent Steps fail
 func TestPartialFlowFailure(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
@@ -131,7 +131,7 @@ func TestPartialFlowFailure(t *testing.T) {
 	})
 }
 
-// TestWorkItemFailFast verifies that when any work item permanently fails, the step fails
+// TestWorkItemFailFast verifies that when any Work Item permanently fails, the Step fails
 // immediately and remaining pending items are never started
 func TestWorkItemFailFast(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {

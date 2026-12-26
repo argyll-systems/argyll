@@ -1,2 +1,2 @@
-// Package plan builds execution plans for goal-oriented flows
+// Package plan builds Execution Plans for goal-oriented Flows
 package plan

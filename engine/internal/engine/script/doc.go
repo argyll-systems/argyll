@@ -1,2 +1,2 @@
-// Package script implements script environments for engine steps and predicates
+// Package script implements script environments for engine Steps and Predicates
 package script

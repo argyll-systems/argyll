@@ -8,7 +8,7 @@ import (
 )
 
 // ValidChildPlan checks a supplied child against its parent Step. Only a closed gate permits
-// omitting a child that has goals
+// omitting a child that has Goals
 func ValidChildPlan(goals *api.Goals, child *api.ExecutionPlan, gate MatchStatus) bool {
 	if child == nil {
 		return goals == nil || MatchAllowsStepSkip(gate)
@@ -16,7 +16,7 @@ func ValidChildPlan(goals *api.Goals, child *api.ExecutionPlan, gate MatchStatus
 	return goals != nil && goals.Equal(&child.Goals)
 }
 
-// CheckFlowRetry accepts a repeated goal-based start with the original goals and init, regardless
+// CheckFlowRetry accepts a repeated goal-based start with the original Goals and init, regardless
 // of changes to the catalog or Feed snapshots
 func CheckFlowRetry(pl *api.ExecutionPlan, req api.ExecutionPlanRequest) error {
 	if !pl.Goals.Equal(&req.Goals) {
@@ -39,7 +39,7 @@ type PlanRetryArgs struct {
 	Proposed *api.ExecutionPlan
 }
 
-// CheckPlanRetry accepts a repeated explicit start only for the same execution plan
+// CheckPlanRetry accepts a repeated explicit start only for the same Execution Plan
 func CheckPlanRetry(args PlanRetryArgs) error {
 	if args.Existing.Equal(args.Proposed) {
 		return nil

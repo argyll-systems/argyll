@@ -59,7 +59,7 @@ type (
 	// Capabilities describes what an Argyll Step can express
 	Capabilities = argyll.Capabilities
 
-	// MappingCapability describes attribute mappings
+	// MappingCapability describes Attribute Mappings
 	MappingCapability = argyll.MappingCapability
 
 	// MatchCapability describes input matches

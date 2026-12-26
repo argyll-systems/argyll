@@ -2,8 +2,8 @@ package plan
 
 import "github.com/argyll-systems/argyll/engine/pkg/api"
 
-// planSchemas copies the Catalog schemas of every Attribute name the planned Steps declare, so a
-// Flow keeps the schemas it started with
+// planSchemas copies the Catalog Schemas of every Attribute name the planned Steps declare, so a
+// Flow keeps the Schemas it started with
 func planSchemas(cat *api.CatalogState, steps api.Steps) api.Schemas {
 	var res api.Schemas
 	for _, st := range steps {

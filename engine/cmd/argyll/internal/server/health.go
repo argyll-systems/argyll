@@ -17,7 +17,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/step/builtins"
 )
 
-// HealthChecker monitors the health of registered step services
+// HealthChecker monitors the health of registered Step services
 type HealthChecker struct {
 	engine  *engine.Engine
 	workers builtins.AgentWorkers
@@ -37,7 +37,7 @@ var (
 	ErrGetStepHealth = errors.New("failed to get step health")
 )
 
-// NewHealthChecker creates a health checker that periodically monitors HTTP step service and agent
+// NewHealthChecker creates a health checker that periodically monitors HTTP Step service and agent
 // worker availability and updates their health status
 func NewHealthChecker(eng *engine.Engine, workers builtins.AgentWorkers) *HealthChecker {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -103,7 +103,7 @@ func (h *HealthChecker) checkAllSteps() {
 		endpoints[url] = append(endpoints[url], st.ID)
 	}
 
-	// The engine derives script and flow step health on its own, so a pass with nothing probed
+	// The engine derives script and Flow Step health on its own, so a pass with nothing probed
 	// still refreshes those
 	h.refresh(probed)
 
@@ -150,7 +150,7 @@ func (h *HealthChecker) probe(sid api.StepID, url string) api.HealthState {
 	return api.HealthState{Status: api.HealthHealthy}
 }
 
-// healthURL returns where a step's health is probed: its service's health endpoint, or the health
+// healthURL returns where a Step's health is probed: its service's health endpoint, or the health
 // endpoint of the worker serving its agent provider
 func (h *HealthChecker) healthURL(st *api.Step) (string, error) {
 	if st.Type != api.StepTypeAgent {

@@ -1,2 +1,2 @@
-// Package main provides the user resolver example step service
+// Package main provides the user resolver example Step service
 package main

@@ -551,7 +551,7 @@ func TestParentNotificationRetries(t *testing.T) {
 	})
 }
 
-// TestParentSettledAtomically proves the child's outcome and the parent's work item now commit
+// TestParentSettledAtomically proves the child's outcome and the parent's Work Item now commit
 // together. A failing parent write must leave the child unchanged, rather than committing the child
 // and losing the notification
 func TestParentSettledAtomically(t *testing.T) {
@@ -825,8 +825,8 @@ func metaToken(meta api.Metadata) api.Token {
 	}
 }
 
-// startLeafWork starts a flow reaching its async leaves through sub-flows and returns each leaf's
-// started work by step, waiting for its settlement
+// startLeafWork starts a Flow reaching its async leaves through sub-flows and returns each leaf's
+// started work by Step, waiting for its settlement
 func startLeafWork(
 	t *testing.T, env *helpers.TestEngineEnv, fid api.FlowID, goal api.StepID,
 ) map[api.StepID]api.WorkStartedEvent {
@@ -866,7 +866,7 @@ func leafStep(work api.WorkStartedEvent) api.FlowStep {
 	}
 }
 
-// leafCount counts the async leaves a goal reaches through its sub-flows
+// leafCount counts the async leaves a Goal reaches through its sub-flows
 func leafCount(env *helpers.TestEngineEnv, sid api.StepID) int {
 	cat, err := env.Engine.GetCatalogState()
 	testify.NoError(env.T, err)

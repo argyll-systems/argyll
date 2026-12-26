@@ -1,4 +1,4 @@
-// Package example contains the step functions used to exercise argyll-gen
+// Package example contains the Step functions used to exercise argyll-gen
 package example
 
 import (
@@ -8,7 +8,7 @@ import (
 )
 
 type (
-	// RiskArgs are the inputs of the CalculateRisk step
+	// RiskArgs are the inputs of the CalculateRisk Step
 	RiskArgs struct {
 		CustomerID string
 		Amount     int64
@@ -16,7 +16,7 @@ type (
 		Note       *string
 	}
 
-	// RiskResult are the outputs of the CalculateRisk step
+	// RiskResult are the outputs of the CalculateRisk Step
 	RiskResult struct {
 		Score    int
 		Approved bool
@@ -35,7 +35,7 @@ type (
 		Next     *Node
 	}
 
-	// EnrollArgs are the inputs of the Enroll step
+	// EnrollArgs are the inputs of the Enroll Step
 	EnrollArgs struct {
 		Address  Address
 		Limits   map[string]int
@@ -43,7 +43,7 @@ type (
 		Scratch  string `argyll:"-"`
 	}
 
-	// ChargeArgs are the inputs of the ChargeCard step
+	// ChargeArgs are the inputs of the ChargeCard Step
 	ChargeArgs struct {
 		OrderID  string `argyll:"for_each:true;collect:all;compensated:true"`
 		Note     string `argyll:"role:optional"`
@@ -53,7 +53,7 @@ type (
 		Amount   int64  `argyll-match:"argyll:value > 0"`
 	}
 
-	// ChargeResult is the output of the ChargeCard step
+	// ChargeResult is the output of the ChargeCard Step
 	ChargeResult struct {
 		ChargeID string `argyll:"compensated:true"`
 	}

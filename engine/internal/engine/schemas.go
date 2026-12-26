@@ -28,10 +28,10 @@ type (
 )
 
 const (
-	// schemaURL locates a schema document while it compiles. References resolve within the document
+	// schemaURL locates a Schema document while it compiles. References resolve within the document
 	schemaURL = "urn:argyll:attribute-schema"
 
-	// Each detail names the value a schema rejects by its path, then says what it should be
+	// Each detail names the value a Schema rejects by its path, then says what it should be
 	constDetail      = "%s value %s"
 	defaultDetail    = "%s default %s"
 	malformedMessage = "should be valid JSON"
@@ -44,7 +44,7 @@ const (
 	typeSeparator  = " or "
 	listSeparator  = ", "
 
-	// Each message says what a value should be to satisfy one schema keyword
+	// Each message says what a value should be to satisfy one Schema keyword
 	jsonMessage          = "should be JSON data"
 	schemaMessage        = "should fit its schema"
 	allOfMessage         = "should fit every part of its schema"
@@ -105,7 +105,7 @@ func (e *Engine) ListSchemas() ([]*api.Schema, error) {
 	return res, nil
 }
 
-// GetSchema returns the schema registered for an Attribute name
+// GetSchema returns the Schema registered for an Attribute name
 func (e *Engine) GetSchema(name api.Name) (*api.Schema, error) {
 	cat, err := e.GetCatalogState()
 	if err != nil {
@@ -118,7 +118,7 @@ func (e *Engine) GetSchema(name api.Name) (*api.Schema, error) {
 	return s, nil
 }
 
-// RegisterSchema gives an Attribute name a schema. Registering an equal definition again is a
+// RegisterSchema gives an Attribute name a Schema. Registering an equal definition again is a
 // no-op, and every registered Step value of the name must conform
 func (e *Engine) RegisterSchema(s *api.Schema) error {
 	if _, err := prepareSchema(s); err != nil {
@@ -141,8 +141,8 @@ func (e *Engine) RegisterSchema(s *api.Schema) error {
 	})
 }
 
-// UpdateSchema replaces an Attribute name's schema. Every registered Step value of the name must
-// conform to the new schema
+// UpdateSchema replaces an Attribute name's Schema. Every registered Step value of the name must
+// conform to the new Schema
 func (e *Engine) UpdateSchema(s *api.Schema) error {
 	if _, err := prepareSchema(s); err != nil {
 		return err
@@ -177,7 +177,7 @@ func (e *Engine) UnregisterSchema(name api.Name) error {
 	})
 }
 
-// Load refuses every external reference, keeping each schema self-contained
+// Load refuses every external reference, keeping each Schema self-contained
 func (l *schemaLoader) Load(url string) (any, error) {
 	if l.refused == "" {
 		l.refused = url
@@ -186,7 +186,7 @@ func (l *schemaLoader) Load(url string) (any, error) {
 }
 
 // checkSchemaConsumers requires the fixed values and scripts of every registered Step that
-// declares the name to fit the schema
+// declares the name to fit the Schema
 func (e *Engine) checkSchemaConsumers(cat *api.CatalogState, s *api.Schema) error {
 	schemas := cat.Schemas.Set(s.Name, s)
 	for _, sid := range schemaConsumers(cat, s.Name) {
@@ -320,8 +320,8 @@ type valueProblemsArgs struct {
 	collected bool
 }
 
-// valueProblems lists each way the schema rejects the JSON value at the pointer, in plain words. A
-// collected value is an array, and the schema checks each of its items
+// valueProblems lists each way the Schema rejects the JSON value at the pointer, in plain words. A
+// collected value is an array, and the Schema checks each of its items
 func valueProblems(args valueProblemsArgs) api.ProblemErrors {
 	v, err := jsonschema.UnmarshalJSON(strings.NewReader(args.value))
 	if err != nil {
@@ -441,7 +441,7 @@ func violationMessage(k jsonschema.ErrorKind) string {
 	}
 }
 
-// leafCauses returns the causes of a schema violation that each say what the value should be,
+// leafCauses returns the causes of a Schema violation that each say what the value should be,
 // looking through the causes that only group others
 func leafCauses(ve *jsonschema.ValidationError) []*jsonschema.ValidationError {
 	if len(ve.Causes) == 0 || !groupsCauses(ve.ErrorKind) {

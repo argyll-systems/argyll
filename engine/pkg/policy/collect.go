@@ -9,19 +9,19 @@ import (
 type (
 	// ProviderSummary records whether providers have settled and supplied the input
 	ProviderSummary struct {
-		// Terminal is true when every planned provider has reached a terminal step state, whether
+		// Terminal is true when every planned provider has reached a terminal Step state, whether
 		// successful, failed, or skipped
 		Terminal bool
 
 		// AllSucceeded is true when every planned provider completed successfully and produced a
-		// value for the collected attribute
+		// value for the collected Attribute
 		AllSucceeded bool
 
 		// AllCollectable requires plan edges and a value from every terminal provider
 		AllCollectable bool
 	}
 
-	// InputOutlook describes what a pending step's required input has and what its providers can
+	// InputOutlook describes what a pending Step's required input has and what its providers can
 	// still deliver
 	InputOutlook struct {
 		HasInit        bool
@@ -32,7 +32,7 @@ type (
 )
 
 // InitBlocksRuntime reports whether init values block a required input. An ungated collect:none
-// waits for absence, so any value blocks it. A match predicate decides a gated one through its
+// waits for absence, so any value blocks it. A Match Predicate decides a gated one through its
 // gate instead, and optional inputs fall back
 func InitBlocksRuntime(attr *api.AttributeSpec, hasValues bool) bool {
 	return hasValues &&
@@ -62,7 +62,7 @@ func ExternalInput(attr *api.AttributeSpec, gate MatchStatus, declared bool) boo
 }
 
 // RequiresAllProviders reports whether planning must keep every available provider for the
-// attribute. collect:all cannot be satisfied by a subset of providers, unlike first, last, or some
+// Attribute. collect:all cannot be satisfied by a subset of providers, unlike first, last, or some
 func RequiresAllProviders(collect api.InputCollect) bool {
 	return collect == api.InputCollectAll
 }
@@ -78,7 +78,7 @@ func RequiredInputsAvailable(st *api.Step, available func(api.Name) bool) bool {
 	return true
 }
 
-// StepOutputsSatisfied reports whether a step's declared outputs are already satisfied. A step with
+// StepOutputsSatisfied reports whether a Step's declared outputs are already satisfied. A Step with
 // no declared outputs is not satisfied by output state
 func StepOutputsSatisfied(st *api.Step, satisfied func(api.Name) bool) bool {
 	hasOutputs := false
@@ -106,7 +106,7 @@ func StepInputGuaranteed(attr *api.AttributeSpec) bool {
 }
 
 // ProviderOutputNeeded reports whether a provider should still run for a pending consumer of this
-// attribute. An init declaration always answers for it. Without one, collect:first stops at the
+// Attribute. An init declaration always answers for it. Without one, collect:first stops at the
 // first value and others continue
 func ProviderOutputNeeded(collect api.InputCollect, o InputOutlook) bool {
 	if o.HasInit {
@@ -234,7 +234,7 @@ func CollectWindow(
 
 // ResolveInputValue selects a collect mode's argument from already-filtered values, where
 // collect:some and collect:all resolve zero values to an empty list. Callers apply any deadline
-// cutoff or match filtering first
+// cutoff or Match filtering first
 func ResolveInputValue(collect api.InputCollect, values []*api.AttributeValue) (any, bool) {
 	resolved := ResolvedValues(collect, values)
 	if CollectsList(collect) {

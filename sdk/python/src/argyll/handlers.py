@@ -30,7 +30,7 @@ _LOST_CONNECTION = (
 
 @dataclass(frozen=True)
 class StepContext:
-    """Context provided to step handlers."""
+    """Context provided to Step handlers."""
 
     client: "FlowClient"
     step_id: StepID
@@ -39,19 +39,19 @@ class StepContext:
 
 @dataclass(frozen=True)
 class AsyncContext:
-    """Context for async step execution with webhook support."""
+    """Context for async Step execution with webhook support."""
 
     context: StepContext
     webhook_url: str
 
     @property
     def client(self) -> "FlowClient":
-        """Get flow client."""
+        """Get Flow client."""
         return self.context.client
 
     @property
     def step_id(self) -> StepID:
-        """Get step ID."""
+        """Get Step ID."""
         return self.context.step_id
 
     @property
@@ -61,13 +61,13 @@ class AsyncContext:
 
     @property
     def flow_id(self) -> str:
-        """Get flow ID."""
+        """Get Flow ID."""
         return self.context.client.flow_id
 
     def success(
         self, outputs: Args, *, retry_until_delivered: bool = False
     ) -> None:
-        """Mark async step as successful.
+        """Mark async Step as successful.
 
         With retry_until_delivered, retry lost connections, 408, 429 and 5xx
         with capped backoff until the engine gives a definitive response.
@@ -77,14 +77,14 @@ class AsyncContext:
         self._send_webhook(outputs, retry_until_delivered=retry_until_delivered)
 
     def fail(self, error: str) -> None:
-        """Mark async step as failed."""
+        """Mark async Step as failed."""
         problem = ProblemDetails(status=422, detail=error)
         self._send_webhook(
             problem.to_dict(), content_type="application/problem+json"
         )
 
     def complete(self, outputs: Args) -> None:
-        """Complete async step with output arguments."""
+        """Complete async Step with output arguments."""
         self.success(outputs)
 
     def _send_webhook(
@@ -155,7 +155,7 @@ def create_step_server(
     invoke_handler: InvokeHandler,
     compensate_handler: Optional[CompensateHandler] = None,
 ) -> None:
-    """Create and start Flask server for step execution."""
+    """Create and start Flask server for Step execution."""
     port_str = os.getenv("STEP_PORT", "8081")
     port = int(port_str)
     hostname = os.getenv("STEP_HOSTNAME", "localhost")

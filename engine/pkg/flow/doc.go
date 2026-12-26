@@ -1,2 +1,2 @@
-// Package flow defines flow start options for the engine
+// Package flow defines Flow start options for the engine
 package flow

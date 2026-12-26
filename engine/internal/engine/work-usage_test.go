@@ -85,8 +85,8 @@ func TestWorkWithoutUsageMetric(t *testing.T) {
 	})
 }
 
-// seedUsageWork starts a flow whose one work item awaits its outcome. A non-nil Feed folds the
-// step's metrics
+// seedUsageWork starts a Flow whose one Work Item awaits its outcome. A non-nil Feed folds the
+// Step's Metrics
 func seedUsageWork(
 	t *testing.T, env *helpers.TestEngineEnv, st *api.Step, f *api.Feed,
 ) api.FlowStep {

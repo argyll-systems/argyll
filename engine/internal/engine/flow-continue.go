@@ -25,7 +25,7 @@ func (tx *flowTx) advanceFlow() error {
 	)
 }
 
-// settlePending fails every unreachable pending step before each skip, so the outcome never depends
+// settlePending fails every unreachable pending Step before each skip, so the outcome never depends
 // on iteration order, repeating until nothing changes
 func (tx *flowTx) settlePending() error {
 	for {
@@ -67,7 +67,7 @@ func (tx *flowTx) skipPendingUnused() (bool, error) {
 	return false, nil
 }
 
-// checkUnreachable fails the first pending step that can no longer complete because its required
+// checkUnreachable fails the first pending Step that can no longer complete because its required
 // inputs cannot be satisfied
 func (tx *flowTx) checkUnreachable() (bool, error) {
 	fl := tx.Value()

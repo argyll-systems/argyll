@@ -12,7 +12,7 @@ import (
 )
 
 type (
-	// Request contains the inputs needed to build an execution plan
+	// Request contains the inputs needed to build an Execution Plan
 	Request struct {
 		Match     api.Matcher
 		FeedValue FeedValueFunc
@@ -23,7 +23,7 @@ type (
 		Init      api.InitArgs
 	}
 
-	// ChildrenFunc returns the child goal sets a step expands into
+	// ChildrenFunc returns the child Goal sets a Step expands into
 	ChildrenFunc func(*api.Step) (*api.Goals, error)
 
 	// FeedValueFunc reads a Feed's current value
@@ -78,7 +78,7 @@ func NewHealthPlanner(req *Request) func(*api.Step, *api.Goals, api.SpaceID) (ap
 		}
 		p.snapshotFeeds([]*api.Step{st})
 		if p.newBuilder(root).gateClosed(st) {
-			// A closed goal keeps its own Feed values but has no child plan
+			// A closed Goal keeps its own Feed values but has no child plan
 			_, err := p.planFeedValues(readFeedIDs(api.Steps{st.ID: st}))
 			return nil, err
 		}
@@ -99,13 +99,13 @@ func NewHealthPlanner(req *Request) func(*api.Step, *api.Goals, api.SpaceID) (ap
 	}
 }
 
-// Create builds an execution plan for the request's goals, resolving dependencies and required
+// Create builds an Execution Plan for the request's Goals, resolving dependencies and required
 // inputs. Children from Request.Children are planned recursively into ExecutionPlan.Children
 func Create(req *Request) (*api.ExecutionPlan, error) {
 	return newPlanning(req, strictProviders).create(newScope(req))
 }
 
-// Preview builds an execution plan for preview purposes. Unlike Create, it falls back to
+// Preview builds an Execution Plan for preview purposes. Unlike Create, it falls back to
 // unsatisfied provider chains when no satisfiable provider exists so the UI can show the full
 // dependency path back to missing init inputs
 func Preview(req *Request) (*api.ExecutionPlan, error) {
@@ -181,7 +181,7 @@ func (p *planning) scopeForChild(
 	return res, nil
 }
 
-// childInit derives a child plan's init from its parent step's guaranteed inputs. Const and Feed
+// childInit derives a child plan's init from its parent Step's guaranteed inputs. Const and Feed
 // values become init values, and every other input becomes a placeholder
 func (p *planning) childInit(st *api.Step) (api.InitArgs, util.Set[api.Name], error) {
 	init := api.InitArgs{}
@@ -321,7 +321,7 @@ func (b *builder) markSatisfiable(st *api.Step) {
 	}
 }
 
-// collectSteps visits each goal set independently so the plan includes every fallback
+// collectSteps visits each Goal set independently so the plan includes every fallback
 func (b *builder) collectSteps() {
 	seen := util.Set[api.StepID]{}
 	for _, set := range b.goals.Sets() {
@@ -368,8 +368,8 @@ func (b *builder) collectStep(sid api.StepID) {
 	}
 }
 
-// gate returns a step's cached match decision against init and Feed snapshots. An evaluation
-// error leaves it unknown, and the error recurs when the step runs
+// gate returns a Step's cached match decision against init and Feed snapshots. An evaluation
+// error leaves it unknown, and the error recurs when the Step runs
 func (b *builder) gate(st *api.Step) policy.MatchGate {
 	if g, ok := b.gates[st.ID]; ok {
 		return g
@@ -481,7 +481,7 @@ func (b *builder) outputsAvailable(st *api.Step) bool {
 	return policy.StepOutputsSatisfied(st, b.satisfied.Contains)
 }
 
-// buildPlan records the included steps and their edges. A closed step provides nothing, and a
+// buildPlan records the included Steps and their edges. A closed Step provides nothing, and a
 // consumer edge exists only where init or a provider edge supplies the input
 func (b *builder) buildPlan() {
 	included := slices.Sorted(maps.Keys(b.included))

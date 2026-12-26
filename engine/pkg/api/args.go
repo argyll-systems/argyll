@@ -9,13 +9,13 @@ import (
 )
 
 type (
-	// Args represents a map of named arguments passed to or from steps
+	// Args represents a map of named arguments passed to or from Steps
 	Args Map[Name, any]
 
-	// InitArgs represents initial flow attribute values
+	// InitArgs represents initial Flow Attribute values
 	InitArgs = Map[Name, []any]
 
-	// Name is a string identifier for arguments and attributes
+	// Name is a string identifier for arguments and Attributes
 	Name string
 
 	argPair struct {

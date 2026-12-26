@@ -7,13 +7,13 @@ import (
 )
 
 type (
-	// FlowID is a unique identifier for a flow
+	// FlowID is a unique identifier for a Flow
 	FlowID string
 
-	// StepID is a unique identifier for a step
+	// StepID is a unique identifier for a Step
 	StepID string
 
-	// FlowStep identifies a step execution within a flow
+	// FlowStep identifies a Step execution within a Flow
 	FlowStep struct {
 		FlowID FlowID
 		StepID StepID
@@ -29,7 +29,7 @@ type (
 )
 
 var (
-	// InvalidIDChars matches characters not permitted in flow and step IDs. Valid characters are:
+	// InvalidIDChars matches characters not permitted in Flow and Step IDs. Valid characters are:
 	// letters, digits, underscore, dot, hyphen, plus, space
 	InvalidIDChars = regexp.MustCompile(`[^a-zA-Z0-9_.\-+ ]`)
 

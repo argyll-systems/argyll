@@ -156,7 +156,7 @@ func descriptionIn(fn *ast.FuncDecl) (string, error) {
 	return res, nil
 }
 
-// embedIn is the step type the embed directive names
+// embedIn is the Step type the embed directive names
 func embedIn(fn *ast.FuncDecl) (string, error) {
 	var res string
 	for _, c := range fn.Doc.List {

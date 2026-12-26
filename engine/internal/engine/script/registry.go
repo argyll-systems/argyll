@@ -66,7 +66,7 @@ const (
 	MatchAttributeRole        = "role"
 	MatchAttributeCompensated = "compensated"
 
-	// MatchValue names the candidate passed to a match script
+	// MatchValue names the candidate passed to a Match script
 	MatchValue = api.Name("value")
 
 	scriptResult = api.Name("result")
@@ -78,14 +78,14 @@ var (
 )
 
 var (
-	// MatchStep exposes the candidate value to match predicates and Space selectors
+	// MatchStep exposes the candidate value to Match Predicates and Space Selectors
 	MatchStep = &api.Step{
 		Attributes: api.AttributeSpecs{
 			MatchValue: {Role: api.RoleRequired},
 		},
 	}
 
-	// MetricStep exposes the top-level metrics to metric selectors
+	// MetricStep exposes the top-level Metrics to Metric Selectors
 	MetricStep = &api.Step{
 		ID: "metric",
 		Attributes: api.AttributeSpecs{
@@ -107,7 +107,7 @@ func NewRegistry() *Registry {
 	}
 }
 
-// Bool returns a predicate, match, or selector result as a Boolean
+// Bool returns a Predicate, Match, or Selector result as a Boolean
 func Bool(value any) (bool, error) {
 	if res, ok := value.(bool); ok {
 		return res, nil
@@ -143,8 +143,8 @@ func (r *Registry) Get(language string) (Environment, error) {
 	return env, nil
 }
 
-// ValidateStep checks that a step's predicate and attribute match scripts compile successfully
-// against the registry and can return a Boolean, and that its metric selectors compile
+// ValidateStep checks that a Step's Predicate and Attribute Match scripts compile successfully
+// against the registry and can return a Boolean, and that its Metric Selectors compile
 func (r *Registry) ValidateStep(st *api.Step) error {
 	if st.Predicate != nil {
 		if err := r.ValidatePredicate(st, st.Predicate); err != nil {
@@ -165,7 +165,7 @@ func (r *Registry) ValidateStep(st *api.Step) error {
 	return nil
 }
 
-// CheckSchemas checks a Step's scripts against the schemas of its typed Attributes, keyed by
+// CheckSchemas checks a Step's scripts against the Schemas of its typed Attributes, keyed by
 // Attribute name, in each language that reads them
 func (r *Registry) CheckSchemas(st *api.Step, schemas map[api.Name]*jsonschema.Schema) error {
 	for _, env := range r.envs {
@@ -205,7 +205,7 @@ func (r *Registry) Evaluate(st *api.Step, cfg *api.ScriptConfig, args api.Args) 
 	return env.Evaluate(comp, st, args)
 }
 
-// ValidatePredicate compiles a predicate or matcher script and checks that it can return a Boolean
+// ValidatePredicate compiles a Predicate or matcher script and checks that it can return a Boolean
 func (r *Registry) ValidatePredicate(st *api.Step, cfg *api.ScriptConfig) error {
 	compiled, err := r.Compile(st, cfg)
 	if err != nil {

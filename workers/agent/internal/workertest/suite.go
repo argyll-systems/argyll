@@ -280,7 +280,7 @@ func (s *suite) testInvoke(t *testing.T) {
 		assert.Equal(t, s.h.Tools(first), s.h.Tools(third))
 		assert.Contains(t, mustJSON(t, third), "other lead")
 
-		// A new definition keeps the Step ID and metadata but uses new attribute mappings
+		// A new definition keeps the Step ID and metadata but uses new Attribute Mappings
 		next := s.request(crmSelection())
 		next.Step.Name = req.Step.Name
 		next.Step.Description = req.Step.Description

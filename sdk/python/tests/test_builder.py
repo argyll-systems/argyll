@@ -774,7 +774,7 @@ def _make_step(**overrides):
             script=ScriptConfig(language=ScriptLanguage.LUA, source="x"),
             http=None,
         ),
-        # empty attribute name
+        # empty Attribute name
         _make_step(
             attributes={
                 "": AttributeSpec(

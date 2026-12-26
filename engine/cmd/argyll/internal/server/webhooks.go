@@ -48,7 +48,7 @@ func (s *Server) handleWebhook(c *gin.Context) {
 		log.Token(req.Token),
 		log.Error(err))
 	typ := callbackProblem(err)
-	// A follower may still be applying the work item or its secret, so the caller retries
+	// A follower may still be applying the Work Item or its secret, so the caller retries
 	if unmatched(err) && !s.lookupIsFinal() {
 		typ = api.ProblemUnavailable
 	}
@@ -137,7 +137,7 @@ func callbackProblem(err error) api.ProblemType {
 	}
 }
 
-// unmatched reports whether a callback named a work item or secret unknown to this node
+// unmatched reports whether a callback named a Work Item or secret unknown to this node
 func unmatched(err error) bool {
 	return errors.Is(err, api.ErrFlowNotFound) ||
 		errors.Is(err, builtins.ErrCallbackExecutionNotFound) ||

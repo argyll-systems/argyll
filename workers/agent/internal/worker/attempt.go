@@ -290,7 +290,7 @@ func handle(
 	return nil, reply, err
 }
 
-// finishSpec describes each output by its schema, and compiles the schemas of typed outputs so the
+// finishSpec describes each output by its Schema, and compiles the Schemas of typed outputs so the
 // finish arguments can be checked before the attempt ends
 func finishSpec(
 	st *api.Step, schemas api.Schemas,

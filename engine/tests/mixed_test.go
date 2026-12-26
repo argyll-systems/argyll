@@ -9,7 +9,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// TestMixedStepTypes tests that HTTP and Script steps can work together in a single flow
+// TestMixedStepTypes tests that HTTP and Script Steps can work together in a single Flow
 func TestMixedStepTypes(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())

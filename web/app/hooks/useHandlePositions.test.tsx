@@ -178,7 +178,7 @@ describe("useHandlePositions", () => {
       { initialProps: { step: step1 } }
     );
 
-    // Verify hook doesn't throw when attributes change
+    // Verify hook doesn't throw when Attributes change
     rerender({ step: step2 });
 
     // Should update without errors

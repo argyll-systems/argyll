@@ -45,7 +45,7 @@ func feedFolded(state api.FeedState, ev *timebox.Event, data api.FeedFoldedEvent
 func feedFoldFailed(
 	state api.FeedState, ev *timebox.Event, data api.FeedFoldFailedEvent,
 ) api.FeedState {
-	// Version marks a state that holds a value, which a failed fold never sets
+	// Version marks a state that holds a value, which a failed Fold never sets
 	return state.
 		SetID(data.FeedID).
 		SetLastUpdated(ev.Timestamp)

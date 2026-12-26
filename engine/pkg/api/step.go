@@ -16,7 +16,7 @@ type (
 	// Steps contains a map of Steps by their ID
 	Steps = Map[StepID, *Step]
 
-	// Step defines a flow step with its configuration, attributes, and execution details
+	// Step defines a Step with its configuration, Attributes, and execution details
 	Step struct {
 		Script      *ScriptConfig  `json:"script,omitempty"`
 		Tags        Tags           `json:"tags,omitempty"`
@@ -37,14 +37,14 @@ type (
 		hashOnce sync.Once
 	}
 
-	// HTTPConfig configures HTTP-based step execution
+	// HTTPConfig configures HTTP-based Step execution
 	HTTPConfig struct {
 		Invoke     HTTPAction  `json:"invoke"`
 		Compensate *HTTPAction `json:"compensate,omitempty"`
 		Health     string      `json:"health,omitempty"`
 	}
 
-	// HTTPAction configures a single callable endpoint on a step's service
+	// HTTPAction configures a single callable endpoint on a Step's service
 	HTTPAction struct {
 		Method   string     `json:"method,omitempty"`
 		Endpoint string     `json:"endpoint"`
@@ -52,7 +52,7 @@ type (
 		Mode     ActionMode `json:"mode,omitempty"`
 	}
 
-	// Matcher evaluates a match script against one candidate value
+	// Matcher evaluates a Match script against one candidate value
 	Matcher func(*ScriptConfig, any) (bool, error)
 
 	// ScriptConfig pairs a Script Step body or expression with its language
@@ -61,13 +61,13 @@ type (
 		Source   string `json:"source"`
 	}
 
-	// FlowConfig configures flow-based step execution
+	// FlowConfig configures flow-based Step execution
 	FlowConfig struct {
 		Goals   Goals   `json:"goals"`
 		SpaceID SpaceID `json:"space_id,omitempty"`
 	}
 
-	// WorkConfig configures retry and parallelism behavior for steps with multiple work items
+	// WorkConfig configures retry and parallelism behavior for Steps with multiple Work Items
 	WorkConfig struct {
 		BackoffType string `json:"backoff_type,omitempty"`
 		MaxRetries  int    `json:"max_retries,omitempty"`
@@ -77,16 +77,16 @@ type (
 		MemoTTL     int64  `json:"memo_ttl,omitempty"`
 	}
 
-	// StepType defines the execution mode for a step (sync, async, or script)
+	// StepType defines the execution mode for a Step (sync, async, or script)
 	StepType string
 
-	// Handling defines how a step's completed work is retained or reversed
+	// Handling defines how a Step's completed work is retained or reversed
 	Handling string
 
 	// ActionMode defines how an HTTP action reports its result
 	ActionMode string
 
-	// Tags holds optional step metadata for discovery and grouping as a set of opaque strings
+	// Tags holds optional Step metadata for discovery and grouping as a set of opaque strings
 	Tags Slice[string]
 
 	stepHash struct {
@@ -108,7 +108,7 @@ type (
 )
 
 const (
-	// Types a step can take
+	// Types a Step can take
 	StepTypeService StepType = "service"
 	StepTypeScript  StepType = "script"
 	StepTypeFlow    StepType = "flow"
@@ -123,7 +123,7 @@ const (
 	BackoffTypeLinear      = "linear"
 	BackoffTypeExponential = "exponential"
 
-	// Handling a step can request
+	// Handling a Step can request
 	HandlingStandard    Handling = "standard"
 	HandlingMemoized    Handling = "memoized"
 	HandlingCompensated Handling = "compensated"
@@ -201,7 +201,7 @@ var (
 	endpointParamPattern = regexp.MustCompile(`\{([^{}]+)\}`)
 )
 
-// Validate checks if the step configuration is valid
+// Validate checks if the Step configuration is valid
 func (s *Step) Validate() error {
 	if err := s.ValidateStructure(); err != nil {
 		return err
@@ -228,7 +228,7 @@ func (s *Step) ValidateStructure() error {
 	)
 }
 
-// Copy returns a shallow copy of the step without copying internal cache state
+// Copy returns a shallow copy of the Step without copying internal cache state
 func (s *Step) Copy() *Step {
 	return &Step{
 		Predicate:   s.Predicate,
@@ -247,7 +247,7 @@ func (s *Step) Copy() *Step {
 	}
 }
 
-// Sanitized returns the step, or a copy with its ID and every ID it references sanitized
+// Sanitized returns the Step, or a copy with its ID and every ID it references sanitized
 func (s *Step) Sanitized() *Step {
 	if s == nil {
 		return &Step{}
@@ -265,7 +265,7 @@ func (s *Step) Sanitized() *Step {
 	return res
 }
 
-// WithWorkDefaults returns a copy of the step with zero-valued work fields filled in from defaults
+// WithWorkDefaults returns a copy of the Step with zero-valued work fields filled in from defaults
 func (s *Step) WithWorkDefaults(defaults *WorkConfig) *Step {
 	res := s.Copy()
 	res.WorkConfig = s.WorkConfig.WithDefaults(defaults)
@@ -293,7 +293,7 @@ func (c *WorkConfig) WithDefaults(defaults *WorkConfig) *WorkConfig {
 	return work
 }
 
-// CanCompensate returns true if the step has compensation configured
+// CanCompensate returns true if the Step has compensation configured
 func (s *Step) CanCompensate() bool {
 	return s.DefaultedHandling() == HandlingCompensated
 }
@@ -327,7 +327,7 @@ func (s *Step) SortedArgNames() []string {
 	return all
 }
 
-// MultiArgNames returns names of attributes that support multiple work items (for_each)
+// MultiArgNames returns names of Attributes that support multiple Work Items (for_each)
 func (s *Step) MultiArgNames() []Name {
 	var names []Name
 	for name, attr := range s.Attributes {
@@ -369,7 +369,7 @@ func (s *Step) MappedName(name Name) (Name, bool) {
 	return name, false
 }
 
-// Equal returns true if two steps are equal
+// Equal returns true if two Steps are equal
 func (s *Step) Equal(other *Step) bool {
 	if s == other {
 		return true
@@ -389,7 +389,7 @@ func (s *Step) Equal(other *Step) bool {
 	return sameIdentity && sameAction && sameWork && sameContent
 }
 
-// HashKey computes a deterministic SHA256 hash key of the functional parts of the step definition.
+// HashKey computes a deterministic SHA256 hash key of the functional parts of the Step definition.
 // Excludes ID, Name, and Tags (non-functional metadata)
 func (s *Step) HashKey() (string, error) {
 	s.hashOnce.Do(func() {
@@ -466,14 +466,14 @@ func (c *ScriptConfig) Equal(other *ScriptConfig) bool {
 	return c.Language == other.Language && c.Source == other.Source
 }
 
-// WithGoals returns a copy of the flow config with the provided goals
+// WithGoals returns a copy of the Flow config with the provided Goals
 func (c *FlowConfig) WithGoals(goals Goals) *FlowConfig {
 	res := util.MutableCopy(c)
 	res.Goals = goals
 	return res
 }
 
-// Sanitized returns the flow config, or a copy with its goal and Space IDs sanitized
+// Sanitized returns the Flow config, or a copy with its Goal and Space IDs sanitized
 func (c *FlowConfig) Sanitized() *FlowConfig {
 	if c == nil {
 		return nil
@@ -489,7 +489,7 @@ func (c *FlowConfig) Sanitized() *FlowConfig {
 	}
 }
 
-// Equal returns true if two flow configs are equal
+// Equal returns true if two Flow configs are equal
 func (c *FlowConfig) Equal(other *FlowConfig) bool {
 	if c == other {
 		return true

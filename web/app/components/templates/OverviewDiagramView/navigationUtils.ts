@@ -19,7 +19,7 @@ export function groupNodesByLevel(
     levels.get(level)!.push({ id: node.id, y: node.position.y });
   });
 
-  // Sort steps within each level by Y position
+  // Sort Steps within each level by Y position
   levels.forEach((steps) => {
     steps.sort((a, b) => a.y - b.y);
   });
@@ -52,7 +52,7 @@ export function findNextStepInDirection(
   stepsByLevel: Map<number, LevelStep[]>,
   levelWidth: number = 400
 ): string | null {
-  // If no current step, return first step in first level
+  // If no current Step, return first Step in first level
   if (!currentStepId) {
     const firstLevel = Math.min(...Array.from(stepsByLevel.keys()));
     const stepsInLevel = stepsByLevel.get(firstLevel);
@@ -84,7 +84,7 @@ export function findNextStepInDirection(
       return null;
     }
     case "left": {
-      // Move to previous level, closest step by Y position
+      // Move to previous level, closest Step by Y position
       const prevLevel = currentLevel - 1;
       const prevLevelSteps = stepsByLevel.get(prevLevel);
       if (!prevLevelSteps || prevLevelSteps.length === 0) return null;
@@ -92,7 +92,7 @@ export function findNextStepInDirection(
       return findClosestStepInLevel(currentNode.position.y, prevLevelSteps);
     }
     case "right": {
-      // Move to next level, closest step by Y position
+      // Move to next level, closest Step by Y position
       const nextLevel = currentLevel + 1;
       const nextLevelSteps = stepsByLevel.get(nextLevel);
       if (!nextLevelSteps || nextLevelSteps.length === 0) return null;

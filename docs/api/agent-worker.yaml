@@ -3,7 +3,7 @@ info:
   title: Argyll Agent Worker Contract
   version: "1"
   description: |
-    An agent worker runs the attempts of `agent` steps for the providers it
+    An Agent worker runs the attempts of `agent` Steps for the providers it
     serves. The engine POSTs one attempt to `/invoke`, and the worker answers
     with a quick 2xx. When the attempt ends, the worker POSTs a JSON outcome
     envelope to the URL in `Argyll-Webhook-URL`.
@@ -243,7 +243,7 @@ components:
         - timeout
       properties:
         step:
-          description: The Agent Step definition from the flow's execution plan
+          description: The Agent Step definition from the Flow's Execution Plan
           allOf:
             - $ref: "./engine-api.yaml#/components/schemas/StepRegistration"
             - type: object

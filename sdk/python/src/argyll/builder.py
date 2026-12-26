@@ -1,4 +1,4 @@
-"""Builder pattern for creating steps and flows."""
+"""Builder pattern for creating Steps and Flows."""
 
 import copy
 import re
@@ -53,7 +53,7 @@ def _to_kebab_case(s: str) -> str:
 
 
 class StepBuilder:
-    """Immutable builder for creating step definitions."""
+    """Immutable builder for creating Step definitions."""
 
     def __init__(self, client: "Client", name: str = "") -> None:
         self._client = client
@@ -71,31 +71,31 @@ class StepBuilder:
         self._handling = Handling.STANDARD
 
     def _copy(self, **kwargs: Any) -> "StepBuilder":
-        """Create a copy with updated attributes."""
+        """Create a copy with updated Attributes."""
         result = copy.copy(self)
         for key, value in kwargs.items():
             setattr(result, key, value)
         return result
 
     def with_id(self, step_id: StepID) -> "StepBuilder":
-        """Set custom step ID."""
+        """Set custom Step ID."""
         return self._copy(_id=step_id)
 
     def with_name(self, name: str) -> "StepBuilder":
-        """Set step name (auto-generates ID if unset)."""
+        """Set Step name (auto-generates ID if unset)."""
         updates = {"_name": name}
         if not self._id and name:
             updates["_id"] = _to_kebab_case(name)
         return self._copy(**updates)
 
     def required(self, name: str) -> "StepBuilder":
-        """Add required input attribute."""
+        """Add required input Attribute."""
         new_attrs = dict(self._attributes)
         new_attrs[name] = AttributeSpec(role=AttributeRole.REQUIRED)
         return self._copy(_attributes=new_attrs)
 
     def optional(self, name: str, default: str) -> "StepBuilder":
-        """Add optional input attribute with default value."""
+        """Add optional input Attribute with default value."""
         new_attrs = dict(self._attributes)
         new_attrs[name] = AttributeSpec(
             role=AttributeRole.OPTIONAL,
@@ -104,7 +104,7 @@ class StepBuilder:
         return self._copy(_attributes=new_attrs)
 
     def const(self, name: str, value: str) -> "StepBuilder":
-        """Add const input attribute with fixed value."""
+        """Add const input Attribute with fixed value."""
         new_attrs = dict(self._attributes)
         new_attrs[name] = AttributeSpec(
             role=AttributeRole.CONST,
@@ -113,7 +113,7 @@ class StepBuilder:
         return self._copy(_attributes=new_attrs)
 
     def meta(self, name: str, meta_key: str) -> "StepBuilder":
-        """Add meta input attribute drawn from execution metadata."""
+        """Add meta input Attribute drawn from execution metadata."""
         new_attrs = dict(self._attributes)
         new_attrs[name] = AttributeSpec(
             role=AttributeRole.META,
@@ -122,13 +122,13 @@ class StepBuilder:
         return self._copy(_attributes=new_attrs)
 
     def output(self, name: str) -> "StepBuilder":
-        """Declare output attribute."""
+        """Declare output Attribute."""
         new_attrs = dict(self._attributes)
         new_attrs[name] = AttributeSpec(role=AttributeRole.OUTPUT)
         return self._copy(_attributes=new_attrs)
 
     def metric(self, name: str, source: str) -> "StepBuilder":
-        """Add metric attribute selecting a value from the measured work."""
+        """Add Metric Attribute selecting a value from the measured work."""
         new_attrs = dict(self._attributes)
         new_attrs[name] = AttributeSpec(
             role=AttributeRole.METRIC,
@@ -137,7 +137,7 @@ class StepBuilder:
         return self._copy(_attributes=new_attrs)
 
     def with_for_each(self, *names: str) -> "StepBuilder":
-        """Enable array iteration for attributes."""
+        """Enable array iteration for Attributes."""
         new_attrs = dict(self._attributes)
         for name in names:
             if name not in new_attrs:
@@ -156,11 +156,11 @@ class StepBuilder:
         return self._copy(_attributes=new_attrs)
 
     def with_description(self, description: str) -> "StepBuilder":
-        """Set prose describing what the step does."""
+        """Set prose describing what the Step does."""
         return self._copy(_description=description)
 
     def with_tags(self, *tags: str) -> "StepBuilder":
-        """Merge tags into the step's tag set, sorted and deduped."""
+        """Merge tags into the Step's tag set, sorted and deduped."""
         return self._copy(_tags=sorted({*self._tags, *tags}))
 
     def _http_with(self, **overrides: Any) -> "HTTPConfig":
@@ -207,11 +207,11 @@ class StepBuilder:
         return self._copy(_http=self._http_with(health=url))
 
     def with_compensate(self, url: str) -> "StepBuilder":
-        """Set the compensate endpoint and handling for the step."""
+        """Set the compensate endpoint and handling for the Step."""
         return self._with_compensate(endpoint=url)
 
     def with_compensate_method(self, method: str) -> "StepBuilder":
-        """Set the HTTP method used to compensate the step."""
+        """Set the HTTP method used to compensate the Step."""
         return self._with_compensate(method=method.upper())
 
     def with_compensate_timeout(self, ms: int) -> "StepBuilder":
@@ -227,11 +227,11 @@ class StepBuilder:
         return self._copy(_script=script, _type=StepType.SCRIPT)
 
     def with_predicate(self, predicate: str) -> "StepBuilder":
-        """Set the predicate gating the step."""
+        """Set the Predicate gating the Step."""
         return self._copy(_predicate=_expression(predicate))
 
     def with_flow_goals(self, goals: Goals) -> "StepBuilder":
-        """Configure flow step with a chain of fallback goal sets."""
+        """Configure Flow Step with a chain of fallback Goal sets."""
         flow = self._flow or FlowConfig(goals=Goals(steps=[]))
         return self._copy(
             _flow=replace(flow, goals=goals),
@@ -239,7 +239,7 @@ class StepBuilder:
         )
 
     def with_flow_space(self, space_id: str) -> "StepBuilder":
-        """Restrict a child flow to a planning space."""
+        """Restrict a child Flow to a planning Space."""
         flow = self._flow or FlowConfig(goals=Goals(steps=[]))
         return self._copy(
             _flow=replace(flow, space_id=space_id),
@@ -267,7 +267,7 @@ class StepBuilder:
         return self._copy(_handling=handling)
 
     def compensated(self, *names: str) -> "StepBuilder":
-        """Include attributes in compensation requests."""
+        """Include Attributes in compensation requests."""
         new_attrs = dict(self._attributes)
         for name in names:
             if name not in new_attrs:
@@ -302,7 +302,7 @@ class StepBuilder:
         return step
 
     def register(self) -> None:
-        """Build and register step with engine."""
+        """Build and register Step with engine."""
         step = self.build()
         try:
             self._client.register_step(step)
@@ -324,7 +324,7 @@ class StepBuilder:
 
 
 class FlowBuilder:
-    """Immutable builder for creating and starting flows."""
+    """Immutable builder for creating and starting Flows."""
 
     def __init__(self, client: "Client", flow_id: FlowID) -> None:
         self._client = client
@@ -333,18 +333,18 @@ class FlowBuilder:
         self._initial_state: InitArgs = {}
 
     def _copy(self, **kwargs: Any) -> "FlowBuilder":
-        """Create a copy with updated attributes."""
+        """Create a copy with updated Attributes."""
         result = copy.copy(self)
         for key, value in kwargs.items():
             setattr(result, key, value)
         return result
 
     def with_goal(self, step_id: StepID) -> "FlowBuilder":
-        """Add single goal step to the last goal set."""
+        """Add single Goal Step to the last Goal set."""
         return self._copy(_goals=self._goals.with_goal(step_id))
 
     def with_goals(self, goals: Goals) -> "FlowBuilder":
-        """Set the chain of fallback goal sets."""
+        """Set the chain of fallback Goal sets."""
         return self._copy(_goals=goals)
 
     def with_initial_state(self, args: InitArgs) -> "FlowBuilder":
@@ -352,7 +352,7 @@ class FlowBuilder:
         return self._copy(_initial_state=args)
 
     def start(self) -> None:
-        """Execute the flow."""
+        """Execute the Flow."""
         from .errors import FlowError
 
         url = f"{self._client.base_url}/engine/flows"

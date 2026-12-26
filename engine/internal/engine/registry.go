@@ -19,7 +19,7 @@ var (
 	ErrSubFlowGoalInUse = api.NewProblemError(api.ProblemInUse, "goal in use")
 )
 
-// RegisterStep registers a new step with the engine after validating its configuration and checking
+// RegisterStep registers a new Step with the engine after validating its configuration and checking
 // for conflicts
 func (e *Engine) RegisterStep(st *api.Step) error {
 	return e.catalogTx(func(tx *catalogTx) error {
@@ -27,7 +27,7 @@ func (e *Engine) RegisterStep(st *api.Step) error {
 	})
 }
 
-// RegisterSteps registers several steps in one transaction, so a conflict among them leaves the
+// RegisterSteps registers several Steps in one transaction, so a conflict among them leaves the
 // catalog as it was
 func (e *Engine) RegisterSteps(steps ...*api.Step) error {
 	return e.catalogTx(func(tx *catalogTx) error {
@@ -40,14 +40,14 @@ func (e *Engine) RegisterSteps(steps ...*api.Step) error {
 	})
 }
 
-// UpdateStep updates an existing step registration with new configuration after validation
+// UpdateStep updates an existing Step registration with new configuration after validation
 func (e *Engine) UpdateStep(st *api.Step) error {
 	return e.catalogTx(func(tx *catalogTx) error {
 		return tx.update(st)
 	})
 }
 
-// UnregisterStep removes a step from the engine registry
+// UnregisterStep removes a Step from the engine registry
 func (e *Engine) UnregisterStep(sid api.StepID) error {
 	return e.catalogTx(func(tx *catalogTx) error {
 		return tx.remove(sid)
@@ -191,8 +191,8 @@ func (tx *catalogTx) raiseStepUpdatedEvent(st *api.Step) error {
 	})
 }
 
-// raiseStepEvent raises the event and records the step's health in one transaction, so a registered
-// step always has the health it implies
+// raiseStepEvent raises the event and records the Step's health in one transaction, so a registered
+// Step always has the health it implies
 func (tx *catalogTx) raiseStepEvent(st *api.Step, raise func([]api.SpaceID) error) error {
 	cat := tx.ag.Value()
 	spaces, err := tx.matchingSpaceIDs(&cat, st)

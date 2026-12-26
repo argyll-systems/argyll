@@ -29,7 +29,7 @@ type foldCompletedFeedsArgs struct {
 	metrics api.Args
 }
 
-// foldCompletedFeeds folds a just-completed Step's metrics, and its outputs when nothing can
+// foldCompletedFeeds folds a just-completed Step's Metrics, and its outputs when nothing can
 // compensate them, since they are final from this moment
 func (tx *flowTx) foldCompletedFeeds(args foldCompletedFeedsArgs) error {
 	if len(tx.Value().Plan.Feeds) == 0 {
@@ -83,7 +83,7 @@ func (tx *flowTx) foldSettledFeeds() error {
 	return nil
 }
 
-// foldFlowStepMetrics folds a finished flow Step's metrics once every child flow it started has
+// foldFlowStepMetrics folds a finished Flow Step's Metrics once every child Flow it started has
 // deactivated, since only then has every child reported its usage
 func (tx *flowTx) foldFlowStepMetrics(sid api.StepID) error {
 	fl := tx.Value()
@@ -204,7 +204,7 @@ func (e *Engine) evaluateFold(f *api.Feed, args api.Args) (any, error) {
 	return res, nil
 }
 
-// feedFoldStep builds the synthetic Step a fold compiles against, exposing the Feed's current value
+// feedFoldStep builds the synthetic Step a Fold compiles against, exposing the Feed's current value
 // and each of its Attributes
 func feedFoldStep(f *api.Feed) *api.Step {
 	attrs := api.AttributeSpecs{

@@ -15,8 +15,8 @@ func (tx *flowTx) forwardUsage(usage api.Usage) error {
 	return tx.reportParentUsage()
 }
 
-// reportParentUsage carries a terminal flow's usage total to the parent work item it already
-// settled, so usage arriving after the flow's outcome still reaches its parent
+// reportParentUsage carries a terminal Flow's usage total to the parent Work Item it already
+// settled, so usage arriving after the Flow's outcome still reaches its parent
 func (tx *flowTx) reportParentUsage() error {
 	fl := tx.Value()
 	if !policy.FlowTerminal(fl.Status) {
@@ -52,8 +52,8 @@ func (tx *flowTx) reportUsage(target *parentWork, usage api.Usage) error {
 	return tx.reportParentUsage()
 }
 
-// flowUsage sums the usage every work item of a flow reported, which for a flow step's work item
-// already holds its own child flow's usage
+// flowUsage sums the usage every Work Item of a Flow reported, which for a Flow Step's Work Item
+// already holds its own child Flow's usage
 func flowUsage(fl *api.FlowState) api.Usage {
 	var res api.Usage
 	for _, ex := range fl.Executions {

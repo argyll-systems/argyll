@@ -90,7 +90,7 @@ auth:
     jwksUrl: ""
     # Where the web UI signs in. Defaults to the issuer
     authority: ""
-    # Token URL for the engine and agent worker service accounts
+    # Token URL for the engine and Agent worker service accounts
     tokenUrl: ""
     # Secret with engine-client-id, engine-client-secret, agent-client-id, agent-client-secret
     existingSecret: ""

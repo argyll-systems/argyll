@@ -503,7 +503,7 @@ func TestMemoizedAgentSchemas(t *testing.T) {
 		assert.NoError(t, env.SeedStartedWork(fs, integer, "work"))
 		assert.NoError(t, env.Engine.CompleteWork(fs, "work", api.Args{"score": 7}, nil))
 
-		// The same schemas reuse the result, and changed schemas send the work to the agent again
+		// The same Schemas reuse the result, and changed Schemas send the work to the agent again
 		assert.NoError(t, env.Engine.StartPlan("same", integer))
 		fl, err := env.Engine.GetFlowState("same")
 		assert.NoError(t, err)

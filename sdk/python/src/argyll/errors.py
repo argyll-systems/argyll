@@ -42,13 +42,13 @@ class WebhookError(ArgyllError):
 
 
 class ResultRejectedError(WebhookError):
-    """Engine discarded the result of an async step."""
+    """Engine discarded the result of an async Step."""
 
     pass
 
 
 class HTTPError(ArgyllError):
-    """Custom HTTP error for step handlers."""
+    """Custom HTTP error for Step handlers."""
 
     def __init__(self, status_code: int, message: str) -> None:
         super().__init__(message)

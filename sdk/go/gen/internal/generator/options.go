@@ -17,7 +17,7 @@ type (
 	}
 
 	// Head is the leading value of a tag or directive, the name it declares and the `(in) -> (out)`
-	// attribute spec only a wrap accepts
+	// Attribute spec only a wrap accepts
 	Head struct {
 		Name  string
 		Attrs string
@@ -34,7 +34,7 @@ var (
 	ErrBadOption = errors.New("invalid argyll option")
 )
 
-// SplitHead divides the leading value into the name and attribute spec its caller allows
+// SplitHead divides the leading value into the name and Attribute spec its caller allows
 func SplitHead(text string) Head {
 	cut := len(text)
 	if i := strings.Index(text, "("); i >= 0 {

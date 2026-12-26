@@ -13,7 +13,7 @@ import (
 
 type (
 	// Options configures an embedded Engine. A nil Config uses the defaults, and a nil Handlers map
-	// installs the standard handlers, which reject async HTTP steps
+	// installs the standard handlers, which reject async HTTP Steps
 	Options struct {
 		Backend  OpenBackend
 		Config   *config.Config

@@ -10,7 +10,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util/call"
 )
 
-// CompleteWork marks a work item as successfully completed with the given output values and the
+// CompleteWork marks a Work Item as successfully completed with the given output values and the
 // usage its attempt reported
 func (e *Engine) CompleteWork(
 	fs api.FlowStep, tkn api.Token, outputs api.Args, usage api.Usage,
@@ -23,7 +23,7 @@ func (e *Engine) CompleteWork(
 	})
 }
 
-// FailWork marks a work item as failed with the error that ended it and the usage its attempt
+// FailWork marks a Work Item as failed with the error that ended it and the usage its attempt
 // reported
 func (e *Engine) FailWork(fs api.FlowStep, tkn api.Token, cause error, usage api.Usage) error {
 	return e.flowTx(fs.FlowID, func(tx *flowTx) error {
@@ -34,7 +34,7 @@ func (e *Engine) FailWork(fs api.FlowStep, tkn api.Token, cause error, usage api
 	})
 }
 
-// RetryWork marks a work item as not completed with the error that interrupted it and the usage
+// RetryWork marks a Work Item as not completed with the error that interrupted it and the usage
 // its attempt reported, leaving its retry settings to try again
 func (e *Engine) RetryWork(fs api.FlowStep, tkn api.Token, cause error, usage api.Usage) error {
 	return e.flowTx(fs.FlowID, func(tx *flowTx) error {

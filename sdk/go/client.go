@@ -16,15 +16,15 @@ import (
 )
 
 type (
-	// Client provides functionality for interacting with the orchestrator API, including step
-	// registration, flow management, and state queries
+	// Client provides functionality for interacting with the orchestrator API, including Step
+	// registration, Flow management, and state queries
 	Client struct {
 		httpClient *http.Client
 		baseURL    string
 		token      string
 	}
 
-	// FlowClient provides access to a specific flow
+	// FlowClient provides access to a specific Flow
 	FlowClient struct {
 		*Client
 		flowID api.FlowID
@@ -41,7 +41,7 @@ type (
 )
 
 const (
-	// DefaultStepPort is the port a step server listens on when STEP_PORT is unset
+	// DefaultStepPort is the port a Step server listens on when STEP_PORT is unset
 	DefaultStepPort = 8081
 
 	routeSteps   = "/engine/steps"
@@ -78,7 +78,7 @@ func (c *Client) WithToken(token string) *Client {
 	return c
 }
 
-// ListSteps retrieves all registered steps from the orchestrator
+// ListSteps retrieves all registered Steps from the orchestrator
 func (c *Client) ListSteps(ctx context.Context) (*api.StepsListResponse, error) {
 	var result api.StepsListResponse
 	err := c.doHTTPRequest(ctx, httpRequest{
@@ -94,7 +94,7 @@ func (c *Client) ListSteps(ctx context.Context) (*api.StepsListResponse, error) 
 	return &result, nil
 }
 
-// Flow returns a client for accessing a specific flow
+// Flow returns a client for accessing a specific Flow
 func (c *Client) Flow(id api.FlowID) *FlowClient {
 	return &FlowClient{
 		Client: c,
@@ -102,7 +102,7 @@ func (c *Client) Flow(id api.FlowID) *FlowClient {
 	}
 }
 
-// GetState retrieves the current state of the flow
+// GetState retrieves the current state of the Flow
 func (c *FlowClient) GetState(ctx context.Context) (api.FlowState, error) {
 	var result api.FlowState
 	err := c.doHTTPRequest(ctx, httpRequest{
@@ -118,7 +118,7 @@ func (c *FlowClient) GetState(ctx context.Context) (api.FlowState, error) {
 	return result, nil
 }
 
-// GetStatus retrieves the current status of the flow
+// GetStatus retrieves the current status of the Flow
 func (c *FlowClient) GetStatus(ctx context.Context) (*api.FlowStatusResponse, error) {
 	var result api.FlowStatusResponse
 	err := c.doHTTPRequest(ctx, httpRequest{
@@ -134,12 +134,12 @@ func (c *FlowClient) GetStatus(ctx context.Context) (*api.FlowStatusResponse, er
 	return &result, nil
 }
 
-// FlowID returns the flow ID for this client
+// FlowID returns the Flow ID for this client
 func (c *FlowClient) FlowID() api.FlowID {
 	return c.flowID
 }
 
-// RegisterStep registers a step, updating an existing registration on conflict and retrying
+// RegisterStep registers a Step, updating an existing registration on conflict and retrying
 // transient failures
 func (c *Client) RegisterStep(ctx context.Context, st *api.Step) error {
 	return retryRegistration(ctx, ErrStepRegistration, func() error {

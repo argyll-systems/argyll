@@ -38,7 +38,7 @@ curl -X POST "$ARGYLL_URL/engine/flows" \
   }'
 ```
 
-`goals` is a chain of fallback goal sets: every one of `steps` must succeed, and the set in `else` is attempted only when `steps` becomes impossible, reusing the work already done. The Goal pulls in customer resolution, inventory lookup, order creation, stock reservation, and async payment processing through their Attribute dependencies. Payment completion takes approximately 5–15 seconds.
+`goals` is a chain of fallback Goal sets: every one of `steps` must succeed, and the set in `else` is attempted only when `steps` becomes impossible, reusing the work already done. The Goal pulls in customer resolution, inventory lookup, order creation, stock reservation, and async payment processing through their Attribute dependencies. Payment completion takes approximately 5–15 seconds.
 
 Inspect the Flow through the UI at `$ARGYLL_URL` or the API:
 

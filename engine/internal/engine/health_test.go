@@ -672,7 +672,7 @@ func TestResolveHealthBaseWins(t *testing.T) {
 			st.ID: {Status: api.HealthHealthy},
 		}
 
-		// A node has reported on this step, so no handler is consulted
+		// A node has reported on this Step, so no handler is consulted
 		h := eng.ResolveHealth(helpers.Matcher(), &cat, base)
 		if assert.Contains(t, h, st.ID) {
 			assert.Equal(t, api.HealthHealthy, h[st.ID].Status)

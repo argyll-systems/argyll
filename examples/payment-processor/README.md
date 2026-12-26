@@ -1,6 +1,6 @@
 # Payment Processor (Python)
 
-Async payment processor step example using the Argyll Python SDK.
+Async payment processor Step example using the Argyll Python SDK.
 
 ## Features
 
@@ -52,7 +52,7 @@ python main.py
 
 ## Example Usage
 
-The payment processor is designed to work in a flow with order creation:
+The payment processor is designed to work in a Flow with order creation:
 
 ```python
 from argyll import Client, Goals

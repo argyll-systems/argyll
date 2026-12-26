@@ -12,7 +12,7 @@ interface GoalSetLineProps extends GoalSetLineOptions {
 }
 
 // GoalSetLine edits one AND-set. Its suggestions exclude only the Steps
-// upstream of goals on this line, never those of other OR lines
+// upstream of Goals on this line, never those of other OR lines
 const GoalSetLine: React.FC<GoalSetLineProps> = ({ t, ...options }) => {
   const { draft, suggestionIds, goals, handleDraftChange, handleRemove } =
     useGoalSetLine(options);

@@ -33,7 +33,7 @@ func (s *Server) collectExistingSteps(
 	loaded, err := s.currentSteps(ctx)
 	if err != nil {
 		return res, []string{
-			"could not load registered steps from engine; analysis uses provided steps only",
+			"could not load registered Steps from engine; analysis uses provided Steps only",
 		}
 	}
 

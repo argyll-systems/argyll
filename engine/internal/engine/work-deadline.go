@@ -52,7 +52,7 @@ func (e *Engine) defaultWorkTimeout() time.Duration {
 	return time.Duration(e.config.StepTimeout) * time.Millisecond
 }
 
-// recoverInFlightWork bounds every in-flight attempt with the deadline its step implies, so an
+// recoverInFlightWork bounds every in-flight attempt with the deadline its Step implies, so an
 // attempt outlives the node that claimed it
 func (tx *flowTx) recoverInFlightWork(fl api.FlowState) error {
 	for sid, ex := range fl.Executions {

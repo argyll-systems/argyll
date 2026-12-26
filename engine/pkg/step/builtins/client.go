@@ -52,8 +52,8 @@ func NewHTTPClient(timeout time.Duration) Client {
 	}
 }
 
-// Invoke sends an HTTP POST request to the step's endpoint with the provided arguments and
-// metadata, returning the step's output arguments or an error
+// Invoke sends an HTTP POST request to the Step's endpoint with the provided arguments and
+// metadata, returning the Step's output arguments or an error
 func (c *httpClient) Invoke(st *api.Step, args api.Args, meta api.Metadata) (api.Args, error) {
 	if st.HTTP == nil {
 		return nil, fmt.Errorf("%w: %s", ErrNoHTTPConfig, st.ID)
@@ -74,7 +74,7 @@ func (c *httpClient) Invoke(st *api.Step, args api.Args, meta api.Metadata) (api
 	return parseResponse(st, respBody)
 }
 
-// Compensate sends selected work attributes to the compensate endpoint
+// Compensate sends selected work Attributes to the compensate endpoint
 func (c *httpClient) Compensate(st *api.Step, args api.Args, meta api.Metadata) error {
 	if st.HTTP == nil || st.HTTP.Compensate == nil {
 		return fmt.Errorf("%w: %s", ErrNoHTTPConfig, st.ID)

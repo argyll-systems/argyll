@@ -95,7 +95,7 @@ func (tx *flowTx) memoDeadline(st *api.Step) time.Time {
 	return tx.Now().Add(time.Duration(ttl) * time.Millisecond)
 }
 
-// memoPath keys a memoized result by Step and inputs. An agent's schemas shape what its model sees,
+// memoPath keys a memoized result by Step and inputs. An agent's Schemas shape what its model sees,
 // so they key its results too
 func memoPath(st *api.Step, inputs api.Args, schemas api.Schemas) ([]string, error) {
 	stepKey, err := st.HashKey()

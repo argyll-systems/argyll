@@ -10,7 +10,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/log"
 )
 
-// Mapper evaluates attribute mappings through the engine script registry
+// Mapper evaluates Attribute Mappings through the engine script registry
 type Mapper struct {
 	engine *Engine
 }
@@ -19,14 +19,14 @@ var (
 	ErrInvalidMapping = errors.New("invalid mapping")
 )
 
-// NewMapper creates a mapping evaluator bound to an engine
+// NewMapper creates a Mapping evaluator bound to an engine
 func NewMapper(engine *Engine) *Mapper {
 	return &Mapper{
 		engine: engine,
 	}
 }
 
-// Compile compiles a mapping script for the provided step context
+// Compile compiles a Mapping script for the provided Step context
 func (m *Mapper) Compile(st *api.Step, cfg *api.ScriptConfig) (script.Compiled, error) {
 	if cfg == nil || cfg.Source == "" {
 		return nil, nil
@@ -39,7 +39,7 @@ func (m *Mapper) Compile(st *api.Step, cfg *api.ScriptConfig) (script.Compiled, 
 	return compiled, nil
 }
 
-// MapValue applies a mapping script and normalizes result presence
+// MapValue applies a Mapping script and normalizes result presence
 func (m *Mapper) MapValue(
 	st *api.Step, name api.Name, cfg *api.ScriptConfig, value any,
 ) (any, bool) {
@@ -64,7 +64,7 @@ func (m *Mapper) MapValue(
 	return result, true
 }
 
-// MapInput maps a step input value and falls back to original value
+// MapInput maps a Step input value and falls back to original value
 func (m *Mapper) MapInput(st *api.Step, name api.Name, attr *api.AttributeSpec, value any) any {
 	mapping := attr.Mapping()
 	if mapping == nil || mapping.Selector == nil {
@@ -85,7 +85,7 @@ func (m *Mapper) MapInput(st *api.Step, name api.Name, attr *api.AttributeSpec, 
 	return value
 }
 
-// MapOutputs maps raw step outputs to declared output attributes
+// MapOutputs maps raw Step outputs to declared output Attributes
 func (m *Mapper) MapOutputs(st *api.Step, outputs api.Args) api.Args {
 	res := api.Args{}
 	for name, attr := range st.Attributes {

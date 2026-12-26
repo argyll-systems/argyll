@@ -48,7 +48,7 @@ type (
 	}
 )
 
-// FeedCurrent names the current value inside a fold script
+// FeedCurrent names the current value inside a Fold script
 const FeedCurrent = Name("feed")
 
 var (
@@ -61,13 +61,13 @@ var (
 	ErrFeedAttributeEmpty    = errors.New("feed attribute empty")
 	ErrFeedAttributeReserved = errors.New("feed attribute uses reserved name")
 	ErrFeedAttributeRepeated = errors.New("feed attribute repeated")
-	ErrFeedAttributeUnknown  = errors.New("feed attribute is no Step output or metric")
+	ErrFeedAttributeUnknown  = errors.New("feed attribute is no step output or metric")
 	ErrFeedNotFound          = NewProblemError(ProblemNotFound, "feed not found")
 	ErrFeedExists            = NewProblemError(ProblemExists, "feed exists")
 	ErrInvalidFeed           = NewProblemError(ProblemInvalid, "invalid feed")
 )
 
-// Validate checks the definition's shape. The fold's syntax is left to the script registry, and
+// Validate checks the definition's shape. The Fold's syntax is left to the script registry, and
 // the Space to the Catalog
 func (f *Feed) Validate() error {
 	if err := f.validateShape(); err != nil {
@@ -91,7 +91,7 @@ func (f *Feed) Equal(other *Feed) bool {
 		f.Fold.Equal(other.Fold)
 }
 
-// Version hashes the seed, fold, Attributes, and Space of a definition. The Attributes are sorted,
+// Version hashes the Seed, Fold, Attributes, and Space of a definition. The Attributes are sorted,
 // so their order never starts a new value
 func (f *Feed) Version() string {
 	// The hash holds only strings, which always marshal
@@ -104,7 +104,7 @@ func (f *Feed) Version() string {
 	return sha256Hex(string(data))
 }
 
-// SeedValue returns the parsed seed
+// SeedValue returns the parsed Seed
 func (f *Feed) SeedValue() (any, error) {
 	var res any
 	if err := json.Unmarshal([]byte(f.Seed), &res); err != nil {
@@ -113,7 +113,7 @@ func (f *Feed) SeedValue() (any, error) {
 	return res, nil
 }
 
-// Folds reports whether a Step's outputs or metrics feed this Feed, given the Steps its Space
+// Folds reports whether a Step's outputs or Metrics feed this Feed, given the Steps its Space
 // selects
 func (f *Feed) Folds(st *Step, selected []StepID) bool {
 	if f.SpaceID != NoSpace && !slices.Contains(selected, st.ID) {

@@ -294,7 +294,7 @@ func TestLateResultsAfterFlowFails(t *testing.T) {
 		}
 		assert.Len(t, tokens, 2)
 
-		// One item fails permanently, which fails the step and the flow while the other is still
+		// One item fails permanently, which fails the Step and the Flow while the other is still
 		// awaiting its callback
 		assert.NoError(t, env.Engine.FailWork(fs, tokens[0], errors.New("permanent"), nil))
 		fl, err = env.Engine.GetFlowState(id)
@@ -316,7 +316,7 @@ func TestLateResultsAfterFlowFails(t *testing.T) {
 
 // TestSideEffectRunsOnceUnderConflict proves a command body that re-runs on an
 // optimistic-concurrency conflict still performs its side effect once. The side effect here is the
-// next item of a serial step, started in that command
+// next item of a serial Step, started in that command
 func TestSideEffectRunsOnceUnderConflict(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())

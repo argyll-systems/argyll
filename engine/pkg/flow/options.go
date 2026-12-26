@@ -6,13 +6,13 @@ import (
 )
 
 type (
-	// Options contains optional parameters for starting a flow
+	// Options contains optional parameters for starting a Flow
 	Options struct {
 		Metadata api.Metadata
 		Tags     api.Tags
 	}
 
-	// Applier mutates the Options a flow starts with
+	// Applier mutates the Options a Flow starts with
 	Applier = call.Applier[*Options]
 )
 
@@ -24,14 +24,14 @@ var Defaults = call.Defaults(func() *Options {
 	}
 })
 
-// WithMetadata sets the flow metadata
+// WithMetadata sets the Flow metadata
 func WithMetadata(meta api.Metadata) Applier {
 	return func(opt *Options) {
 		opt.Metadata = meta
 	}
 }
 
-// WithParent annotates flow metadata with the parent work item context
+// WithParent annotates Flow metadata with the parent Work Item context
 func WithParent(parent api.FlowStep, tkn api.Token) Applier {
 	return func(opt *Options) {
 		opt.Metadata = opt.Metadata.Apply(api.Metadata{
@@ -42,7 +42,7 @@ func WithParent(parent api.FlowStep, tkn api.Token) Applier {
 	}
 }
 
-// WithTags sets the flow tags
+// WithTags sets the Flow tags
 func WithTags(tags api.Tags) Applier {
 	return func(opt *Options) {
 		opt.Tags = tags

@@ -353,7 +353,7 @@ func (b *deadlineConflictBackend) Append(reqs ...timebox.AppendRequest) error {
 	return b.Backend.Append(reqs...)
 }
 
-// newDeadlineStep builds an async step whose callback deadline is short enough to expire in a test
+// newDeadlineStep builds an async Step whose callback deadline is short enough to expire in a test
 func newDeadlineStep(id api.StepID) *api.Step {
 	st := helpers.NewSimpleStep(id)
 	st.HTTP.Invoke.Mode = api.ActionModeAsync
