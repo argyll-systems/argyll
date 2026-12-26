@@ -67,6 +67,7 @@ var (
 	ErrCyclicValue     = errors.New("cyclic value")
 )
 
+// Codecs for the built-in scalar types
 var (
 	String  = Text[string]()
 	Bool    = Boolean[bool]()

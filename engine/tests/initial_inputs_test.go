@@ -18,7 +18,9 @@ func TestInitialFlowInputs(t *testing.T) {
 		assert.NoError(t, env.Engine.Start())
 
 		// No step produces initialValue or configValue, so both must arrive as initial flow inputs
-		stepA := helpers.NewTestStepWithArgs([]api.Name{"initialValue", "configValue"}, nil)
+		stepA := helpers.NewTestStepWithArgs(helpers.StepArgs{
+			Required: []api.Name{"initialValue", "configValue"},
+		})
 		stepA.ID = "step-a"
 		stepA.Attributes["result"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
@@ -85,7 +87,7 @@ func TestInitialFlowInputs(t *testing.T) {
 
 func TestRequiredInputsMissing(t *testing.T) {
 	helpers.WithStartedEngine(t, func(eng *engine.Engine) {
-		st := helpers.NewTestStepWithArgs([]api.Name{"customer_id"}, nil)
+		st := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"customer_id"}})
 		st.ID = "requires-input"
 		st.Attributes["result"] = &api.AttributeSpec{
 			Role: api.RoleOutput,

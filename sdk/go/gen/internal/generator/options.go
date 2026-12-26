@@ -49,10 +49,9 @@ func SplitHead(text string) Head {
 	}
 }
 
-// ParseOptions splits a tag or a directive into the leading value naming the thing and the
-// semicolon separated key:value options configuring it. A leading segment keyed by a property is
-// an option, and any other leading segment is the value, so a qualified name such as
-// urn:acme:billing/order can lead
+// ParseOptions splits a tag or directive into the leading value naming the thing and the semicolon
+// separated key:value options configuring it. A leading segment keyed by a property is an option,
+// and any other is the value, so a qualified name such as urn:acme:billing/order can lead
 func ParseOptions(text string) (string, Options, error) {
 	head, rest, _ := strings.Cut(text, optionSeparator)
 	if key, _, ok := strings.Cut(head, optionAssign); ok && isProp(strings.TrimSpace(key)) {

@@ -11,15 +11,22 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
-type stepDiff struct {
-	Current  *api.Step      `json:"current,omitempty"`
-	Proposed *api.Step      `json:"proposed,omitempty"`
-	Diff     map[string]any `json:"diff,omitempty"`
-	ID       api.StepID     `json:"id"`
-	Action   string         `json:"action"`
-	Reason   string         `json:"reason"`
-	Fields   []string       `json:"fields,omitempty"`
-}
+type (
+	stepDiff struct {
+		Current  *api.Step      `json:"current,omitempty"`
+		Proposed *api.Step      `json:"proposed,omitempty"`
+		Diff     map[string]any `json:"diff,omitempty"`
+		ID       api.StepID     `json:"id"`
+		Action   string         `json:"action"`
+		Reason   string         `json:"reason"`
+		Fields   []string       `json:"fields,omitempty"`
+	}
+
+	applyProgress struct {
+		applied []map[string]any
+		skipped []map[string]any
+	}
+)
 
 func (s *Server) diffProposedSteps(
 	ctx context.Context, args diffProposedStepsArgs,
@@ -65,17 +72,16 @@ func (s *Server) applyProposedSteps(
 		return nil, err
 	}
 
-	var applied []map[string]any
-	var skipped []map[string]any
+	var progress applyProgress
 	var appliedProposed []*api.Step
 	for i, d := range diffs {
 		switch d.Action {
 		case "create":
 			res, err := s.httpPost(ctx, "/engine/steps", d.Proposed)
 			if err != nil {
-				return applyFailure(applied, skipped, diffs[i:], err), err
+				return progress.failure(diffs[i:], err), err
 			}
-			applied = append(applied, map[string]any{
+			progress.applied = append(progress.applied, map[string]any{
 				"id":       d.ID,
 				"action":   "create",
 				"response": res,
@@ -83,7 +89,7 @@ func (s *Server) applyProposedSteps(
 			appliedProposed = append(appliedProposed, d.Proposed)
 		case "update":
 			if args.SkipUpdates {
-				skipped = append(skipped, map[string]any{
+				progress.skipped = append(progress.skipped, map[string]any{
 					"id":     d.ID,
 					"action": "update",
 					"reason": "updates disabled for this apply call",
@@ -93,9 +99,9 @@ func (s *Server) applyProposedSteps(
 			}
 			res, err := s.httpPut(ctx, "/engine/steps/"+url.PathEscape(string(d.ID)), d.Proposed)
 			if err != nil {
-				return applyFailure(applied, skipped, diffs[i:], err), err
+				return progress.failure(diffs[i:], err), err
 			}
-			applied = append(applied, map[string]any{
+			progress.applied = append(progress.applied, map[string]any{
 				"id":       d.ID,
 				"action":   "update",
 				"fields":   d.Fields,
@@ -103,7 +109,7 @@ func (s *Server) applyProposedSteps(
 			})
 			appliedProposed = append(appliedProposed, d.Proposed)
 		default:
-			skipped = append(skipped, map[string]any{
+			progress.skipped = append(progress.skipped, map[string]any{
 				"id":     d.ID,
 				"action": d.Action,
 				"reason": d.Reason,
@@ -113,7 +119,7 @@ func (s *Server) applyProposedSteps(
 
 	verification, err := s.verifyAppliedSteps(ctx, appliedProposed)
 	if err != nil {
-		return applyFailure(applied, skipped, nil, err), err
+		return progress.failure(nil, err), err
 	}
 
 	return map[string]any{
@@ -122,13 +128,13 @@ func (s *Server) applyProposedSteps(
 			"create":              counts["create"],
 			"update":              counts["update"],
 			"skip":                counts["skip"],
-			"applied":             len(applied),
-			"skipped":             len(skipped),
+			"applied":             len(progress.applied),
+			"skipped":             len(progress.skipped),
 			"verification_status": verification.Status,
 			"verification_issues": len(verification.Issues),
 		},
-		"applied_steps": applied,
-		"skipped_steps": skipped,
+		"applied_steps": progress.applied,
+		"skipped_steps": progress.skipped,
 		"verification":  verification,
 	}, nil
 }
@@ -154,18 +160,6 @@ func (s *Server) verifyAppliedSteps(
 		return semanticVerification{}, err
 	}
 	return verifyAppliedSemantics(semantic, current), nil
-}
-
-func decodeStep(fields map[string]any) (*api.Step, error) {
-	raw, err := json.Marshal(fields)
-	if err != nil {
-		return nil, err
-	}
-	var st api.Step
-	if err := json.Unmarshal(raw, &st); err != nil {
-		return nil, err
-	}
-	return &st, nil
 }
 
 func (s *Server) currentSteps(ctx context.Context) (map[api.StepID]map[string]any, error) {
@@ -195,6 +189,36 @@ func (s *Server) currentSteps(ctx context.Context) (map[api.StepID]map[string]an
 	return current, nil
 }
 
+func (p applyProgress) failure(remaining []stepDiff, err error) map[string]any {
+	res := map[string]any{
+		"error":               err.Error(),
+		"applied_steps":       p.applied,
+		"skipped_steps":       p.skipped,
+		"verification_status": "unknown",
+		"note": "No rollback; a failed request may have committed. " +
+			"Read the catalog before retrying",
+	}
+	if len(remaining) != 0 {
+		res["failed_step"] = remaining[0]
+		res["pending_steps"] = remaining[1:]
+	} else {
+		res["phase"] = "verification"
+	}
+	return res
+}
+
+func decodeStep(fields map[string]any) (*api.Step, error) {
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return nil, err
+	}
+	var st api.Step
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return nil, err
+	}
+	return &st, nil
+}
+
 func proposedSteps(steps []map[string]any) ([]map[string]any, error) {
 	if len(steps) == 0 {
 		return nil, errInvalidParams("steps is required")
@@ -214,24 +238,4 @@ func proposedSteps(steps []map[string]any) ([]map[string]any, error) {
 		seen.Add(id)
 	}
 	return steps, nil
-}
-
-func applyFailure(
-	applied, skipped []map[string]any, remaining []stepDiff, err error,
-) map[string]any {
-	res := map[string]any{
-		"error":               err.Error(),
-		"applied_steps":       applied,
-		"skipped_steps":       skipped,
-		"verification_status": "unknown",
-		"note": "No rollback; a failed request may have committed. " +
-			"Read the catalog before retrying",
-	}
-	if len(remaining) != 0 {
-		res["failed_step"] = remaining[0]
-		res["pending_steps"] = remaining[1:]
-	} else {
-		res["phase"] = "verification"
-	}
-	return res
 }

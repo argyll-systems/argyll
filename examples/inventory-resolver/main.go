@@ -14,6 +14,7 @@ import (
 	argyll "github.com/argyll-systems/argyll/sdk/go"
 )
 
+// ProductInfo describes a product, its price and its stock
 type ProductInfo struct {
 	ProductID       string  `json:"product_id"`
 	Name            string  `json:"name"`
@@ -25,6 +26,8 @@ type ProductInfo struct {
 	Category        string  `json:"category"`
 	ShippingWeight  float64 `json:"shipping_weight_kg"`
 }
+
+const version = "dev"
 
 // Simulated inventory database with mutex for thread-safe access
 var inventoryDB = map[string]ProductInfo{
@@ -85,8 +88,6 @@ var inventoryDB = map[string]ProductInfo{
 	},
 }
 
-const version = "dev"
-
 //go:embed product_info.schema.json
 var productInfoSchema string
 
@@ -96,7 +97,11 @@ func main() {
 		Default: argyll.DefaultURL,
 	})
 
-	logger := log.New("inventory-resolver-example", os.Getenv("ENV"), version)
+	logger := log.New(log.NewArgs{
+		Service: "inventory-resolver-example",
+		Env:     os.Getenv("ENV"),
+		Version: version,
+	})
 	slog.SetDefault(logger)
 
 	client := argyll.NewClient(argyllURL, 30*time.Second)

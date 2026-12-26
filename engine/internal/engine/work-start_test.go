@@ -28,7 +28,7 @@ func TestMemoizedParallelWork(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 				assert.NoError(t, env.Engine.Start())
-				st := helpers.NewTestStepWithArgs([]api.Name{"items"}, nil)
+				st := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"items"}})
 				st.Handling = api.HandlingMemoized
 				st.WorkConfig = &api.WorkConfig{Parallelism: 2}
 				st.Attributes["items"].Required = &api.RequiredConfig{
@@ -127,7 +127,7 @@ func TestMemoizedChildFlows(t *testing.T) {
 func TestDeferredAfterMemoHit(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
-		st := helpers.NewTestStepWithArgs([]api.Name{"items"}, nil)
+		st := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"items"}})
 		st.Handling = api.HandlingMemoized
 		st.WorkConfig = &api.WorkConfig{Parallelism: 2}
 		st.Attributes["items"].Required = &api.RequiredConfig{
@@ -479,7 +479,7 @@ func TestParallelWorkItems(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		st := helpers.NewTestStepWithArgs([]api.Name{"items"}, nil)
+		st := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"items"}})
 		st.ID = "parallel-items"
 		st.WorkConfig = &api.WorkConfig{Parallelism: 2}
 		st.Attributes["items"].Required = &api.RequiredConfig{
@@ -520,7 +520,7 @@ func TestWorkPredicate(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		st := helpers.NewTestStepWithArgs([]api.Name{"items"}, nil)
+		st := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"items"}})
 		st.ID = "predicate-items"
 		st.Predicate = helpers.ArgEx("1/items > 0")
 		st.Attributes["items"].Required = &api.RequiredConfig{
@@ -685,9 +685,7 @@ func TestHTTPExecution(t *testing.T) {
 
 func TestScriptExecution(t *testing.T) {
 	helpers.WithStartedEngine(t, func(eng *engine.Engine) {
-		st := helpers.NewScriptStep(
-			"script-step", api.ScriptLangLua, "return {result = 42}", "result",
-		)
+		st := helpers.NewScriptStep("script-step", helpers.Lua("return {result = 42}"), "result")
 
 		err := eng.RegisterStep(st)
 		assert.NoError(t, err)
@@ -701,10 +699,11 @@ func TestScriptExecution(t *testing.T) {
 		assert.NoError(t, err)
 	})
 }
+
 func TestLuaScriptExecution(t *testing.T) {
 	helpers.WithStartedEngine(t, func(eng *engine.Engine) {
 		st := helpers.NewScriptStep(
-			"lua-script-step", api.ScriptLangLua, "return {result = 42}", "result",
+			"lua-script-step", helpers.Lua("return {result = 42}"), "result",
 		)
 
 		err := eng.RegisterStep(st)
@@ -723,7 +722,7 @@ func TestLuaScriptExecution(t *testing.T) {
 func TestLuaScriptWithInputs(t *testing.T) {
 	helpers.WithStartedEngine(t, func(eng *engine.Engine) {
 		st := helpers.NewScriptStep(
-			"lua-input-step", api.ScriptLangLua, "return {doubled = x * 2}", "doubled",
+			"lua-input-step", helpers.Lua("return {doubled = x * 2}"), "doubled",
 		)
 		st.Attributes["x"] = &api.AttributeSpec{Role: api.RoleRequired}
 

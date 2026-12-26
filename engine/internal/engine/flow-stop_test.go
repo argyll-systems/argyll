@@ -206,14 +206,13 @@ func TestChildFlowLease(t *testing.T) {
 		}
 		childID := api.FlowID(fmt.Sprintf("%s:%s:%s", id, parent.ID, tkn))
 
-		childFl := helpers.WaitForFlowState(t, env.Engine,
-			helpers.FlowStateQuery{
-				FlowID:  childID,
-				Timeout: time.Second,
-				Accept: func(fl api.FlowState) bool {
-					return !fl.DeactivatedAt.IsZero()
-				},
-			})
+		childFl := helpers.WaitForFlowState(t, env.Engine, helpers.FlowStateQuery{
+			FlowID:  childID,
+			Timeout: time.Second,
+			Accept: func(fl api.FlowState) bool {
+				return !fl.DeactivatedAt.IsZero()
+			},
+		})
 		testify.False(t, childFl.DeactivatedAt.Before(fl.DeactivatedAt))
 	})
 }
@@ -500,58 +499,56 @@ func TestParentNotificationRetries(t *testing.T) {
 			return ErrParentWrite
 		},
 	}
-	helpers.WithTestBackend(t, backend,
-		func(env *helpers.TestEngineEnv) {
-			sub := &api.Step{
-				ID:   "sub",
-				Type: api.StepTypeFlow,
-			}
-			testify.NoError(t,
-				env.SeedStartedWork(
-					api.FlowStep{
-						FlowID: parentID,
-						StepID: sub.ID,
-					},
-					&api.ExecutionPlan{
-						Goals: api.Goals{Steps: []api.StepID{sub.ID}},
-						Steps: api.Steps{sub.ID: sub},
-					}, "token",
-				))
-			testify.NoError(t,
-				env.RaiseFlowEvents(childID,
-					helpers.FlowEvent{
-						Type: api.EventTypeFlowStarted,
-						Data: api.FlowStartedEvent{
-							FlowID: childID,
-							Plan:   &api.ExecutionPlan{},
-							Metadata: api.Metadata{
-								api.MetaParentFlowID:    string(parentID),
-								api.MetaParentStepID:    "sub",
-								api.MetaParentWorkToken: "token",
-							},
+	helpers.WithTestBackend(t, backend, func(env *helpers.TestEngineEnv) {
+		sub := &api.Step{
+			ID:   "sub",
+			Type: api.StepTypeFlow,
+		}
+		testify.NoError(t,
+			env.SeedStartedWork(
+				api.FlowStep{
+					FlowID: parentID,
+					StepID: sub.ID,
+				},
+				&api.ExecutionPlan{
+					Goals: api.Goals{Steps: []api.StepID{sub.ID}},
+					Steps: api.Steps{sub.ID: sub},
+				}, "token",
+			))
+		testify.NoError(t,
+			env.RaiseFlowEvents(childID,
+				helpers.FlowEvent{
+					Type: api.EventTypeFlowStarted,
+					Data: api.FlowStartedEvent{
+						FlowID: childID,
+						Plan:   &api.ExecutionPlan{},
+						Metadata: api.Metadata{
+							api.MetaParentFlowID:    string(parentID),
+							api.MetaParentStepID:    "sub",
+							api.MetaParentWorkToken: "token",
 						},
 					},
-					helpers.FlowEvent{
-						Type: api.EventTypeFlowCompleted,
-						Data: api.FlowCompletedEvent{FlowID: childID},
-					},
-				))
-			fail.Store(true)
-			testify.ErrorIs(t, env.Engine.RecoverFlow(childID), ErrParentWrite)
-			child, err := env.Engine.GetFlowState(childID)
-			testify.NoError(t, err)
-			testify.True(t, child.DeactivatedAt.IsZero())
-			testify.NoError(t, env.Engine.Start())
-			<-checked
-			fail.Store(false)
-			fl := env.WaitForTerminalFlow(parentID)
-			testify.Equal(t, api.FlowCompleted, fl.Status)
-			testify.NoError(t, env.Engine.RecoverFlow(childID))
-			child, err = env.Engine.GetFlowState(childID)
-			testify.NoError(t, err)
-			testify.False(t, child.DeactivatedAt.IsZero())
-		},
-	)
+				},
+				helpers.FlowEvent{
+					Type: api.EventTypeFlowCompleted,
+					Data: api.FlowCompletedEvent{FlowID: childID},
+				},
+			))
+		fail.Store(true)
+		testify.ErrorIs(t, env.Engine.RecoverFlow(childID), ErrParentWrite)
+		child, err := env.Engine.GetFlowState(childID)
+		testify.NoError(t, err)
+		testify.True(t, child.DeactivatedAt.IsZero())
+		testify.NoError(t, env.Engine.Start())
+		<-checked
+		fail.Store(false)
+		fl := env.WaitForTerminalFlow(parentID)
+		testify.Equal(t, api.FlowCompleted, fl.Status)
+		testify.NoError(t, env.Engine.RecoverFlow(childID))
+		child, err = env.Engine.GetFlowState(childID)
+		testify.NoError(t, err)
+		testify.False(t, child.DeactivatedAt.IsZero())
+	})
 }
 
 // TestParentSettledAtomically proves the child's outcome and the parent's work item now commit
@@ -571,99 +568,97 @@ func TestParentSettledAtomically(t *testing.T) {
 			return nil
 		},
 	}
-	helpers.WithTestBackend(t, backend,
-		func(env *helpers.TestEngineEnv) {
-			sub := &api.Step{
-				ID:   "sub",
-				Type: api.StepTypeFlow,
-			}
-			testify.NoError(t, env.SeedStartedWork(
-				api.FlowStep{
-					FlowID: parentID,
-					StepID: sub.ID,
-				},
-				&api.ExecutionPlan{
-					Goals: api.Goals{Steps: []api.StepID{sub.ID}},
-					Steps: api.Steps{sub.ID: sub},
-				}, "token",
-			))
+	helpers.WithTestBackend(t, backend, func(env *helpers.TestEngineEnv) {
+		sub := &api.Step{
+			ID:   "sub",
+			Type: api.StepTypeFlow,
+		}
+		testify.NoError(t, env.SeedStartedWork(
+			api.FlowStep{
+				FlowID: parentID,
+				StepID: sub.ID,
+			},
+			&api.ExecutionPlan{
+				Goals: api.Goals{Steps: []api.StepID{sub.ID}},
+				Steps: api.Steps{sub.ID: sub},
+			}, "token",
+		))
 
-			leaf := &api.Step{
-				ID:   "leaf",
-				Type: api.StepTypeScript,
-			}
-			testify.NoError(t, env.RaiseFlowEvents(childID,
-				helpers.FlowEvent{
-					Type: api.EventTypeFlowStarted,
-					Data: api.FlowStartedEvent{
-						FlowID: childID,
-						Plan: &api.ExecutionPlan{
-							Goals: api.Goals{Steps: []api.StepID{leaf.ID}},
-							Steps: api.Steps{leaf.ID: leaf},
-						},
-						Metadata: api.Metadata{
-							api.MetaParentFlowID:    string(parentID),
-							api.MetaParentStepID:    "sub",
-							api.MetaParentWorkToken: "token",
-						},
+		leaf := &api.Step{
+			ID:   "leaf",
+			Type: api.StepTypeScript,
+		}
+		testify.NoError(t, env.RaiseFlowEvents(childID,
+			helpers.FlowEvent{
+				Type: api.EventTypeFlowStarted,
+				Data: api.FlowStartedEvent{
+					FlowID: childID,
+					Plan: &api.ExecutionPlan{
+						Goals: api.Goals{Steps: []api.StepID{leaf.ID}},
+						Steps: api.Steps{leaf.ID: leaf},
+					},
+					Metadata: api.Metadata{
+						api.MetaParentFlowID:    string(parentID),
+						api.MetaParentStepID:    "sub",
+						api.MetaParentWorkToken: "token",
 					},
 				},
-				helpers.FlowEvent{
-					Type: api.EventTypeStepStarted,
-					Data: api.StepStartedEvent{
-						FlowID:    childID,
-						StepID:    leaf.ID,
-						Inputs:    api.Args{},
-						WorkItems: map[api.Token]api.Args{"w": {}},
-					},
+			},
+			helpers.FlowEvent{
+				Type: api.EventTypeStepStarted,
+				Data: api.StepStartedEvent{
+					FlowID:    childID,
+					StepID:    leaf.ID,
+					Inputs:    api.Args{},
+					WorkItems: map[api.Token]api.Args{"w": {}},
 				},
-				helpers.FlowEvent{
-					Type: api.EventTypeWorkStarted,
-					Data: api.WorkStartedEvent{
-						FlowID: childID,
-						StepID: leaf.ID,
-						Token:  "w",
-						Inputs: api.Args{},
-					},
+			},
+			helpers.FlowEvent{
+				Type: api.EventTypeWorkStarted,
+				Data: api.WorkStartedEvent{
+					FlowID: childID,
+					StepID: leaf.ID,
+					Token:  "w",
+					Inputs: api.Args{},
 				},
-			))
+			},
+		))
 
-			childStep := api.FlowStep{
-				FlowID: childID,
-				StepID: leaf.ID,
-			}
-			before, err := env.Engine.GetFlowState(childID)
-			testify.NoError(t, err)
+		childStep := api.FlowStep{
+			FlowID: childID,
+			StepID: leaf.ID,
+		}
+		before, err := env.Engine.GetFlowState(childID)
+		testify.NoError(t, err)
 
-			// the parent write fails, so neither half may land
-			fail.Store(true)
-			testify.ErrorIs(t,
-				env.Engine.CompleteWork(childStep, "w", api.Args{}, nil), ErrParentWrite)
+		// the parent write fails, so neither half may land
+		fail.Store(true)
+		testify.ErrorIs(t,
+			env.Engine.CompleteWork(childStep, "w", api.Args{}, nil), ErrParentWrite)
 
-			after, err := env.Engine.GetFlowState(childID)
-			testify.NoError(t, err)
-			testify.Equal(t, before.Status, after.Status,
-				"child must not advance when the parent write fails")
-			testify.True(t, after.DeactivatedAt.IsZero())
+		after, err := env.Engine.GetFlowState(childID)
+		testify.NoError(t, err)
+		testify.Equal(t, before.Status, after.Status)
+		testify.True(t, after.DeactivatedAt.IsZero())
 
-			parent, err := env.Engine.GetFlowState(parentID)
-			testify.NoError(t, err)
-			testify.True(t, policy.WorkAcceptsResult(
-				parent.Executions[sub.ID].WorkItems["token"].Status,
-			), "parent work must still be open")
+		parent, err := env.Engine.GetFlowState(parentID)
+		testify.NoError(t, err)
+		testify.True(t, policy.WorkAcceptsResult(
+			parent.Executions[sub.ID].WorkItems["token"].Status,
+		))
 
-			// with the write allowed, both halves land in one commit
-			fail.Store(false)
-			testify.NoError(t, env.Engine.CompleteWork(childStep, "w", api.Args{}, nil))
+		// with the write allowed, both halves land in one commit
+		fail.Store(false)
+		testify.NoError(t, env.Engine.CompleteWork(childStep, "w", api.Args{}, nil))
 
-			child, err := env.Engine.GetFlowState(childID)
-			testify.NoError(t, err)
-			testify.Equal(t, api.FlowCompleted, child.Status)
+		child, err := env.Engine.GetFlowState(childID)
+		testify.NoError(t, err)
+		testify.Equal(t, api.FlowCompleted, child.Status)
 
-			parent, err = env.Engine.GetFlowState(parentID)
-			testify.NoError(t, err)
-			testify.Equal(t, api.WorkSucceeded, parent.Executions[sub.ID].WorkItems["token"].Status)
-		})
+		parent, err = env.Engine.GetFlowState(parentID)
+		testify.NoError(t, err)
+		testify.Equal(t, api.WorkSucceeded, parent.Executions[sub.ID].WorkItems["token"].Status)
+	})
 }
 
 func TestFlowStepRollsUpUsage(t *testing.T) {

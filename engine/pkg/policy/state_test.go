@@ -101,20 +101,21 @@ func TestTransitionPolicy(t *testing.T) {
 	assert.True(t, policy.FlowTerminal(api.FlowCompleted))
 	assert.False(t, policy.FlowTerminal(api.FlowActive))
 
-	can := func(from, to api.WorkStatus) bool {
-		return policy.WorkCanTransition(
-			policy.TransitionArgs[api.WorkStatus]{
-				From: from,
-				To:   to,
-			},
-		)
+	for _, args := range []policy.TransitionArgs[api.WorkStatus]{
+		{From: api.WorkPending, To: api.WorkActive},
+		{From: api.WorkCompensating, To: api.WorkCompPending},
+		{From: api.WorkCompPending, To: api.WorkCompensating},
+	} {
+		assert.True(t, policy.WorkCanTransition(args))
 	}
-	assert.True(t, can(api.WorkPending, api.WorkActive))
-	assert.False(t, can(api.WorkActive, api.WorkActive))
-	assert.False(t, can(api.WorkCompensating, api.WorkCompensating))
-	assert.True(t, can(api.WorkCompensating, api.WorkCompPending))
-	assert.True(t, can(api.WorkCompPending, api.WorkCompensating))
-	assert.False(t, can(api.WorkSucceeded, api.WorkActive))
+
+	for _, args := range []policy.TransitionArgs[api.WorkStatus]{
+		{From: api.WorkActive, To: api.WorkActive},
+		{From: api.WorkCompensating, To: api.WorkCompensating},
+		{From: api.WorkSucceeded, To: api.WorkActive},
+	} {
+		assert.False(t, policy.WorkCanTransition(args))
+	}
 }
 
 func TestTransitionsRejectSameState(t *testing.T) {

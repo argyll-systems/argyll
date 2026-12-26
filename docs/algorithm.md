@@ -21,7 +21,7 @@ Work item:
     token, per-item inputs, outputs, usage, callback hashes
     status = PENDING | ACTIVE | SUCCEEDED | FAILED | NOT_COMPLETED
            | COMPENSATING | COMP_PENDING | COMPENSATED | COMP_FAILED
-    startedAt, completedAt, retryCount, nextRetryAt, error
+    startedAt, completedAt, retryCount, nextRetryAt, error, discarded
 
 Attribute value:
     value, producing step (none for an init value), SetAt
@@ -55,6 +55,7 @@ Reducers in [flow.go](../engine/pkg/events/flow.go) record what each event carri
 - `attribute_set` appends a value, so values keep their arrival order.
 - `work_started` and `comp_started` restart the attempt clock and add the attempt's callback hash.
 - `work_succeeded`, `work_failed`, and `work_not_completed` add the attempt's usage to the work item. `child_usage_updated` replaces it.
+- When applying `work_succeeded` for an invocation with a callback, the reducer sets `discarded` if handling is standard and the step or flow was already terminal. This decision follows event order and survives replay, clock changes, and later sibling failures.
 - `work_retry_scheduled` and `comp_retry_scheduled` set the incremented `retryCount` and `nextRetryAt`.
 
 Flow transactions advance execution. WebSocket publication notifies subscribers after commit.
@@ -492,7 +493,7 @@ A callback names its flow, step, and work token, and its secret must match a has
 
 An invocation callback reports outputs, which complete the item, or a problem, which retries the item when its status is retryable and fails it otherwise. Agent callbacks also report usage. A compensation callback completes the compensation, or fails it with the reported problem.
 
-A callback success for an item that already failed, or whose step or flow has ended, is rejected with 409, and the system that reported it compensates for its own work. A synchronous handler has already returned its response by then, so the engine accepts its late success and compensates it. The same applies to a success accepted just before its step fails. The engine acknowledges every other stale transition as a duplicate.
+The engine answers a success with HTTP 409 and problem type `urn:argyll:problem:result-rejected` if the item failed or its result was discarded. The reporting system must undo its work idempotently. An accepted success stays accepted on redelivery, even if a sibling later fails. A discarded success stays rejected. Other stale invocation reports are acknowledged as duplicates.
 
 ## Work settlement and retained outputs
 
@@ -503,10 +504,6 @@ Every settlement validates its work transition and records the usage its attempt
 ```text
 COMPLETE_WORK(step, token, outputs, usage):
     record outputs for memoization
-    IF item reports by callback AND its step or flow is terminal:
-        FAIL_WORK(step, token, "execution no longer active", usage)
-        commit, then report an invalid work transition
-        RETURN
     EMIT work_succeeded(token, outputs, usage)
     SETTLE_STEP(step)
 
@@ -549,15 +546,17 @@ RETAINED(step, values):
     RETURN values satisfying NEEDS_OUTPUT(name, GOAL_SCOPE(KEPT_GOALS()))
 
 COLLECT_STEP_OUTPUTS(step):
-    one SUCCEEDED item:   raw := its outputs
-    several:              raw[name] := array of objects, each holding one item's output
-                          and its for_each argument values
+    exclude discarded results
+    no SUCCEEDED items:   RETURN no outputs
+    step has one item:    raw := its outputs
+    step has several:     raw[name] := array of objects, each holding one SUCCEEDED item's
+                          output and its for_each argument values
     map declared outputs from raw, omitting absent outputs and failed mappings
 ```
 
 Raw work outputs stay in `work_succeeded`, so a value that only decided optional inputs read remains in work history without becoming a flow attribute.
 
-A late outcome can settle work that was already running when its flow failed. Terminal steps stay terminal, and frozen inputs stay as recorded.
+An active item can succeed after its step or flow ends. The engine records the raw result and usage. It compensates work with compensated handling and caches memoized results as usual. A discarded callback result stays in work history and contributes no step outputs or output folds. Once an item can no longer retry, the engine fails it before releasing its providers. A subsequent success for that failed item receives a rejection regardless of handling.
 
 ### Memoization
 
@@ -617,7 +616,7 @@ COMPLETE_PARENT_WORK(child):
     IF child has no parent: RETURN
     usage := sum of the usage every child work item reported
     IF the parent item no longer accepts a result: REPORT_USAGE(parent item, usage)
-    ELSE IF child COMPLETED with every output the parent step declares:
+    ELSE IF child COMPLETED with every child attribute the parent step's outputs map by name:
         COMPLETE_WORK(parent item, first recorded value of each child attribute, usage)
     ELSE: FAIL_WORK(parent item, the missing output or child error, usage)
 
@@ -724,7 +723,7 @@ STEP_METRICS(step, outcome):
         bind {step: step ID, value: result}, omitting the attribute on error
 ```
 
-Folds are permanent, so an output folds once it is final: at completion for a step without a compensator, and at deactivation, from uncompensated work, for a step with one. Folds use everything the step produced, including outputs the flow discards. A failed fold leaves the value and the flow as they were. Contributions apply in commit order, which can differ from step completion order, so a fold suits Feeds best when its result is independent of that order.
+Folds are permanent. A step without a compensator folds outputs at completion. A step with a compensator folds outputs from uncompensated work at deactivation. Folds include accepted outputs even when no consumer needed them. They exclude rejected results. A failed fold leaves the value and the flow as they were. Contributions apply in commit order, which can differ from step completion order, so a fold suits Feeds best when its result is independent of that order.
 
 A metric attribute is a producer like an output, and its selector is an Argyll Expression. Outputs come from completed steps, while metrics come from completed steps, steps whose work failed, and steps a predicate or match gate skipped at runtime. A step can therefore handle another's failure or skip by reading its metrics. A nested-flow step folds its metrics after its children deactivate, since a child can still report usage after the step settles.
 

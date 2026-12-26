@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import datetime
 
-from argyll import AsyncContext, Client, StepContext
+from argyll import AsyncContext, Client, ResultRejectedError, StepContext
 from argyll.errors import HTTPError
 
 ARGYLL_URL = os.getenv("ARGYLL_URL", "http://localhost:8080")
@@ -15,6 +15,7 @@ ARGYLL_URL = os.getenv("ARGYLL_URL", "http://localhost:8080")
 client = Client(ARGYLL_URL)
 payments = {}
 refunds = set()
+reporting = set()
 payments_lock = threading.Lock()
 
 PAYMENT_RESULT_SCHEMA = {
@@ -66,6 +67,19 @@ def handle_payment(ctx: StepContext, args: dict) -> dict:
 
     async_ctx = AsyncContext(context=ctx, webhook_url=webhook_url)
 
+    def report_payment(result):
+        with payments_lock:
+            if token in reporting:
+                return
+            reporting.add(token)
+        try:
+            async_ctx.success(result, retry_until_delivered=True)
+        except ResultRejectedError:
+            refund_payment(ctx, result)
+        finally:
+            with payments_lock:
+                reporting.remove(token)
+
     with payments_lock:
         is_retry = token in payments
         outputs = payments.get(token)
@@ -75,7 +89,7 @@ def handle_payment(ctx: StepContext, args: dict) -> dict:
     if is_retry:
         if outputs is not None:
             threading.Thread(
-                target=async_ctx.success, args=(outputs,), daemon=True
+                target=report_payment, args=(outputs,), daemon=True
             ).start()
         return {}
 
@@ -111,7 +125,7 @@ def handle_payment(ctx: StepContext, args: dict) -> dict:
             outputs = {"payment_result": payment_result}
             with payments_lock:
                 payments[token] = outputs
-            async_ctx.success(outputs)
+            report_payment(outputs)
 
         else:
             failure_reasons = [

@@ -12,37 +12,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-func newTestSchema(name api.Name, schema string) *api.Schema {
-	return &api.Schema{
-		Name:   name,
-		Schema: json.RawMessage(schema),
-	}
-}
-
-func stepWithValue(id api.StepID, name api.Name, attr *api.AttributeSpec) *api.Step {
-	st := helpers.NewSimpleStep(id)
-	st.Attributes[name] = attr
-	st.Attributes["result"] = &api.AttributeSpec{Role: api.RoleOutput}
-	return st
-}
-
-func constAttr(value string) *api.AttributeSpec {
-	return &api.AttributeSpec{
-		Role:  api.RoleConst,
-		Const: &api.ConstConfig{Value: value},
-	}
-}
-
-func defaultAttr(collect api.InputCollect, value string) *api.AttributeSpec {
-	return &api.AttributeSpec{
-		Role: api.RoleOptional,
-		Optional: &api.OptionalConfig{
-			Collect: collect,
-			Default: value,
-		},
-	}
-}
-
 func TestSchemaLifecycle(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		s := newTestSchema("urn:acme:billing/count", `{"type":"integer"}`)
@@ -423,7 +392,7 @@ func TestSchemaScriptConsumers(t *testing.T) {
 			engine.ErrSchemaInUse)
 		assert.NoError(t, env.Engine.RegisterSchema(newTestSchema("count", `{"type":"number"}`)))
 
-		sc := helpers.NewScriptStep("script", api.ScriptLangArgyll, `{total: "three"}`, "total")
+		sc := helpers.NewScriptStep("script", helpers.ArgEx(`{total: "three"}`), "total")
 		assert.NoError(t, env.Engine.RegisterStep(sc))
 		assert.ErrorIs(t,
 			env.Engine.RegisterSchema(newTestSchema("total", `{"type":"number"}`)),
@@ -451,4 +420,35 @@ func TestSchemaPlanSnapshot(t *testing.T) {
 			assert.JSONEq(t, `{"type":"integer"}`, string(pl.Schemas["count"].Schema))
 		}
 	})
+}
+
+func newTestSchema(name api.Name, schema string) *api.Schema {
+	return &api.Schema{
+		Name:   name,
+		Schema: json.RawMessage(schema),
+	}
+}
+
+func stepWithValue(id api.StepID, name api.Name, attr *api.AttributeSpec) *api.Step {
+	st := helpers.NewSimpleStep(id)
+	st.Attributes[name] = attr
+	st.Attributes["result"] = &api.AttributeSpec{Role: api.RoleOutput}
+	return st
+}
+
+func constAttr(value string) *api.AttributeSpec {
+	return &api.AttributeSpec{
+		Role:  api.RoleConst,
+		Const: &api.ConstConfig{Value: value},
+	}
+}
+
+func defaultAttr(collect api.InputCollect, value string) *api.AttributeSpec {
+	return &api.AttributeSpec{
+		Role: api.RoleOptional,
+		Optional: &api.OptionalConfig{
+			Collect: collect,
+			Default: value,
+		},
+	}
 }

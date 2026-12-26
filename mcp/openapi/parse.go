@@ -23,7 +23,7 @@ type (
 		Endpoint    string
 		Summary     string
 		Description string
-		Entity      string
+		Entity      entityName
 		Inputs      []argSpec
 		Outputs     []argSpec
 	}
@@ -110,7 +110,7 @@ func collectOperations(doc *openapi.T) []opSpec {
 			)
 			inputs = append(inputs, collectRequestBodyInputs(pair.Op, entity)...)
 			outputs := collectResponseOutputs(pair.Op, entity)
-			id := operationID(pair.Op, pair.Method, path)
+			id := operationID(pair, path)
 			summary := pair.Op.Summary
 			if summary == "" {
 				summary = humanizeID(id)
@@ -119,7 +119,7 @@ func collectOperations(doc *openapi.T) []opSpec {
 				ID:          id,
 				Method:      pair.Method,
 				Path:        path,
-				Endpoint:    operationEndpoint(baseURL, path, inputs),
+				Endpoint:    baseURL + pathWithQueryArgs(path, inputs),
 				Summary:     summary,
 				Description: pair.Op.Description,
 				Entity:      entity,
@@ -136,10 +136,6 @@ func collectOperations(doc *openapi.T) []opSpec {
 		return strings.Compare(a.Method, b.Method)
 	})
 	return ops
-}
-
-func operationEndpoint(baseURL, path string, inputs []argSpec) string {
-	return joinURL(baseURL, pathWithQueryArgs(path, inputs))
 }
 
 func pathWithQueryArgs(path string, inputs []argSpec) string {
@@ -233,7 +229,7 @@ func collectParameters(params openapi.Parameters, path string) []argSpec {
 		if shouldIgnoreParameter(p) {
 			continue
 		}
-		entity := parameterEntity(path, p.Name)
+		entity := parameterEntity(path, p)
 		if entity == "" {
 			entity = defaultEntity
 		}
@@ -259,7 +255,7 @@ func shouldIgnoreParameter(p *openapi.Parameter) bool {
 		strings.EqualFold(p.Name, api.HeaderWebhookURL)
 }
 
-func collectRequestBodyInputs(op *openapi.Operation, entity string) []argSpec {
+func collectRequestBodyInputs(op *openapi.Operation, entity entityName) []argSpec {
 	if op.RequestBody == nil || op.RequestBody.Value == nil {
 		return nil
 	}
@@ -284,7 +280,7 @@ func collectRequestBodyInputs(op *openapi.Operation, entity string) []argSpec {
 	return res
 }
 
-func collectResponseOutputs(op *openapi.Operation, entity string) []argSpec {
+func collectResponseOutputs(op *openapi.Operation, entity entityName) []argSpec {
 	if op.Responses == nil {
 		return collectCallbackOutputs(op, entity)
 	}
@@ -301,7 +297,7 @@ func collectResponseOutputs(op *openapi.Operation, entity string) []argSpec {
 	return collectCallbackOutputs(op, entity)
 }
 
-func collectCallbackOutputs(op *openapi.Operation, entity string) []argSpec {
+func collectCallbackOutputs(op *openapi.Operation, entity entityName) []argSpec {
 	if op == nil || len(op.Callbacks) == 0 {
 		return nil
 	}
@@ -327,7 +323,7 @@ func collectCallbackOutputs(op *openapi.Operation, entity string) []argSpec {
 	return out
 }
 
-func callbackOutputsFromSchema(ref *openapi.SchemaRef, entity string) []argSpec {
+func callbackOutputsFromSchema(ref *openapi.SchemaRef, entity entityName) []argSpec {
 	if ref == nil || ref.Value == nil {
 		return nil
 	}

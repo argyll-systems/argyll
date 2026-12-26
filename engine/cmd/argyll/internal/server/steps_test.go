@@ -528,7 +528,7 @@ func TestCreateStepDuplicate(t *testing.T) {
 func TestCreateStepInvalidScript(t *testing.T) {
 	withTestServerEnv(t, func(env *testServerEnv) {
 		st := helpers.NewScriptStep(
-			"invalid-script", api.ScriptLangLua, "return {invalid syntax", "result",
+			"invalid-script", helpers.Lua("return {invalid syntax"), "result",
 		)
 
 		body, _ := json.Marshal(st)

@@ -37,9 +37,8 @@ func TestApply(t *testing.T) {
 		StepID: "parent-step",
 	}
 	tkn := api.Token("token-1")
-	call.Apply(opts,
-		flow.WithMetadata(api.Metadata{"m": "n"}),
-		flow.WithParent(parent, tkn),
+	call.Apply(
+		opts, flow.WithMetadata(api.Metadata{"m": "n"}), flow.WithParent(parent, tkn),
 		flow.WithTags(api.Tags{"l:z"}),
 	)
 

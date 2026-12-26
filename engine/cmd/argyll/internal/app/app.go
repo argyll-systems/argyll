@@ -69,8 +69,12 @@ func (a *App) SetupLogging() {
 		level = slog.LevelInfo
 	}
 
-	env := os.Getenv("ENV")
-	logger := log.NewWithLevel(build.Name, env, build.Version, level)
+	logger := log.New(log.NewArgs{
+		Service: build.Name,
+		Env:     os.Getenv("ENV"),
+		Version: build.Version,
+		Level:   level,
+	})
 	slog.SetDefault(logger)
 	slog.SetLogLoggerLevel(level)
 

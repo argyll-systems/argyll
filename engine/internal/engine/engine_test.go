@@ -87,8 +87,8 @@ func TestNewMissingBackend(t *testing.T) {
 func TestNewOpenBackendError(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		expected := errors.New("open failed")
-		eng, err := engine.New(env.Config, env.Dependencies(),
-			func(timebox.Publisher) (timebox.Backend, error) {
+		eng, err := engine.New(
+			env.Config, env.Dependencies(), func(timebox.Publisher) (timebox.Backend, error) {
 				return nil, expected
 			},
 		)

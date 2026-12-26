@@ -20,7 +20,7 @@ func TestForEachWorkItems(t *testing.T) {
 		stepA2 := helpers.NewStepWithOutputs("step-a2", "items")
 		stepA3 := helpers.NewStepWithOutputs("step-a3", "items")
 
-		stepB := helpers.NewTestStepWithArgs([]api.Name{"items"}, nil)
+		stepB := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"items"}})
 		stepB.ID = "step-b"
 		stepB.Attributes["items"].Required = &api.RequiredConfig{
 			ForEach: true,

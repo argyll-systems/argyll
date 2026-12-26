@@ -24,20 +24,6 @@ type deadlineConflictBackend struct {
 	beforeAppend func(timebox.AppendRequest) error
 }
 
-// newDeadlineStep builds an async step whose callback deadline is short enough to expire in a test
-func newDeadlineStep(id api.StepID) *api.Step {
-	st := helpers.NewSimpleStep(id)
-	st.HTTP.Invoke.Mode = api.ActionModeAsync
-	st.HTTP.Invoke.Timeout = 20
-	st.WorkConfig = &api.WorkConfig{
-		MaxRetries:  1,
-		InitBackoff: 1,
-		MaxBackoff:  1,
-		BackoffType: api.BackoffTypeFixed,
-	}
-	return st
-}
-
 func TestAsyncCallbackDeadlineExpires(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
@@ -153,11 +139,9 @@ func TestCompensationDeadlineRetries(t *testing.T) {
 			BackoffType: api.BackoffTypeFixed,
 		}
 		assert.NoError(t, env.Engine.RegisterStep(st))
-		env.MockClient.SetCompensate(st.ID,
-			func(*api.Step, api.Args, api.Metadata) error {
-				return nil
-			},
-		)
+		env.MockClient.SetCompensate(st.ID, func(*api.Step, api.Args, api.Metadata) error {
+			return nil
+		})
 
 		id := api.FlowID("wf-comp-deadline")
 		fs := api.FlowStep{
@@ -306,58 +290,56 @@ func TestDeadlineConflict(t *testing.T) {
 					return nil
 				},
 			}
-			helpers.WithTestBackend(t, backend,
-				func(env *helpers.TestEngineEnv) {
-					envRef = env
-					st := newDeadlineStep(fs.StepID)
-					st.Handling = api.HandlingCompensated
-					st.HTTP.Invoke.Timeout = 500
-					st.HTTP.Compensate = &api.HTTPAction{
-						Endpoint: "http://example.com/compensate",
-						Timeout:  500,
-					}
-					assert.NoError(t, env.Engine.RegisterStep(st))
+			helpers.WithTestBackend(t, backend, func(env *helpers.TestEngineEnv) {
+				envRef = env
+				st := newDeadlineStep(fs.StepID)
+				st.Handling = api.HandlingCompensated
+				st.HTTP.Invoke.Timeout = 500
+				st.HTTP.Compensate = &api.HTTPAction{
+					Endpoint: "http://example.com/compensate",
+					Timeout:  500,
+				}
+				assert.NoError(t, env.Engine.RegisterStep(st))
+				assert.NoError(t,
+					env.SeedStartedWork(
+						fs, &api.ExecutionPlan{
+							Goals: api.Goals{Steps: []api.StepID{st.ID}},
+							Steps: api.Steps{st.ID: st},
+						}, tkn,
+					))
+				if compensating {
 					assert.NoError(t,
-						env.SeedStartedWork(
-							fs, &api.ExecutionPlan{
-								Goals: api.Goals{Steps: []api.StepID{st.ID}},
-								Steps: api.Steps{st.ID: st},
-							}, tkn,
+						env.RaiseFlowEvents(fs.FlowID,
+							helpers.FlowEvent{
+								Type: api.EventTypeWorkSucceeded,
+								Data: api.WorkSucceededEvent{
+									FlowID: fs.FlowID,
+									StepID: fs.StepID,
+									Token:  tkn,
+								},
+							},
+							helpers.FlowEvent{
+								Type: api.EventTypeCompStarted,
+								Data: api.CompStartedEvent{
+									FlowID: fs.FlowID,
+									StepID: fs.StepID,
+									Token:  tkn,
+								},
+							},
 						))
-					if compensating {
-						assert.NoError(t,
-							env.RaiseFlowEvents(fs.FlowID,
-								helpers.FlowEvent{
-									Type: api.EventTypeWorkSucceeded,
-									Data: api.WorkSucceededEvent{
-										FlowID: fs.FlowID,
-										StepID: fs.StepID,
-										Token:  tkn,
-									},
-								},
-								helpers.FlowEvent{
-									Type: api.EventTypeCompStarted,
-									Data: api.CompStartedEvent{
-										FlowID: fs.FlowID,
-										StepID: fs.StepID,
-										Token:  tkn,
-									},
-								},
-							))
-					}
-					assert.NoError(t, env.Engine.Start())
-					select {
-					case <-checked:
-					case <-time.After(2 * time.Second):
-						t.Fatal("deadline did not attempt settlement")
-					}
-					fl, err := env.Engine.GetFlowState(fs.FlowID)
-					assert.NoError(t, err)
-					work := fl.Executions[fs.StepID].WorkItems[tkn]
-					assert.Equal(t, expected, work.Status)
-					assert.Equal(t, 1, work.RetryCount)
-				},
-			)
+				}
+				assert.NoError(t, env.Engine.Start())
+				select {
+				case <-checked:
+				case <-time.After(2 * time.Second):
+					t.Fatal("deadline did not attempt settlement")
+				}
+				fl, err := env.Engine.GetFlowState(fs.FlowID)
+				assert.NoError(t, err)
+				work := fl.Executions[fs.StepID].WorkItems[tkn]
+				assert.Equal(t, expected, work.Status)
+				assert.Equal(t, 1, work.RetryCount)
+			})
 		})
 	}
 }
@@ -369,6 +351,20 @@ func (b *deadlineConflictBackend) Append(reqs ...timebox.AppendRequest) error {
 		}
 	}
 	return b.Backend.Append(reqs...)
+}
+
+// newDeadlineStep builds an async step whose callback deadline is short enough to expire in a test
+func newDeadlineStep(id api.StepID) *api.Step {
+	st := helpers.NewSimpleStep(id)
+	st.HTTP.Invoke.Mode = api.ActionModeAsync
+	st.HTTP.Invoke.Timeout = 20
+	st.WorkConfig = &api.WorkConfig{
+		MaxRetries:  1,
+		InitBackoff: 1,
+		MaxBackoff:  1,
+		BackoffType: api.BackoffTypeFixed,
+	}
+	return st
 }
 
 func containsEvent(req timebox.AppendRequest, kind api.EventType) bool {

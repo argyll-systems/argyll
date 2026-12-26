@@ -12,19 +12,12 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-type (
-	// AsyncContext provides functionality to manage asynchronous step execution and embeds
-	// StepContext with the webhook URL for result delivery
-	AsyncContext struct {
-		StepContext
-		compensate rejectedHandler
-		webhookURL string
-	}
-
-	rejectedHandler func(api.Args) error
-
-	rejectedKey struct{}
-)
+// AsyncContext provides functionality to manage asynchronous step execution and embeds StepContext
+// with the webhook URL for result delivery
+type AsyncContext struct {
+	StepContext
+	webhookURL string
+}
 
 const (
 	initialWebhookBackoff = time.Second
@@ -38,7 +31,6 @@ var (
 	ErrWebhookBody        = errors.New("could not encode webhook body")
 	ErrWebhookDelivery    = errors.New("could not deliver webhook")
 	ErrResultRejected     = errors.New("result rejected")
-	ErrCompensateRejected = errors.New("could not compensate rejected result")
 )
 
 // NewAsyncContext creates a new async context from a StepContext and extracts webhook_url from the
@@ -54,25 +46,16 @@ func NewAsyncContext(ctx StepContext) (*AsyncContext, error) {
 		return nil, ErrWebhookURLNotFound
 	}
 
-	compensate, _ := ctx.Value(rejectedKey{}).(rejectedHandler)
 	return &AsyncContext{
 		StepContext: ctx,
-		compensate:  compensate,
 		webhookURL:  webhookURL,
 	}, nil
 }
 
-// Success marks an async step as successfully completed with the given outputs. If the engine
-// rejects them, it runs the step's compensate handler and returns ErrResultRejected
+// Success marks an async step as successfully completed with the given outputs. ErrResultRejected
+// means the engine discarded them, and the caller must undo the work itself
 func (c *AsyncContext) Success(outputs api.Args) error {
-	err := c.sendWebhook(api.JSONContentType, outputs)
-	if c.compensate == nil || !errors.Is(err, ErrResultRejected) {
-		return err
-	}
-	if compErr := c.compensate(outputs); compErr != nil {
-		return fmt.Errorf("%w: %w: %w", err, ErrCompensateRejected, compErr)
-	}
-	return err
+	return c.sendWebhook(api.JSONContentType, outputs)
 }
 
 // Complete sends output arguments to the orchestrator via webhook
@@ -129,9 +112,14 @@ func (c *AsyncContext) postWebhook(
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		err := fmt.Errorf("%w: status %d: %s", ErrWebhookError, resp.StatusCode, string(body))
-		if resp.StatusCode == http.StatusConflict {
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return resp.StatusCode, fmt.Errorf("%w: %w", ErrWebhookDelivery, api.WithoutURL(err))
+		}
+		err = fmt.Errorf("%w: status %d: %s", ErrWebhookError, resp.StatusCode, string(body))
+		var problem api.ProblemDetails
+		if resp.StatusCode == http.StatusConflict &&
+			json.Unmarshal(body, &problem) == nil && problem.Type == api.ProblemRejected {
 			err = fmt.Errorf("%w: %w", ErrResultRejected, err)
 		}
 		return resp.StatusCode, err

@@ -3,7 +3,7 @@ module github.com/argyll-systems/argyll/examples/order-creator
 go 1.27.4
 
 require (
-	github.com/argyll-systems/argyll/engine v0.0.0-20261214084029-22126abc77d5
+	github.com/argyll-systems/argyll/engine v0.0.0-20261225111033-9ddc25bee911
 	github.com/argyll-systems/argyll/sdk/go v0.0.0-20261214084029-22126abc77d5
 )
 

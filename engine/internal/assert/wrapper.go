@@ -12,6 +12,7 @@ import (
 )
 
 type (
+	// Getter reads a flow's attribute values
 	Getter interface {
 		GetAttribute(api.FlowID, api.Name) (any, bool, error)
 	}
@@ -52,12 +53,12 @@ func (w *Wrapper) StepValid(st *api.Step) {
 
 	switch st.Type {
 	case api.StepTypeService:
-		w.NotNil(st.HTTP, "HTTP steps should have HTTPConfig")
+		w.NotNil(st.HTTP)
 		if st.HTTP != nil {
 			w.NotEmpty(st.HTTP.Invoke.Endpoint)
 		}
 	case api.StepTypeScript:
-		w.NotNil(st.Script, "Script steps should have ScriptConfig")
+		w.NotNil(st.Script)
 		if st.Script != nil {
 			w.NotEmpty(st.Script.Language)
 			w.NotEmpty(st.Script.Source)
@@ -86,8 +87,8 @@ func (w *Wrapper) FlowHasState(ref FlowRef, keys ...api.Name) {
 	w.Helper()
 	for _, key := range keys {
 		_, ok, err := ref.Getter.GetAttribute(ref.FlowID, key)
-		w.NoError(err, "failed to check state key: %s", key)
-		w.True(ok, "flow should have state key: %s", key)
+		w.NoError(err)
+		w.True(ok)
 	}
 }
 
@@ -95,8 +96,8 @@ func (w *Wrapper) FlowHasState(ref FlowRef, keys ...api.Name) {
 func (w *Wrapper) FlowStateEquals(ref FlowRef, key api.Name, expected any) {
 	w.Helper()
 	val, ok, err := ref.Getter.GetAttribute(ref.FlowID, key)
-	w.NoError(err, "failed to get state key: %s", key)
-	w.True(ok, "flow should have state key: %s", key)
+	w.NoError(err)
+	w.True(ok)
 	w.Equal(expected, val)
 }
 

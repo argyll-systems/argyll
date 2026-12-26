@@ -24,15 +24,6 @@ type (
 	}
 )
 
-func newEvent(typ api.EventType, agg timebox.AggregateID, data any) *timebox.Event {
-	payload, _ := json.Marshal(data)
-	return &timebox.Event{
-		Type:        timebox.EventType(typ),
-		AggregateID: agg,
-		Data:        payload,
-	}
-}
-
 func TestTypesFilter(t *testing.T) {
 	filter := wait.Types(api.EventTypeFlowStarted, api.EventTypeFlowFailed)
 	assert.True(t, filter(&timebox.Event{
@@ -99,12 +90,8 @@ func TestFlowIDFilterConsumesEach(t *testing.T) {
 	flowA := api.FlowID("flow-a")
 	flowB := api.FlowID("flow-b")
 	filter := wait.FlowIDs(flowA, flowB)
-	evA := newEvent(api.EventTypeFlowStarted, events.FlowKey(flowA),
-		flowEvent{FlowID: flowA},
-	)
-	evB := newEvent(api.EventTypeFlowStarted, events.FlowKey(flowB),
-		flowEvent{FlowID: flowB},
-	)
+	evA := newEvent(api.EventTypeFlowStarted, events.FlowKey(flowA), flowEvent{FlowID: flowA})
+	evB := newEvent(api.EventTypeFlowStarted, events.FlowKey(flowB), flowEvent{FlowID: flowB})
 	assert.True(t, filter(evA))
 	assert.False(t, filter(evA))
 	assert.True(t, filter(evB))
@@ -114,9 +101,7 @@ func TestFlowIDFilterConsumesEach(t *testing.T) {
 func TestFlowIDFilterSingle(t *testing.T) {
 	id := api.FlowID("flow-single")
 	filter := wait.FlowID(id)
-	ev := newEvent(api.EventTypeFlowStarted, events.FlowKey(id),
-		flowEvent{FlowID: id},
-	)
+	ev := newEvent(api.EventTypeFlowStarted, events.FlowKey(id), flowEvent{FlowID: id})
 	assert.True(t, filter(ev))
 	assert.False(t, filter(ev))
 }
@@ -127,12 +112,10 @@ func TestFlowStepAnyMatchesRepeated(t *testing.T) {
 		StepID: "step-a",
 	}
 	filter := wait.FlowStepAny(fs)
-	ev := newEvent(api.EventTypeStepStarted, events.FlowKey(fs.FlowID),
-		stepEvent{
-			FlowID: fs.FlowID,
-			StepID: fs.StepID,
-		},
-	)
+	ev := newEvent(api.EventTypeStepStarted, events.FlowKey(fs.FlowID), stepEvent{
+		FlowID: fs.FlowID,
+		StepID: fs.StepID,
+	})
 	assert.True(t, filter(ev))
 	assert.True(t, filter(ev))
 }
@@ -147,18 +130,14 @@ func TestFlowStepsAndFlowStepFilter(t *testing.T) {
 		StepID: "step-b",
 	}
 	filter := wait.FlowSteps(a, b)
-	evA := newEvent(api.EventTypeStepStarted, events.FlowKey(a.FlowID),
-		stepEvent{
-			FlowID: a.FlowID,
-			StepID: a.StepID,
-		},
-	)
-	evB := newEvent(api.EventTypeStepStarted, events.FlowKey(b.FlowID),
-		stepEvent{
-			FlowID: b.FlowID,
-			StepID: b.StepID,
-		},
-	)
+	evA := newEvent(api.EventTypeStepStarted, events.FlowKey(a.FlowID), stepEvent{
+		FlowID: a.FlowID,
+		StepID: a.StepID,
+	})
+	evB := newEvent(api.EventTypeStepStarted, events.FlowKey(b.FlowID), stepEvent{
+		FlowID: b.FlowID,
+		StepID: b.StepID,
+	})
 	assert.True(t, filter(evA))
 	assert.False(t, filter(evA))
 	assert.True(t, filter(evB))
@@ -176,64 +155,46 @@ func TestWrapperFilters(t *testing.T) {
 	}
 
 	stepEv := func(typ api.EventType) *timebox.Event {
-		return newEvent(typ, events.FlowKey(id),
-			stepEvent{
-				FlowID: fs.FlowID,
-				StepID: fs.StepID,
-			},
-		)
+		return newEvent(typ, events.FlowKey(id), stepEvent{
+			FlowID: fs.FlowID,
+			StepID: fs.StepID,
+		})
 	}
 	workEv := func(typ api.EventType, tkn api.Token) *timebox.Event {
-		return newEvent(typ, events.FlowKey(id),
-			api.WorkRetryScheduledEvent{
-				FlowID: fs.FlowID,
-				StepID: fs.StepID,
-				Token:  tkn,
-			},
-		)
+		return newEvent(typ, events.FlowKey(id), api.WorkRetryScheduledEvent{
+			FlowID: fs.FlowID,
+			StepID: fs.StepID,
+			Token:  tkn,
+		})
 	}
 
 	assert.True(t, wait.EngineEvent(api.EventTypeStepHealthChanged)(
-		newEvent(api.EventTypeStepHealthChanged, events.ClusterKey,
-			api.StepHealthChangedEvent{
-				StepID: "step-1",
-				Status: api.HealthHealthy,
-			},
-		),
+		newEvent(api.EventTypeStepHealthChanged, events.ClusterKey, api.StepHealthChangedEvent{
+			StepID: "step-1",
+			Status: api.HealthHealthy,
+		}),
 	))
 	assert.False(t, wait.EngineEvent(api.EventTypeStepHealthChanged)(
-		newEvent(api.EventTypeStepHealthChanged, events.FlowKey(id),
-			api.StepHealthChangedEvent{
-				StepID: "step-1",
-				Status: api.HealthHealthy,
-			},
-		),
+		newEvent(api.EventTypeStepHealthChanged, events.FlowKey(id), api.StepHealthChangedEvent{
+			StepID: "step-1",
+			Status: api.HealthHealthy,
+		}),
 	))
 
 	assert.True(t, wait.FlowStarted(id)(
-		newEvent(api.EventTypeFlowStarted, events.FlowKey(id),
-			flowEvent{FlowID: id},
-		),
+		newEvent(api.EventTypeFlowStarted, events.FlowKey(id), flowEvent{FlowID: id}),
 	))
 	assert.True(t, wait.FlowActivated(id)(
-		newEvent(api.EventTypeFlowStarted, events.FlowKey(id),
-			flowEvent{FlowID: id},
-		),
+		newEvent(api.EventTypeFlowStarted, events.FlowKey(id), flowEvent{FlowID: id}),
 	))
 	assert.True(t, wait.FlowDeactivated(id)(
-		newEvent(api.EventTypeFlowDeactivated, events.FlowKey(id),
-			flowEvent{FlowID: id},
-		),
+		newEvent(api.EventTypeFlowDeactivated, events.FlowKey(id), flowEvent{FlowID: id}),
 	))
 	assert.True(t, wait.FlowCompleted(id)(
-		newEvent(api.EventTypeFlowCompleted, events.FlowKey(id),
-			flowEvent{FlowID: id},
-		),
+		newEvent(api.EventTypeFlowCompleted, events.FlowKey(id), flowEvent{FlowID: id}),
 	))
 	assert.True(t, wait.FlowFailed(id)(
-		newEvent(api.EventTypeFlowFailed, events.FlowKey(id),
-			flowEvent{FlowID: id},
-		),
+		newEvent(api.EventTypeFlowFailed, events.FlowKey(id), flowEvent{FlowID: id}),
 	))
 	assert.False(t, wait.FlowCompleted(id)(
 		newEvent(api.EventTypeFlowCompleted, events.FlowKey("flow-2"),
@@ -263,9 +224,7 @@ func TestWaitForEventFlowTerminal(t *testing.T) {
 	defer consumer.Close()
 
 	id := api.FlowID("flow-terminal")
-	ev := newEvent(api.EventTypeFlowCompleted, events.FlowKey(id),
-		flowEvent{FlowID: id},
-	)
+	ev := newEvent(api.EventTypeFlowCompleted, events.FlowKey(id), flowEvent{FlowID: id})
 	go hub.Publish(ev)
 
 	wait.On(t, consumer).ForEvent(wait.FlowTerminal(id))
@@ -273,12 +232,10 @@ func TestWaitForEventFlowTerminal(t *testing.T) {
 
 func TestStepHealthChangedFilter(t *testing.T) {
 	filter := wait.StepHealthChanged("step-a", api.HealthHealthy)
-	ev := newEvent(api.EventTypeStepHealthChanged, events.ClusterKey,
-		api.StepHealthChangedEvent{
-			StepID: "step-a",
-			Status: api.HealthHealthy,
-		},
-	)
+	ev := newEvent(api.EventTypeStepHealthChanged, events.ClusterKey, api.StepHealthChangedEvent{
+		StepID: "step-a",
+		Status: api.HealthHealthy,
+	})
 	assert.True(t, filter(ev))
 }
 
@@ -287,4 +244,13 @@ func TestUnmarshalInvalidJSON(t *testing.T) {
 		return data.FlowID == "flow-a"
 	})
 	assert.False(t, filter(&timebox.Event{Data: []byte("{")}))
+}
+
+func newEvent(typ api.EventType, agg timebox.AggregateID, data any) *timebox.Event {
+	payload, _ := json.Marshal(data)
+	return &timebox.Event{
+		Type:        timebox.EventType(typ),
+		AggregateID: agg,
+		Data:        payload,
+	}
 }

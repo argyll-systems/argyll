@@ -980,8 +980,8 @@ func TestRequiredMatchInitMismatchPrunesNormalInputs(t *testing.T) {
 		sendPostal.ID:     sendPostal,
 	})
 
-	pl, err := createPlan(cat, []api.StepID{sendPostal.ID},
-		api.InitArgs{"notification_type": {"email"}},
+	pl, err := createPlan(
+		cat, []api.StepID{sendPostal.ID}, api.InitArgs{"notification_type": {"email"}},
 	)
 	assert.NoError(t, err)
 
@@ -1015,8 +1015,8 @@ func TestRequiredMatchInitMismatchPrunesProviders(t *testing.T) {
 		sendPostal.ID: sendPostal,
 	})
 
-	pl, err := createPlan(cat, []api.StepID{sendPostal.ID},
-		api.InitArgs{"notification_type": {"email"}},
+	pl, err := createPlan(
+		cat, []api.StepID{sendPostal.ID}, api.InitArgs{"notification_type": {"email"}},
 	)
 	assert.NoError(t, err)
 

@@ -6,11 +6,14 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
+// CatalogPrefix is the aggregate type of the catalog
 const CatalogPrefix = "catalog"
 
 var (
+	// CatalogKey is the aggregate ID of the catalog
 	CatalogKey = timebox.NewAggregateType(CatalogPrefix)
 
+	// CatalogAppliers contains the event applier functions for catalog events
 	CatalogAppliers = makeCatalogAppliers()
 )
 

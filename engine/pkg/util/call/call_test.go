@@ -9,6 +9,11 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util/call"
 )
 
+type values struct {
+	a int
+	b string
+}
+
 func TestPerform(t *testing.T) {
 	t.Run("runs calls in order", func(t *testing.T) {
 		var order []int
@@ -65,39 +70,28 @@ func TestWithArg(t *testing.T) {
 }
 
 func TestWithArgs(t *testing.T) {
-	var got string
+	var got values
 
-	err := call.WithArgs(func(a, b string) error {
-		got = a + b
+	err := call.WithArgs(func(a int, b string) error {
+		got.a = a
+		got.b = b
 		return nil
-	}, "foo", "bar")()
+	}, 42, "foo")()
 
 	assert.NoError(t, err)
-	assert.Equal(t, "foobar", got)
+	assert.Equal(t, 42, got.a)
+	assert.Equal(t, "foo", got.b)
 }
 
 func TestApply(t *testing.T) {
-	type values struct {
-		a int
-		b string
-	}
-
 	v := &values{}
-	call.Apply(v,
-		func(v *values) { v.a = 42 },
-		func(v *values) { v.b = "ok" },
-	)
+	call.Apply(v, func(v *values) { v.a = 42 }, func(v *values) { v.b = "ok" })
 
 	assert.Equal(t, 42, v.a)
 	assert.Equal(t, "ok", v.b)
 }
 
 func TestDefaults(t *testing.T) {
-	type values struct {
-		a int
-		b string
-	}
-
 	makeValues := call.Defaults(func() *values {
 		return &values{
 			a: 1,

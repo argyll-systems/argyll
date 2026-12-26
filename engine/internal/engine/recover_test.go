@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/internal/assert/wait"
@@ -149,7 +148,7 @@ func TestRecoverDispatchPeer(t *testing.T) {
 	}, func(env *helpers.TestEngineEnv) {
 		st := helpers.NewSimpleStep("dispatch-recovery-peer")
 		env.MockClient.SetResponse(st.ID, api.Args{})
-		require.NoError(t, env.Engine.RegisterStep(st))
+		assert.NoError(t, env.Engine.RegisterStep(st))
 
 		cfg := util.MutableCopy(env.Config)
 		cfg.NodeID = "node-2"
@@ -158,16 +157,16 @@ func TestRecoverDispatchPeer(t *testing.T) {
 		deps.EventHub = event.NewHub()
 
 		peer, unsub, err := env.NewEngineWithConfig(cfg, deps)
-		require.NoError(t, err)
+		assert.NoError(t, err)
 		defer func() {
 			unsub()
 			_ = peer.Stop()
 		}()
 
-		require.NoError(t,
+		assert.NoError(t,
 			env.Engine.UpdateStepHealth(st.ID, api.HealthUnhealthy, "starter offline"))
-		require.NoError(t, peer.UpdateStepHealth(st.ID, api.HealthHealthy, ""))
-		require.NoError(t, env.Engine.Start())
+		assert.NoError(t, peer.UpdateStepHealth(st.ID, api.HealthHealthy, ""))
+		assert.NoError(t, env.Engine.Start())
 
 		id := api.FlowID("dispatch-recovery-peer-flow")
 		pl := &api.ExecutionPlan{
@@ -175,8 +174,8 @@ func TestRecoverDispatchPeer(t *testing.T) {
 			Steps: api.Steps{st.ID: st},
 		}
 
-		require.NoError(t, env.Engine.StartPlan(id, pl))
-		require.NoError(t, peer.Start())
+		assert.NoError(t, env.Engine.StartPlan(id, pl))
+		assert.NoError(t, peer.Start())
 
 		fl := helpers.WaitForFlowState(t, env.Engine, helpers.FlowStateQuery{
 			FlowID:  id,
@@ -247,22 +246,20 @@ func TestConcurrentRecoveryState(t *testing.T) {
 			flowIDs = append(flowIDs, api.FlowID(fmt.Sprintf("flow-%d", i)))
 		}
 
-		env.WaitForCount(
-			len(flowIDs), wait.FlowStarted(flowIDs...),
-			func() {
-				for i := range count {
-					go func(idx int) {
-						id := api.FlowID(fmt.Sprintf("flow-%d", idx))
-						err := env.Engine.StartPlan(id, pl)
-						assert.NoError(t, err)
-						done <- true
-					}(i)
-				}
+		env.WaitForCount(len(flowIDs), wait.FlowStarted(flowIDs...), func() {
+			for i := range count {
+				go func(idx int) {
+					id := api.FlowID(fmt.Sprintf("flow-%d", idx))
+					err := env.Engine.StartPlan(id, pl)
+					assert.NoError(t, err)
+					done <- true
+				}(i)
+			}
 
-				for range count {
-					<-done
-				}
-			})
+			for range count {
+				<-done
+			}
+		})
 
 		for _, id := range flowIDs {
 			fl, err := env.Engine.GetFlowState(id)
@@ -913,15 +910,15 @@ func TestRecoverFlowsSkipsDeactivated(t *testing.T) {
 
 		activeFlow, err := restarted.GetFlowState(activeFlowID)
 		assert.NoError(t, err)
-		assert.NotEqual(t, api.WorkPending,
-			activeFlow.Executions[active.ID].WorkItems[activeToken].Status)
+		assert.NotEqual(t,
+			api.WorkPending, activeFlow.Executions[active.ID].WorkItems[activeToken].Status)
 
 		deactivatedFlow, err := restarted.GetFlowState(deactivatedFlowID)
 		assert.NoError(t, err)
 
-		assert.Equal(t, api.WorkPending,
-			deactivatedFlow.Executions[deactivated.ID].
-				WorkItems[deactivatedToken].Status)
+		assert.Equal(t,
+			api.WorkPending,
+			deactivatedFlow.Executions[deactivated.ID].WorkItems[deactivatedToken].Status)
 		assert.False(t, deactivatedFlow.DeactivatedAt.IsZero())
 	})
 }
@@ -946,17 +943,15 @@ func TestFailedWorkNotRestarted(t *testing.T) {
 		}
 
 		assert.NoError(t, env.SeedStartedWork(fs, pl, tkn))
-		assert.NoError(t, env.RaiseFlowEvents(id,
-			helpers.FlowEvent{
-				Type: api.EventTypeWorkFailed,
-				Data: api.WorkFailedEvent{
-					FlowID: id,
-					StepID: st.ID,
-					Token:  tkn,
-					Error:  "permanent",
-				},
+		assert.NoError(t, env.RaiseFlowEvents(id, helpers.FlowEvent{
+			Type: api.EventTypeWorkFailed,
+			Data: api.WorkFailedEvent{
+				FlowID: id,
+				StepID: st.ID,
+				Token:  tkn,
+				Error:  "permanent",
 			},
-		))
+		}))
 
 		assert.NoError(t, env.Engine.RecoverFlow(id))
 		assert.False(t, env.MockClient.WaitForInvocation(st.ID, 100*time.Millisecond))

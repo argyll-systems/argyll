@@ -37,8 +37,14 @@ func (c *schemaConverter) convert(s map[string]any) {
 	if s["nullable"] == true {
 		s["type"] = withNull(s["type"])
 	}
-	exclusiveBound(s, "exclusiveMinimum", "minimum")
-	exclusiveBound(s, "exclusiveMaximum", "maximum")
+	exclusiveBound(s, exclusiveBoundArgs{
+		exclusive: "exclusiveMinimum",
+		inclusive: "minimum",
+	})
+	exclusiveBound(s, exclusiveBoundArgs{
+		exclusive: "exclusiveMaximum",
+		inclusive: "maximum",
+	})
 	for _, k := range openAPIKeywords {
 		delete(s, k)
 	}
@@ -137,15 +143,20 @@ func withNull(t any) any {
 	}
 }
 
+type exclusiveBoundArgs struct {
+	exclusive string
+	inclusive string
+}
+
 // exclusiveBound turns an OpenAPI 3.0 Boolean exclusive bound into the 2020-12 numeric form
-func exclusiveBound(s map[string]any, exclusive, inclusive string) {
-	flag, ok := s[exclusive].(bool)
+func exclusiveBound(s map[string]any, args exclusiveBoundArgs) {
+	flag, ok := s[args.exclusive].(bool)
 	if !ok {
 		return
 	}
-	delete(s, exclusive)
-	if bound, ok := s[inclusive]; flag && ok {
-		s[exclusive] = bound
-		delete(s, inclusive)
+	delete(s, args.exclusive)
+	if bound, ok := s[args.inclusive]; flag && ok {
+		s[args.exclusive] = bound
+		delete(s, args.inclusive)
 	}
 }

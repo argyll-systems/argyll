@@ -27,7 +27,7 @@ var (
 
 func TestRegisterExpressionLanguage(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		st := helpers.NewScriptStep("check", api.ScriptLangLua, "return 1", "result")
+		st := helpers.NewScriptStep("check", helpers.Lua("return 1"), "result")
 		st.Predicate = &api.ScriptConfig{
 			Language: api.ScriptLangLua,
 			Source:   "return true",
@@ -471,25 +471,23 @@ func TestStepHealthSettledAtomically(t *testing.T) {
 			return nil
 		},
 	}
-	helpers.WithTestBackend(t, backend,
-		func(env *helpers.TestEngineEnv) {
-			st := helpers.NewSimpleStep("atomic-health")
+	helpers.WithTestBackend(t, backend, func(env *helpers.TestEngineEnv) {
+		st := helpers.NewSimpleStep("atomic-health")
 
-			fail.Store(true)
-			assert.ErrorIs(t, env.Engine.RegisterStep(st), ErrClusterWrite)
+		fail.Store(true)
+		assert.ErrorIs(t, env.Engine.RegisterStep(st), ErrClusterWrite)
 
-			cat, err := env.Engine.GetCatalogState()
-			assert.NoError(t, err)
-			assert.NotContains(t, cat.Steps, st.ID,
-				"step must not register when its health write fails")
+		cat, err := env.Engine.GetCatalogState()
+		assert.NoError(t, err)
+		assert.NotContains(t, cat.Steps, st.ID)
 
-			fail.Store(false)
-			assert.NoError(t, env.Engine.RegisterStep(st))
+		fail.Store(false)
+		assert.NoError(t, env.Engine.RegisterStep(st))
 
-			cat, err = env.Engine.GetCatalogState()
-			assert.NoError(t, err)
-			assert.Contains(t, cat.Steps, st.ID)
-		})
+		cat, err = env.Engine.GetCatalogState()
+		assert.NoError(t, err)
+		assert.Contains(t, cat.Steps, st.ID)
+	})
 }
 
 func (b *clusterWriteBackend) Append(reqs ...timebox.AppendRequest) error {

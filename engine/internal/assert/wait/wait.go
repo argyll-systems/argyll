@@ -13,14 +13,17 @@ import (
 )
 
 type (
+	// Wait waits for events to arrive on a consumer
 	Wait struct {
 		t        *testing.T
 		consumer *event.Consumer
 		timeout  time.Duration
 	}
 
+	// Predicate reports whether a value matches
 	Predicate[T any] func(T) bool
 
+	// EventFilter reports whether an event matches
 	EventFilter Predicate[*timebox.Event]
 
 	flowEvent struct {
@@ -39,12 +42,14 @@ type (
 	}
 )
 
+// DefaultTimeout is how long a Wait waits unless told otherwise
 const DefaultTimeout = time.Second * 5
 
 var engineFilter = EventFilter(func(ev *timebox.Event) bool {
 	return events.IsCatalogEvent(ev) || events.IsClusterEvent(ev)
 })
 
+// On creates a Wait that receives from the consumer
 func On(t *testing.T, consumer *event.Consumer) *Wait {
 	w := &Wait{
 		t:        t,
@@ -53,61 +58,6 @@ func On(t *testing.T, consumer *event.Consumer) *Wait {
 	}
 	_ = consumer.Receive()
 	return w
-}
-
-func (w *Wait) WithTimeout(timeout time.Duration) *Wait {
-	res := util.MutableCopy(w)
-	res.timeout = timeout
-	return res
-}
-
-// ForEvents waits for matching events from the consumer
-func (w *Wait) ForEvents(count int, filter EventFilter) {
-	w.t.Helper()
-
-	deadline := time.NewTimer(w.timeout)
-	defer deadline.Stop()
-
-	for seen := 0; seen < count; {
-		select {
-		case ev, ok := <-w.consumer.Receive():
-			if !ok {
-				w.t.Fatalf("event consumer closed before receiving %d events", count)
-			}
-			if !filter(ev) {
-				continue
-			}
-			seen++
-		case <-deadline.C:
-			w.t.Fatalf("timeout waiting for %d events", count)
-		}
-	}
-}
-
-// ForAll waits until each filter has matched at least one event
-func (w *Wait) ForAll(filters ...EventFilter) {
-	w.t.Helper()
-
-	deadline := time.NewTimer(w.timeout)
-	defer deadline.Stop()
-
-	matched := make([]bool, len(filters))
-	for seen := 0; seen < len(filters); {
-		select {
-		case ev, ok := <-w.consumer.Receive():
-			if !ok {
-				w.t.Fatalf("event consumer closed before receiving %d events", len(filters))
-			}
-			seen += matchFilters(ev, filters, matched)
-		case <-deadline.C:
-			w.t.Fatalf("timeout waiting for %d event filters", len(filters))
-		}
-	}
-}
-
-// ForEvent waits for a single matching event
-func (w *Wait) ForEvent(filter EventFilter) {
-	w.ForEvents(1, filter)
 }
 
 // And composes event filters and returns true when all match
@@ -348,6 +298,62 @@ func PredicateFilter[T any](pred Predicate[T]) EventFilter {
 		}
 		return pred(data)
 	}
+}
+
+// WithTimeout returns a copy that waits up to the given time
+func (w *Wait) WithTimeout(timeout time.Duration) *Wait {
+	res := util.MutableCopy(w)
+	res.timeout = timeout
+	return res
+}
+
+// ForEvents waits for matching events from the consumer
+func (w *Wait) ForEvents(count int, filter EventFilter) {
+	w.t.Helper()
+
+	deadline := time.NewTimer(w.timeout)
+	defer deadline.Stop()
+
+	for seen := 0; seen < count; {
+		select {
+		case ev, ok := <-w.consumer.Receive():
+			if !ok {
+				w.t.Fatalf("event consumer closed before receiving %d events", count)
+			}
+			if !filter(ev) {
+				continue
+			}
+			seen++
+		case <-deadline.C:
+			w.t.Fatalf("timeout waiting for %d events", count)
+		}
+	}
+}
+
+// ForAll waits until each filter has matched at least one event
+func (w *Wait) ForAll(filters ...EventFilter) {
+	w.t.Helper()
+
+	deadline := time.NewTimer(w.timeout)
+	defer deadline.Stop()
+
+	matched := make([]bool, len(filters))
+	for seen := 0; seen < len(filters); {
+		select {
+		case ev, ok := <-w.consumer.Receive():
+			if !ok {
+				w.t.Fatalf("event consumer closed before receiving %d events", len(filters))
+			}
+			seen += matchFilters(ev, filters, matched)
+		case <-deadline.C:
+			w.t.Fatalf("timeout waiting for %d event filters", len(filters))
+		}
+	}
+}
+
+// ForEvent waits for a single matching event
+func (w *Wait) ForEvent(filter EventFilter) {
+	w.ForEvents(1, filter)
 }
 
 func matchFilters(ev *timebox.Event, filters []EventFilter, matched []bool) int {

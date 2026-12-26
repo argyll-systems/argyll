@@ -199,6 +199,79 @@ func TestFeedSkipsCompensatedWork(t *testing.T) {
 	})
 }
 
+func TestFeedPartialFanOut(t *testing.T) {
+	for _, handling := range []api.Handling{api.HandlingStandard, api.HandlingCompensated} {
+		t.Run(string(handling), func(t *testing.T) {
+			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+				charge := newCompensatedChargeStep("charge")
+				charge.HTTP.Invoke.Mode = api.ActionModeAsync
+				charge.HTTP.Compensate.Mode = api.ActionModeAsync
+				if handling == api.HandlingStandard {
+					charge.Handling = handling
+					charge.HTTP.Compensate = nil
+				}
+				charge.WorkConfig = &api.WorkConfig{Parallelism: 2}
+				charge.Attributes["order"] = &api.AttributeSpec{
+					Role: api.RoleRequired,
+					Required: &api.RequiredConfig{
+						Collect: api.InputCollectAll,
+						ForEach: true,
+					},
+				}
+				goal := helpers.NewSimpleStep("goal")
+				goal.HTTP.Invoke.Mode = api.ActionModeAsync
+				assert.NoError(t, env.Engine.RegisterSteps(charge, goal))
+				f := newTestFeed()
+				f.Fold.Source = "amount | map item: item.order"
+				assert.NoError(t, env.Engine.RegisterFeed(f))
+				id := api.FlowID("partial")
+				assert.NoError(t, env.Engine.StartFlow(api.CreateFlowRequest{
+					ID:    id,
+					Goals: api.Goals{Steps: []api.StepID{charge.ID, goal.ID}},
+					Init:  api.InitArgs{"order": {"one", "two"}},
+				}))
+				fl, err := env.Engine.GetFlowState(id)
+				assert.NoError(t, err)
+				tokens := map[any]api.Token{}
+				for tkn, work := range fl.Executions[charge.ID].WorkItems {
+					tokens[work.Inputs["order"]] = tkn
+				}
+				fs := api.FlowStep{
+					FlowID: id,
+					StepID: charge.ID,
+				}
+				goalStep := api.FlowStep{
+					FlowID: id,
+					StepID: goal.ID,
+				}
+				complete := func(order string) {
+					out := api.Args{"amount": testCharge}
+					assert.NoError(t, env.Engine.CompleteWork(fs, tokens[order], out, nil))
+				}
+				failGoal := func() {
+					tkn := firstToken(&fl, goal.ID)
+					assert.NoError(t, env.Engine.FailWork(goalStep, tkn, assert.AnError, nil))
+				}
+
+				complete("one")
+				if handling == api.HandlingStandard {
+					failGoal()
+					complete("two")
+				} else {
+					complete("two")
+					failGoal()
+					assert.NoError(t, env.Engine.FailCompensation(fs, tokens["one"], "stuck"))
+					assert.NoError(t, env.Engine.CompleteCompensation(fs, tokens["two"]))
+				}
+				fl, err = env.Engine.GetFlowState(id)
+				assert.NoError(t, err)
+				assert.False(t, fl.DeactivatedAt.IsZero())
+				assert.Equal(t, []any{"one"}, feedTotal(t, env))
+			})
+		})
+	}
+}
+
 func TestFeedIgnoresFailedStep(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		charge := newChargeStep("charge")
@@ -398,7 +471,7 @@ func TestDispatchSavedFeedSnapshot(t *testing.T) {
 			Feed:  &api.FeedConfig{ID: "order-total"},
 			Match: helpers.ArgEx("value > 0"),
 		}
-		fallback := helpers.NewScriptStep("fallback", api.ScriptLangLua, "return {ok = true}", "ok")
+		fallback := helpers.NewScriptStep("fallback", helpers.Lua("return {ok = true}"), "ok")
 		wrap := newSubFlowStep("wrap", remote.ID)
 		wrap.Flow.Goals.Else = &api.Goals{Steps: []api.StepID{fallback.ID}}
 		assert.NoError(t, eng.RegisterSteps(remote, fallback, wrap))
@@ -446,7 +519,7 @@ func TestFeedChildFlowSnapshot(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(charge))
 		assert.NoError(t, env.Engine.RegisterFeed(newTestFeed()))
 		reader := helpers.NewScriptStep(
-			"child-reader", api.ScriptLangLua, "return {seen = total}", "seen",
+			"child-reader", helpers.Lua("return {seen = total}"), "seen",
 		)
 		reader.Attributes["total"] = &api.AttributeSpec{
 			Role: api.RoleFeed,

@@ -17,13 +17,13 @@ func TestLazyEvaluation(t *testing.T) {
 
 		stepA := helpers.NewStepWithOutputs("step-a", "valueA")
 
-		stepB := helpers.NewTestStepWithArgs([]api.Name{"valueA"}, nil)
+		stepB := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"valueA"}})
 		stepB.ID = "step-b"
 		stepB.Attributes["valueB"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		stepC := helpers.NewTestStepWithArgs([]api.Name{"valueB"}, nil)
+		stepC := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"valueB"}})
 		stepC.ID = "step-c"
 		stepC.Attributes["result"] = &api.AttributeSpec{
 			Role: api.RoleOutput,

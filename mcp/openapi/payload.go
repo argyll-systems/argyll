@@ -25,6 +25,13 @@ type (
 	}
 )
 
+func (a argSpec) preferredOver(prev argSpec) bool {
+	if !prev.Required && a.Required {
+		return true
+	}
+	return !schemaHasEnum(prev.Schema) && schemaHasEnum(a.Schema)
+}
+
 func operationsPayload(ops []opSpec, components openapi.Schemas) []Operation {
 	res := make([]Operation, 0, len(ops))
 	for _, op := range ops {
@@ -35,7 +42,7 @@ func operationsPayload(ops []opSpec, components openapi.Schemas) []Operation {
 			Endpoint:    op.Endpoint,
 			Summary:     op.Summary,
 			Description: op.Description,
-			Entity:      op.Entity,
+			Entity:      string(op.Entity),
 			Inputs:      payloadArgs(op.Inputs, components),
 			Outputs:     payloadArgs(op.Outputs, components),
 			Rationale:   opRationale(op),
@@ -73,7 +80,7 @@ func payloadArgs(args []argSpec, components openapi.Schemas) []Arg {
 func opRationale(op opSpec) []string {
 	var res []string
 	if op.Entity != "" {
-		res = append(res, "canonicalized operation around entity "+op.Entity)
+		res = append(res, "canonicalized operation around entity "+string(op.Entity))
 	}
 	if len(op.Inputs) != 0 {
 		res = append(res, fmt.Sprintf("declares %d extracted inputs", len(op.Inputs)))
@@ -127,13 +134,6 @@ func resolveBaseURL(doc *openapi.T) string {
 	return strings.TrimRight(url, "/")
 }
 
-func joinURL(baseURL, path string) string {
-	if baseURL == "" {
-		return path
-	}
-	return strings.TrimRight(baseURL, "/") + path
-}
-
 func infoPayload(doc *openapi.T) Info {
 	if doc.Info == nil {
 		return Info{}
@@ -153,7 +153,7 @@ func dedupeArgs(args []argSpec) []argSpec {
 			Location: arg.Location,
 		}
 		prev, ok := seen[key]
-		if !ok || preferArg(prev, arg) {
+		if !ok || arg.preferredOver(prev) {
 			seen[key] = arg
 		}
 	}
@@ -168,13 +168,6 @@ func dedupeArgs(args []argSpec) []argSpec {
 		return strings.Compare(a.Location, b.Location)
 	})
 	return res
-}
-
-func preferArg(prev, next argSpec) bool {
-	if !prev.Required && next.Required {
-		return true
-	}
-	return !schemaHasEnum(prev.Schema) && schemaHasEnum(next.Schema)
 }
 
 func humanizeID(id api.StepID) string {

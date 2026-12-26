@@ -64,10 +64,14 @@ type (
 )
 
 const (
-	Path                       = "/chat"
+	// Path is the route a worker serves chat on
+	Path = "/chat"
+
+	// Roles a chat message can carry
 	ChatRoleUser      ChatRole = "user"
 	ChatRoleAssistant ChatRole = "assistant"
 
+	// Actions a chat reply can propose
 	ChatActionOpenOverview ChatActionType = "open_overview"
 	ChatActionOpenFlow     ChatActionType = "open_flow"
 	ChatActionSelectGoals  ChatActionType = "select_goals"

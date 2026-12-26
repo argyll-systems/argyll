@@ -17,11 +17,10 @@ func (tx *flowTx) scheduleWorkDeadlineAt(sid api.StepID, tkn api.Token, at time.
 		FlowID: tx.flowID,
 		StepID: sid,
 	}
-	return tx.scheduleEvent(deadlineKey(fs, tkn), at, workDeadlineElapsed,
-		scheduledWork{
-			StepID: sid,
-			Token:  tkn,
-		})
+	return tx.scheduleEvent(deadlineKey(fs, tkn), at, workDeadlineElapsed, scheduledWork{
+		StepID: sid,
+		Token:  tkn,
+	})
 }
 
 func (tx *flowTx) handleWorkDeadline(sid api.StepID, tkn api.Token) error {

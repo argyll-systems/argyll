@@ -161,8 +161,8 @@ func TestSpaceEvents(t *testing.T) {
 		Name: "Payments",
 	}
 
-	cat = applyCatalogEvent(t, cat, api.EventTypeSpaceRegistered,
-		api.SpaceRegisteredEvent{Space: sp})
+	cat = applyCatalogEvent(t,
+		cat, api.EventTypeSpaceRegistered, api.SpaceRegisteredEvent{Space: sp})
 	assert.Equal(t, sp, cat.Spaces.Defined[sp.ID])
 
 	updated := api.Space{
@@ -170,12 +170,12 @@ func TestSpaceEvents(t *testing.T) {
 		Name:        sp.Name,
 		Description: "Updated",
 	}
-	cat = applyCatalogEvent(t, cat, api.EventTypeSpaceUpdated,
-		api.SpaceUpdatedEvent{Space: updated})
+	cat = applyCatalogEvent(t,
+		cat, api.EventTypeSpaceUpdated, api.SpaceUpdatedEvent{Space: updated})
 	assert.Equal(t, updated, cat.Spaces.Defined[sp.ID])
 
-	cat = applyCatalogEvent(t, cat, api.EventTypeSpaceUnregistered,
-		api.SpaceUnregisteredEvent{SpaceID: sp.ID})
+	cat = applyCatalogEvent(t,
+		cat, api.EventTypeSpaceUnregistered, api.SpaceUnregisteredEvent{SpaceID: sp.ID})
 	assert.NotContains(t, cat.Spaces.Defined, sp.ID)
 }
 
@@ -195,41 +195,37 @@ func TestSpaceSelectionProjection(t *testing.T) {
 		Tags: api.Tags{"domain:orders"},
 	}
 
-	cat = applyCatalogEvent(t, cat, api.EventTypeSpaceRegistered,
-		api.SpaceRegisteredEvent{Space: sp})
+	cat = applyCatalogEvent(t,
+		cat, api.EventTypeSpaceRegistered, api.SpaceRegisteredEvent{Space: sp})
 	assert.Empty(t, cat.SpaceSteps(sp.ID))
 
-	cat = applyCatalogEvent(t, cat, api.EventTypeStepRegistered,
-		api.StepRegisteredEvent{
-			Step:   inside,
-			Spaces: []api.SpaceID{sp.ID},
-		})
-	cat = applyCatalogEvent(t, cat, api.EventTypeStepRegistered,
-		api.StepRegisteredEvent{Step: outside})
+	cat = applyCatalogEvent(t, cat, api.EventTypeStepRegistered, api.StepRegisteredEvent{
+		Step:   inside,
+		Spaces: []api.SpaceID{sp.ID},
+	})
+	cat = applyCatalogEvent(t,
+		cat, api.EventTypeStepRegistered, api.StepRegisteredEvent{Step: outside})
 	assert.Equal(t, api.Steps{inside.ID: inside}, cat.SpaceSteps(sp.ID))
 
 	// Relabelling out of the Space drops the membership
-	cat = applyCatalogEvent(t, cat, api.EventTypeStepUpdated,
-		api.StepUpdatedEvent{Step: inside})
+	cat = applyCatalogEvent(t, cat, api.EventTypeStepUpdated, api.StepUpdatedEvent{Step: inside})
 	assert.Empty(t, cat.SpaceSteps(sp.ID))
 
 	// A Space write replaces membership wholesale
-	cat = applyCatalogEvent(t, cat, api.EventTypeSpaceUpdated,
-		api.SpaceUpdatedEvent{
-			Space:   sp,
-			StepIDs: []api.StepID{outside.ID},
-		})
+	cat = applyCatalogEvent(t, cat, api.EventTypeSpaceUpdated, api.SpaceUpdatedEvent{
+		Space:   sp,
+		StepIDs: []api.StepID{outside.ID},
+	})
 	assert.Equal(t, api.Steps{outside.ID: outside}, cat.SpaceSteps(sp.ID))
 
-	cat = applyCatalogEvent(t, cat, api.EventTypeStepUnregistered,
-		api.StepUnregisteredEvent{
-			StepID: outside.ID,
-			Spaces: []api.SpaceID{sp.ID},
-		})
+	cat = applyCatalogEvent(t, cat, api.EventTypeStepUnregistered, api.StepUnregisteredEvent{
+		StepID: outside.ID,
+		Spaces: []api.SpaceID{sp.ID},
+	})
 	assert.Empty(t, cat.SpaceSteps(sp.ID))
 
-	cat = applyCatalogEvent(t, cat, api.EventTypeSpaceUnregistered,
-		api.SpaceUnregisteredEvent{SpaceID: sp.ID})
+	cat = applyCatalogEvent(t,
+		cat, api.EventTypeSpaceUnregistered, api.SpaceUnregisteredEvent{SpaceID: sp.ID})
 	assert.NotContains(t, cat.Spaces.Selected, sp.ID)
 }
 

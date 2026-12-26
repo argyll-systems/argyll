@@ -184,11 +184,10 @@ func newRegistry(c builtins.Client) *step.Registry {
 	return step.NewRegistry(builtins.All(c, builtins.BaseCallbackURL(testCallbackBase)))
 }
 
-func newRuntime(fid api.FlowID, sid api.StepID, meta api.Metadata) (*testRuntime, *testRuntime) {
-	rt := &testRuntime{
+func newRuntime(fid api.FlowID, sid api.StepID, meta api.Metadata) *testRuntime {
+	return &testRuntime{
 		flowID: fid,
 		stepID: sid,
 		meta:   meta,
 	}
-	return rt, rt
 }

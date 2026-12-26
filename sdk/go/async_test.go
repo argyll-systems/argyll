@@ -2,8 +2,10 @@ package argyll_test
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync/atomic"
 	"testing"
 
@@ -136,6 +138,63 @@ func TestAsyncContextWebhookError(t *testing.T) {
 	assert.ErrorIs(t, err, argyll.ErrWebhookError)
 	assert.Contains(t, err.Error(), "500")
 	assert.Contains(t, err.Error(), "internal error")
+}
+
+func TestResultRejected(t *testing.T) {
+	for _, tt := range []struct {
+		kind     api.ProblemType
+		status   int
+		rejected bool
+	}{
+		{kind: api.ProblemRejected, status: http.StatusConflict, rejected: true},
+		{kind: api.ProblemRejected, status: http.StatusInternalServerError},
+		{kind: api.ProblemExists, status: http.StatusConflict},
+	} {
+		t.Run(http.StatusText(tt.status)+" "+string(tt.kind), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(
+				func(w http.ResponseWriter, _ *http.Request) {
+					w.WriteHeader(tt.status)
+					_ = json.NewEncoder(w).Encode(api.NewTypedProblem(tt.kind, assert.AnError))
+				},
+			))
+			defer server.Close()
+
+			meta := api.Metadata{api.MetaWebhookURL: server.URL}
+			ctx := argyll.NewStepContext(t.Context(), "test-flow", "test-step", meta)
+			ac, err := argyll.NewAsyncContext(ctx)
+			assert.NoError(t, err)
+
+			err = ac.Success(api.Args{"key": "value"})
+			assert.ErrorIs(t, err, argyll.ErrWebhookError)
+			assert.Equal(t, tt.rejected, errors.Is(err, argyll.ErrResultRejected))
+		})
+	}
+}
+
+func TestInterruptedRejection(t *testing.T) {
+	body, err := json.Marshal(api.NewTypedProblem(api.ProblemRejected, assert.AnError))
+	assert.NoError(t, err)
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var outputs api.Args
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&outputs))
+		assert.Equal(t, api.Args{"receipt": "paid"}, outputs)
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.WriteHeader(http.StatusConflict)
+		if calls.Add(1) == 1 {
+			_, _ = w.Write(body[:len(body)-1])
+			return
+		}
+		_, _ = w.Write(body)
+	}))
+	defer server.Close()
+
+	meta := api.Metadata{api.MetaWebhookURL: server.URL}
+	ctx := argyll.NewStepContext(t.Context(), "flow", "step", meta)
+	ac, err := argyll.NewAsyncContext(ctx)
+	assert.NoError(t, err)
+	assert.ErrorIs(t, ac.Success(api.Args{"receipt": "paid"}), argyll.ErrResultRejected)
+	assert.EqualValues(t, 2, calls.Load())
 }
 
 func TestAsyncContextWebhookRetry(t *testing.T) {

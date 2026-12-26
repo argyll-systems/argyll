@@ -156,6 +156,12 @@ func ChargeCard(args ChargeArgs) ChargeResult {
 	}
 }
 
+//argyll:step
+//argyll:tags domain:risk
+func Reject(args struct{ Reason string }) error {
+	return argyll.NotFound("%s", args.Reason)
+}
+
 type refundCardArgs struct {
 	OrderID  string
 	ChargeID string
@@ -163,10 +169,4 @@ type refundCardArgs struct {
 
 func refundCard(_ refundCardArgs) error {
 	return nil
-}
-
-//argyll:step
-//argyll:tags domain:risk
-func Reject(args struct{ Reason string }) error {
-	return argyll.NotFound("%s", args.Reason)
 }

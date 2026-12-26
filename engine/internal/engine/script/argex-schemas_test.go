@@ -272,13 +272,13 @@ func typedPredicateStep(name api.Name, attr *api.AttributeSpec, src string) *api
 }
 
 func luaScriptStep(name api.Name, src string) *api.Step {
-	st := helpers.NewScriptStep("check", api.ScriptLangLua, src, "result")
+	st := helpers.NewScriptStep("check", helpers.Lua(src), "result")
 	st.Attributes[name] = requiredAttr()
 	return st
 }
 
 func scriptStep(src string, output api.Name, inputs ...api.Name) *api.Step {
-	st := helpers.NewScriptStep("script", api.ScriptLangArgyll, src, output)
+	st := helpers.NewScriptStep("script", helpers.ArgEx(src), output)
 	for _, name := range inputs {
 		st.Attributes[name] = requiredAttr()
 	}

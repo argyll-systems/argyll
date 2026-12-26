@@ -188,8 +188,10 @@ func TestMissingOutputOtherProvider(t *testing.T) {
 		fl = env.WaitForFlowStatus(fid, func() {
 			for tkn := range fl.Executions[other.ID].WorkItems {
 				err := env.Engine.CompleteWork(
-					api.FlowStep{FlowID: fid, StepID: other.ID},
-					tkn, api.Args{"inventory": "available"}, nil,
+					api.FlowStep{
+						FlowID: fid,
+						StepID: other.ID,
+					}, tkn, api.Args{"inventory": "available"}, nil,
 				)
 				testify.NoError(t, err)
 			}
@@ -348,11 +350,9 @@ func TestUnconsumedOutputsDiscarded(t *testing.T) {
 			testify.NoError(t, err)
 		})
 
-		testify.Equal(t, api.Args{"used": "needed"},
-			fl.Executions[producer.ID].Outputs)
+		testify.Equal(t, api.Args{"used": "needed"}, fl.Executions[producer.ID].Outputs)
 		testify.NotContains(t, fl.Attributes, api.Name("unused"))
-		testify.Equal(t, api.Args{"result": "done"},
-			fl.Executions[consumer.ID].Outputs)
+		testify.Equal(t, api.Args{"result": "done"}, fl.Executions[consumer.ID].Outputs)
 	})
 }
 

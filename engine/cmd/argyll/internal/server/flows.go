@@ -13,6 +13,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/flow"
 )
 
+// Limits on flow requests
 const (
 	MaxFlowBodyBytes = 1 * 1024 * 1024 // 1 MB
 	MaxQueryLimit    = 1000

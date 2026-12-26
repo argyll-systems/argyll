@@ -17,18 +17,6 @@ type mockGetter struct {
 	err   error
 }
 
-func (g *mockGetter) GetAttribute(fid api.FlowID, attr api.Name) (any, bool, error) {
-	if g.err != nil {
-		return nil, false, g.err
-	}
-	if flowAttrs, ok := g.attrs[fid]; ok {
-		if val, ok := flowAttrs[attr]; ok {
-			return val, true, nil
-		}
-	}
-	return nil, false, nil
-}
-
 func TestNew(t *testing.T) {
 	wrapper := assert.New(t)
 
@@ -485,4 +473,12 @@ func TestEventuallyWithErrorTimeout(t *testing.T) {
 
 	w.EventuallyWithError(condition, 200*time.Millisecond, "should timeout with error")
 	testify.True(t, mockT.Failed())
+}
+
+func (g *mockGetter) GetAttribute(fid api.FlowID, attr api.Name) (any, bool, error) {
+	if g.err != nil {
+		return nil, false, g.err
+	}
+	val, ok := g.attrs[fid][attr]
+	return val, ok, nil
 }

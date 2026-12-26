@@ -10,6 +10,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
+// MaxStepBodyBytes caps the size of a step registration body
 const MaxStepBodyBytes = 512 * 1024 // 512 KB
 
 var (

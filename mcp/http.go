@@ -12,8 +12,12 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-// authorizationKey holds the Authorization header of the MCP request being served
-type authorizationKey struct{}
+type (
+	// authorizationKey holds the Authorization header of the MCP request being served
+	authorizationKey struct{}
+
+	httpMethod string
+)
 
 var (
 	ErrHTTPStatus        = errors.New("http request failed")
@@ -38,7 +42,7 @@ func (s *Server) httpDelete(ctx context.Context, path string) (any, error) {
 
 // httpRequest forwards the caller's Authorization when present
 func (s *Server) httpRequest(
-	ctx context.Context, method, path string, payload any,
+	ctx context.Context, method httpMethod, path string, payload any,
 ) (any, error) {
 	var body io.Reader
 	if payload != nil {
@@ -48,7 +52,7 @@ func (s *Server) httpRequest(
 		}
 		body = bytes.NewReader(data)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, s.baseURL+path, body)
+	req, err := http.NewRequestWithContext(ctx, string(method), s.baseURL+path, body)
 	if err != nil {
 		return nil, err
 	}

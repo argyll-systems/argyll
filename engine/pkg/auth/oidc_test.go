@@ -183,16 +183,16 @@ func TestOIDCMalformedRolesClaim(t *testing.T) {
 	}
 }
 
-func (idp *identityProvider) token(t *testing.T, claims map[string]any) string {
+func (i *identityProvider) token(t *testing.T, claims map[string]any) string {
 	t.Helper()
-	res, err := jwt.Signed(idp.signer).Claims(claims).Serialize()
+	res, err := jwt.Signed(i.signer).Claims(claims).Serialize()
 	assert.NoError(t, err)
 	return res
 }
 
-func (idp *identityProvider) claims(roles ...string) map[string]any {
+func (i *identityProvider) claims(roles ...string) map[string]any {
 	return map[string]any{
-		"iss":   idp.URL,
+		"iss":   i.URL,
 		"aud":   testAudience,
 		"sub":   "user-1",
 		"exp":   time.Now().Add(time.Hour).Unix(),

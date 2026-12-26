@@ -18,10 +18,12 @@ var (
 	ErrInvalidInputs = errors.New("invalid step inputs")
 )
 
+// Error reports the recovered value
 func (e *PanicError) Error() string {
 	return fmt.Sprintf("%s: %v", argyll.ErrHandlerPanic, e.Value)
 }
 
+// Unwrap identifies the error as a handler panic
 func (*PanicError) Unwrap() error {
 	return argyll.ErrHandlerPanic
 }

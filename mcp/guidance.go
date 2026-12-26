@@ -80,18 +80,16 @@ func (*Server) registerGuidance(reg *toolRegistry) {
 	addTool(reg, &mcp.Tool{
 		Name:        "sdk_step_template",
 		Description: "Return a minimal Go or Python Argyll SDK step implementation template",
-	},
-		func(_ context.Context, args sdkStepTemplateInput) (any, error) {
-			code, err := sdkStepTemplate(args)
-			if err != nil {
-				return nil, err
-			}
-			return map[string]any{
-				"language": args.Language,
-				"code":     code,
-			}, nil
-		},
-	)
+	}, func(_ context.Context, args sdkStepTemplateInput) (any, error) {
+		code, err := sdkStepTemplate(args)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"language": args.Language,
+			"code":     code,
+		}, nil
+	})
 }
 
 func addGuide(srv *mcp.Server, res *mcp.Resource, file string) {

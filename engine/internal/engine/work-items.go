@@ -8,6 +8,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
+// MaxWorkItemsPerStep limits how many work items one Step can expand into
 const MaxWorkItemsPerStep = 10000
 
 var (
@@ -17,20 +18,18 @@ var (
 func (e *Engine) collectStepOutputs(items api.WorkItems, st *api.Step) api.Args {
 	completed := make([]api.WorkState, 0, len(items))
 	for _, work := range items {
-		if policy.WorkSucceeded(work.Status) {
+		if policy.WorkSucceeded(work.Status) && !work.Discarded {
 			completed = append(completed, work)
 		}
 	}
 
-	switch len(completed) {
-	case 0:
+	if len(completed) == 0 {
 		return nil
-	case 1:
-		return e.mapper.MapOutputs(st, completed[0].Outputs)
-	default:
-		aggregated := collectWorkOutputs(completed, st)
-		return e.mapper.MapOutputs(st, aggregated)
 	}
+	if len(items) == 1 {
+		return e.mapper.MapOutputs(st, completed[0].Outputs)
+	}
+	return e.mapper.MapOutputs(st, collectWorkOutputs(completed, st))
 }
 
 func computeWorkItems(st *api.Step, inputs api.Args) ([]api.Args, error) {
@@ -113,7 +112,7 @@ func extractMultiArgs(multiArgs MultiArgs) ([]api.Name, [][]any) {
 }
 
 func collectWorkOutputs(completed []api.WorkState, st *api.Step) api.Args {
-	aggregated := map[api.Name][]map[string]any{}
+	aggregated := map[api.Name][]any{}
 	var multiArgNames []api.Name
 	if st != nil {
 		multiArgNames = st.MultiArgNames()

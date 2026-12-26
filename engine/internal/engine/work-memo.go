@@ -70,13 +70,11 @@ func (tx *flowTx) recordMemoized(sid api.StepID, tkn api.Token, outputs api.Args
 	if err != nil {
 		return err
 	}
-	return scheduler.Schedule(tx.storeTx.Transaction, path,
-		tx.memoDeadline(st), &timebox.Message{
-			AggregateID: events.FlowKey(tx.flowID),
-			Type:        memoExpired,
-			Data:        data,
-		},
-	)
+	return scheduler.Schedule(tx.storeTx.Transaction, path, tx.memoDeadline(st), &timebox.Message{
+		AggregateID: events.FlowKey(tx.flowID),
+		Type:        memoExpired,
+		Data:        data,
+	})
 }
 
 // pendingMemo returns the unexpired memoized result at path, read within the current transaction so

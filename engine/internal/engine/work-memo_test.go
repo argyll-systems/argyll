@@ -44,50 +44,49 @@ func TestMemoizedPersistence(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			backend := memory.Open()
-			helpers.WithTestBackend(t, backend,
-				func(env *helpers.TestEngineEnv) {
-					st := helpers.NewTestStep()
-					st.Handling = api.HandlingMemoized
-					pl := &api.ExecutionPlan{
-						Goals: api.Goals{Steps: []api.StepID{st.ID}},
-						Steps: api.Steps{st.ID: st},
-					}
-					assert.NoError(t, env.Engine.RegisterStep(st))
-					env.MockClient.SetResponse(
-						st.ID, api.Args{"output": "saved"},
-					)
-					other, err := env.NewEngineInstance()
-					if !assert.NoError(t, err) {
-						return
-					}
-					assert.NoError(t, env.Engine.StartPlan("source", pl.SetInit(api.InitArgs{
-						"input": {"value"},
-					})))
-					fl := env.WaitForTerminalFlow("source")
-					assert.Equal(t, api.FlowCompleted, fl.Status)
-					if restart {
-						assert.NoError(t, env.Engine.Stop())
-						assert.NoError(t, other.Stop())
-						other, err = env.NewEngineInstance()
-					}
-					if !assert.NoError(t, err) {
-						return
-					}
-					defer func() { assert.NoError(t, other.Stop()) }()
-					assert.NoError(t, other.StartPlan("reused", pl.SetInit(api.InitArgs{
-						"input": {"value"},
-					})))
-					fl, err = other.GetFlowState("reused")
-					assert.NoError(t, err)
-					assert.Equal(t, api.FlowCompleted, fl.Status)
-					assert.Equal(t, "saved", fl.Executions[st.ID].Outputs["output"])
-					assert.Len(t, env.MockClient.GetInvocations(), 1)
-				})
+			helpers.WithTestBackend(t, backend, func(env *helpers.TestEngineEnv) {
+				st := helpers.NewTestStep()
+				st.Handling = api.HandlingMemoized
+				pl := &api.ExecutionPlan{
+					Goals: api.Goals{Steps: []api.StepID{st.ID}},
+					Steps: api.Steps{st.ID: st},
+				}
+				assert.NoError(t, env.Engine.RegisterStep(st))
+				env.MockClient.SetResponse(
+					st.ID, api.Args{"output": "saved"},
+				)
+				other, err := env.NewEngineInstance()
+				if !assert.NoError(t, err) {
+					return
+				}
+				assert.NoError(t, env.Engine.StartPlan("source", pl.SetInit(api.InitArgs{
+					"input": {"value"},
+				})))
+				fl := env.WaitForTerminalFlow("source")
+				assert.Equal(t, api.FlowCompleted, fl.Status)
+				if restart {
+					assert.NoError(t, env.Engine.Stop())
+					assert.NoError(t, other.Stop())
+					other, err = env.NewEngineInstance()
+				}
+				if !assert.NoError(t, err) {
+					return
+				}
+				defer func() { assert.NoError(t, other.Stop()) }()
+				assert.NoError(t, other.StartPlan("reused", pl.SetInit(api.InitArgs{
+					"input": {"value"},
+				})))
+				fl, err = other.GetFlowState("reused")
+				assert.NoError(t, err)
+				assert.Equal(t, api.FlowCompleted, fl.Status)
+				assert.Equal(t, "saved", fl.Executions[st.ID].Outputs["output"])
+				assert.Len(t, env.MockClient.GetInvocations(), 1)
+			})
 		})
 	}
 }
 
-func TestMemoizedRejection(t *testing.T) {
+func TestMemoizedLateSuccess(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 		st := helpers.NewTestStep()
@@ -125,8 +124,13 @@ func TestMemoizedRejection(t *testing.T) {
 			StepID: st.ID,
 		}
 		assert.NoError(t, env.Engine.FailWork(fs, tokens["fail"], assert.AnError, nil))
-		err = env.Engine.CompleteWork(fs, tokens["late"], api.Args{"output": "saved"}, nil)
-		assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
+		outputs := api.Args{"output": "saved"}
+		assert.NoError(t, env.Engine.CompleteWork(fs, tokens["late"], outputs, nil))
+		fl, err = env.Engine.GetFlowState(fl.ID)
+		assert.NoError(t, err)
+		late := fl.Executions[st.ID].WorkItems[tokens["late"]]
+		assert.Equal(t, api.WorkSucceeded, late.Status)
+		assert.Equal(t, outputs, late.Outputs)
 
 		assert.NoError(t, env.Engine.StartPlan("reused", pl.SetInit(api.InitArgs{
 			"input": {"late"},
@@ -258,20 +262,26 @@ func TestMemoizedDefaultTTL(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
 		ttl := time.Duration(config.DefaultMemoTTL) * time.Millisecond
-		run := func(fid api.FlowID, after time.Duration, raw, want string) {
-			elapsed.Store(int64(after))
-			env.MockClient.SetResponse(st.ID, api.Args{"raw": raw})
-			assert.NoError(t, env.Engine.StartPlan(fid, pl))
-			fl := env.WaitForTerminalFlow(fid)
+		for _, tc := range []struct {
+			id    api.FlowID
+			after time.Duration
+			raw   string
+			want  string
+			calls int
+		}{
+			{id: "first", raw: "first", want: "first", calls: 1},
+			{id: "within", after: ttl - time.Millisecond, raw: "second", want: "first", calls: 1},
+			{id: "expired", after: ttl, raw: "fresh", want: "fresh", calls: 2},
+		} {
+			elapsed.Store(int64(tc.after))
+			env.MockClient.SetResponse(st.ID, api.Args{"raw": tc.raw})
+			assert.NoError(t, env.Engine.StartPlan(tc.id, pl))
+			fl := env.WaitForTerminalFlow(tc.id)
 			for _, work := range fl.Executions[st.ID].WorkItems {
-				assert.Equal(t, want, work.Outputs["raw"])
+				assert.Equal(t, tc.want, work.Outputs["raw"])
 			}
+			assert.Len(t, env.MockClient.GetInvocations(), tc.calls)
 		}
-		run("first", 0, "first", "first")
-		run("within", ttl-time.Millisecond, "second", "first")
-		assert.Len(t, env.MockClient.GetInvocations(), 1)
-		run("expired", ttl, "fresh", "fresh")
-		assert.Len(t, env.MockClient.GetInvocations(), 2)
 	})
 }
 
@@ -344,7 +354,7 @@ func TestMemoizedWorkHistory(t *testing.T) {
 	} {
 		t.Run(string(status), func(t *testing.T) {
 			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-				st := helpers.NewTestStepWithArgs([]api.Name{"item"}, nil)
+				st := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"item"}})
 				st.Handling = api.HandlingMemoized
 				st.Attributes["item"].Required = &api.RequiredConfig{
 					ForEach: true,
@@ -425,7 +435,10 @@ func TestMemoizedWorkHistory(t *testing.T) {
 				))
 				if status == api.WorkSucceeded {
 					assert.NoError(t, env.Engine.CompleteWork(
-						api.FlowStep{FlowID: "history", StepID: st.ID},
+						api.FlowStep{
+							FlowID: "history",
+							StepID: st.ID,
+						},
 						"first", api.Args{"raw": "saved"}, nil,
 					))
 				}

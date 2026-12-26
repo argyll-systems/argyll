@@ -289,8 +289,8 @@ func TestDispatchInheritedSpace(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		eng := env.Engine
 		outside := helpers.NewStepWithOutputs("outside", "data")
-		inside := helpers.NewScriptStep("inside", api.ScriptLangLua, "return {data = 1}", "data")
-		goal := helpers.NewScriptStep("goal", api.ScriptLangLua, "return {result = data}", "result")
+		inside := helpers.NewScriptStep("inside", helpers.Lua("return {data = 1}"), "data")
+		goal := helpers.NewScriptStep("goal", helpers.Lua("return {result = data}"), "result")
 		goal.Attributes["data"] = &api.AttributeSpec{Role: api.RoleRequired}
 		inner := newSubFlowStep("inner", goal.ID)
 		outer := newSubFlowStep("outer", inner.ID)

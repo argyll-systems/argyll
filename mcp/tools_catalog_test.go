@@ -301,6 +301,10 @@ func TestToolsRejectMissingArgs(t *testing.T) {
 	c := newClient(t, mcp.NewServer("http://example", hc))
 	empty := map[string]any{}
 	noSteps := map[string]any{"steps": []string{}}
+	badSpec := map[string]any{
+		"spec_text":          "openapi: [",
+		"include_registered": false,
+	}
 	for _, tc := range []struct {
 		tool string
 		args map[string]any
@@ -314,10 +318,7 @@ func TestToolsRejectMissingArgs(t *testing.T) {
 		{tool: "analyze_service_landscape", args: map[string]any{}},
 		{tool: "register_step", args: map[string]any{"step": empty}},
 		{tool: "update_step", args: map[string]any{"step": map[string]any{"id": "x"}}},
-		{tool: "analyze_openapi_contract", args: map[string]any{
-			"spec_text":          "openapi: [",
-			"include_registered": false,
-		}},
+		{tool: "analyze_openapi_contract", args: badSpec},
 		{tool: "get_flow_events", args: map[string]any{"id": ""}},
 		{tool: "get_space", args: map[string]any{"id": ""}},
 		{tool: "list_space_steps", args: map[string]any{"id": ""}},
@@ -336,7 +337,7 @@ func TestToolsRejectMissingArgs(t *testing.T) {
 		{tool: "update_schema", args: map[string]any{"name": "score"}},
 		{tool: "unregister_schema", args: map[string]any{"name": ""}},
 	} {
-		assert.True(t, callToolFails(t, c, tc.tool, tc.args), tc.tool)
+		assert.True(t, callToolFails(t, c, tc.tool, tc.args))
 	}
 }
 

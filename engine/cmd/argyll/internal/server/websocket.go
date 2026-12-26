@@ -125,6 +125,24 @@ func HandleWebSocket(req *WebSocketRequest) {
 	go client.run()
 }
 
+// Close ends the client's subscriptions and closes its connection
+func (c *Client) Close() {
+	c.closeOnce.Do(func() {
+		close(c.done)
+
+		c.subMu.Lock()
+		for _, sub := range c.subscriptions {
+			sub.close()
+		}
+		c.subscriptions = map[string]*clientSubscription{}
+		c.subMu.Unlock()
+
+		if c.conn != nil {
+			_ = c.conn.Close()
+		}
+	})
+}
+
 func (s *Server) handleWebSocket(c *gin.Context) {
 	HandleWebSocket(&WebSocketRequest{
 		Hub:     s.eventHub,
@@ -204,23 +222,6 @@ func (c *Client) run() {
 			}
 		}
 	}
-}
-
-func (c *Client) Close() {
-	c.closeOnce.Do(func() {
-		close(c.done)
-
-		c.subMu.Lock()
-		for _, sub := range c.subscriptions {
-			sub.close()
-		}
-		c.subscriptions = map[string]*clientSubscription{}
-		c.subMu.Unlock()
-
-		if c.conn != nil {
-			_ = c.conn.Close()
-		}
-	})
 }
 
 func (c *Client) readMessages(incoming chan []byte) {
@@ -321,10 +322,10 @@ func (c *Client) sendSubscribeState(sub *clientSubscription) bool {
 		sub.minSeqs = make(map[timebox.AggregateID]int64, len(sub.aggregateIDs))
 		for _, id := range sub.aggregateIDs {
 			state, nextSeq, err := c.getState(id)
+			if errors.Is(err, api.ErrFlowNotFound) {
+				continue
+			}
 			if err != nil {
-				if errors.Is(err, api.ErrFlowNotFound) {
-					continue
-				}
 				slog.Error("Failed to get state for subscription",
 					slog.Any("aggregate_id", id),
 					log.Error(err))

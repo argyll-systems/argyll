@@ -67,9 +67,7 @@ func (s *Server) registerSpaceTools(reg *toolRegistry) {
 	addTool(reg, &mcp.Tool{
 		Name:        "list_spaces",
 		Description: "List Spaces. A Space is a named selection of Steps a Flow can plan with",
-	},
-		pathTool(s.httpGet, "/engine/spaces"),
-	)
+	}, pathTool(s.httpGet, "/engine/spaces"))
 	addTool(reg, &mcp.Tool{
 		Name:        "get_space",
 		Description: "Fetch one Space with its selector",
@@ -85,46 +83,38 @@ func (s *Server) registerSpaceTools(reg *toolRegistry) {
 	addTool(reg, &mcp.Tool{
 		Name:        "preview_space",
 		Description: "Show which Steps a Space would select without saving it. " + spaceShape,
-	},
-		func(ctx context.Context, args spaceInput) (any, error) {
-			if len(args.Space) == 0 {
-				return nil, errInvalidParams("space body is required")
-			}
-			return s.httpPost(ctx, "/engine/spaces/preview", args.Space)
-		},
-	)
+	}, func(ctx context.Context, args spaceInput) (any, error) {
+		if len(args.Space) == 0 {
+			return nil, errInvalidParams("space body is required")
+		}
+		return s.httpPost(ctx, "/engine/spaces/preview", args.Space)
+	})
 	addTool(reg, &mcp.Tool{
 		Name:        "register_space",
 		Description: "Register a new Space. " + spaceShape,
-	},
-		func(ctx context.Context, args spaceInput) (any, error) {
-			if len(args.Space) == 0 {
-				return nil, errInvalidParams("space body is required")
-			}
-			return s.httpPost(ctx, "/engine/spaces", args.Space)
-		},
-	)
+	}, func(ctx context.Context, args spaceInput) (any, error) {
+		if len(args.Space) == 0 {
+			return nil, errInvalidParams("space body is required")
+		}
+		return s.httpPost(ctx, "/engine/spaces", args.Space)
+	})
 	addTool(reg, &mcp.Tool{
 		Name: "update_space",
 		Description: "Replace an existing Space. Fetch it with get_space, change it, and send " +
 			"the whole Space",
-	},
-		func(ctx context.Context, args updateSpaceInput) (any, error) {
-			if args.ID == "" || len(args.Space) == 0 {
-				return nil, errInvalidParams("id and space body are required")
-			}
-			return s.httpPut(ctx, "/engine/spaces/"+string(args.ID), args.Space)
-		},
-	)
+	}, func(ctx context.Context, args updateSpaceInput) (any, error) {
+		if args.ID == "" || len(args.Space) == 0 {
+			return nil, errInvalidParams("id and space body are required")
+		}
+		return s.httpPut(ctx, "/engine/spaces/"+string(args.ID), args.Space)
+	})
 }
 
 func (s *Server) registerFeedTools(reg *toolRegistry) {
 	addTool(reg, &mcp.Tool{
 		Name:        "list_feeds",
 		Description: "List Feeds. A Feed is a catalog-wide value folded from settled Step outputs",
-	},
-		pathTool(s.httpGet, "/engine/feeds"),
-	)
+	}, pathTool(s.httpGet, "/engine/feeds"))
 	addTool(reg, &mcp.Tool{
 		Name:        "get_feed",
 		Description: "Fetch one Feed with its current value",
@@ -136,26 +126,22 @@ func (s *Server) registerFeedTools(reg *toolRegistry) {
 	addTool(reg, &mcp.Tool{
 		Name:        "register_feed",
 		Description: "Register a new Feed. " + feedShape,
-	},
-		func(ctx context.Context, args feedInput) (any, error) {
-			if len(args.Feed) == 0 {
-				return nil, errInvalidParams("feed body is required")
-			}
-			return s.httpPost(ctx, "/engine/feeds", args.Feed)
-		},
-	)
+	}, func(ctx context.Context, args feedInput) (any, error) {
+		if len(args.Feed) == 0 {
+			return nil, errInvalidParams("feed body is required")
+		}
+		return s.httpPost(ctx, "/engine/feeds", args.Feed)
+	})
 	addTool(reg, &mcp.Tool{
 		Name: "update_feed",
 		Description: "Replace an existing Feed. Fetch it with get_feed, change it, and send the " +
 			"whole Feed",
-	},
-		func(ctx context.Context, args updateFeedInput) (any, error) {
-			if args.ID == "" || len(args.Feed) == 0 {
-				return nil, errInvalidParams("id and feed body are required")
-			}
-			return s.httpPut(ctx, "/engine/feeds/"+string(args.ID), args.Feed)
-		},
-	)
+	}, func(ctx context.Context, args updateFeedInput) (any, error) {
+		if args.ID == "" || len(args.Feed) == 0 {
+			return nil, errInvalidParams("id and feed body are required")
+		}
+		return s.httpPut(ctx, "/engine/feeds/"+string(args.ID), args.Feed)
+	})
 }
 
 func (s *Server) registerSchemaTools(reg *toolRegistry) {
@@ -163,51 +149,41 @@ func (s *Server) registerSchemaTools(reg *toolRegistry) {
 		Name: "list_schemas",
 		Description: "List Schemas. A Schema gives an Attribute name a type, and every other " +
 			"name accepts any JSON value",
-	},
-		pathTool(s.httpGet, "/engine/schemas"),
-	)
+	}, pathTool(s.httpGet, "/engine/schemas"))
 	addTool(reg, &mcp.Tool{
 		Name:        "get_schema",
 		Description: "Fetch the Schema of one Attribute name",
-	},
-		func(ctx context.Context, args schemaNameInput) (any, error) {
-			if args.Name == "" {
-				return nil, errInvalidParams("name is required")
-			}
-			return s.httpGet(ctx, schemaPath(args.Name))
-		},
-	)
+	}, func(ctx context.Context, args schemaNameInput) (any, error) {
+		if args.Name == "" {
+			return nil, errInvalidParams("name is required")
+		}
+		return s.httpGet(ctx, schemaPath(args.Name))
+	})
 	addTool(reg, &mcp.Tool{
 		Name: "register_schema",
 		Description: "Register a Schema for a new Attribute before registering its Steps. " +
 			"For an intentional change to an existing untyped Attribute, list all Step IDs " +
 			"that declare it across Spaces in existing_steps. " + schemaShape,
-	},
-		s.registerSchema,
-	)
+	}, s.registerSchema)
 	addTool(reg, &mcp.Tool{
 		Name: "update_schema",
 		Description: "Replace an existing Schema. Fetch it with get_schema, change it, and send " +
 			"the whole Schema. " + schemaShape,
-	},
-		func(ctx context.Context, args schemaInput) (any, error) {
-			if args.Name == "" || args.Schema == nil {
-				return nil, errInvalidParams("name and schema are required")
-			}
-			return s.httpPut(ctx, schemaPath(args.Name), args)
-		},
-	)
+	}, func(ctx context.Context, args schemaInput) (any, error) {
+		if args.Name == "" || args.Schema == nil {
+			return nil, errInvalidParams("name and schema are required")
+		}
+		return s.httpPut(ctx, schemaPath(args.Name), args)
+	})
 	addTool(reg, &mcp.Tool{
 		Name:        "unregister_schema",
 		Description: "Remove a Schema, so its Attribute name accepts any JSON value",
-	},
-		func(ctx context.Context, args schemaNameInput) (any, error) {
-			if args.Name == "" {
-				return nil, errInvalidParams("name is required")
-			}
-			return s.httpDelete(ctx, schemaPath(args.Name))
-		},
-	)
+	}, func(ctx context.Context, args schemaNameInput) (any, error) {
+		if args.Name == "" {
+			return nil, errInvalidParams("name is required")
+		}
+		return s.httpDelete(ctx, schemaPath(args.Name))
+	})
 }
 
 func (s *Server) registerSchema(ctx context.Context, args registerSchemaInput) (any, error) {

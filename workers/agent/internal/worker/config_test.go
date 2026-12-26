@@ -92,7 +92,10 @@ func TestLoadConfig(t *testing.T) {
 
 	t.Run("reads inline capabilities", func(t *testing.T) {
 		t.Setenv("MODEL_CAPABILITIES", ` {"apple/system": {"typed_tools": true}}`)
-		cfg, err := worker.LoadConfig(worker.Defaults{Prices: `{}`, Capabilities: `{}`})
+		cfg, err := worker.LoadConfig(worker.Defaults{
+			Prices:       `{}`,
+			Capabilities: `{}`,
+		})
 		if assert.NoError(t, err) {
 			key := worker.ModelKey{
 				Provider: "apple",

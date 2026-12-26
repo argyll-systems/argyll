@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"errors"
+	"maps"
 	"path/filepath"
 	"testing"
 	"time"
@@ -266,17 +267,17 @@ func TestRefreshFailures(t *testing.T) {
 		},
 		{
 			name: "no thinking table",
-			docs: withDoc("thinking", "# Gemini thinking\n"),
+			docs: withDocs(map[string]string{docsURL + "thinking": "# Gemini thinking\n"}),
 			err:  refresh.ErrIncompleteModels,
 		},
 		{
 			name: "no media models",
-			docs: withDoc("models", "# Models\n"),
+			docs: withDocs(map[string]string{docsURL + "models": "# Models\n"}),
 			err:  refresh.ErrIncompleteModels,
 		},
 		{
 			name: "no prices",
-			docs: withDoc("pricing", "# Pricing\n"),
+			docs: withDocs(map[string]string{docsURL + "pricing": "# Pricing\n"}),
 			err:  refresh.ErrNoPrices,
 		},
 	} {
@@ -305,9 +306,9 @@ func publishedDocs() map[string]string {
 	}
 }
 
-func withDoc(page, doc string) map[string]string {
+func withDocs(replaced map[string]string) map[string]string {
 	docs := publishedDocs()
-	docs[docsURL+page] = doc
+	maps.Copy(docs, replaced)
 	return docs
 }
 

@@ -114,12 +114,10 @@ func (e *Engine) GetFeed(id api.FeedID) (api.FeedResponse, error) {
 // aggregate. A version that has never folded has no Version
 func (e *Engine) GetFeedStateSeq(key timebox.AggregateID) (api.FeedState, int64, error) {
 	var nextSeq int64
-	state, err := e.feedExec.Exec(key,
-		func(_ api.FeedState, ag *FeedAggregator) error {
-			nextSeq = ag.NextSequence()
-			return nil
-		},
-	)
+	state, err := e.feedExec.Exec(key, func(_ api.FeedState, ag *FeedAggregator) error {
+		nextSeq = ag.NextSequence()
+		return nil
+	})
 	return state, nextSeq, err
 }
 

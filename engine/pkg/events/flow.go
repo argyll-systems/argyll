@@ -11,6 +11,7 @@ import (
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/log"
+	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
 // Flow aggregate types and indexed flow statuses
@@ -276,6 +277,9 @@ func workSucceeded(fl api.FlowState, ev *timebox.Event, data api.WorkSucceededEv
 		return fl
 	}
 
+	if len(item.Callbacks) > 0 {
+		item.Discarded = policy.DiscardCallback(fl.Plan.Steps[data.StepID], fl.Status, ex.Status)
+	}
 	item = item.
 		SetStatus(api.WorkSucceeded).
 		SetCompletedAt(ev.Timestamp).

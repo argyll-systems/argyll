@@ -52,11 +52,11 @@ const followerWriteStartupTimeout = 45 * time.Second
 
 func TestFollowerWrite(t *testing.T) {
 	nodes := newRaftCluster(t, 3)
-	leader, follower := findFollower(t, nodes)
+	found := findFollower(t, nodes)
 
 	st := helpers.NewSimpleStep("forwarded-step")
 	w := postJSON(t, postJSONArgs{
-		handler: follower.server.SetupRoutes(),
+		handler: found.follower.server.SetupRoutes(),
 		path:    "/engine/steps",
 		body:    st,
 		want:    http.StatusCreated,
@@ -68,7 +68,7 @@ func TestFollowerWrite(t *testing.T) {
 	assert.Equal(t, st.ID, resp.Step.ID)
 
 	assert.Eventually(t, func() bool {
-		cat, err := leader.engine.GetCatalogState()
+		cat, err := found.leader.engine.GetCatalogState()
 		if err != nil {
 			return false
 		}
@@ -233,7 +233,12 @@ func bootRaftNode(init *raftInit) (*raftNode, error) {
 	}, nil
 }
 
-func findFollower(t *testing.T, nodes []*raftNode) (*raftNode, *raftNode) {
+type findFollowerRes struct {
+	leader   *raftNode
+	follower *raftNode
+}
+
+func findFollower(t *testing.T, nodes []*raftNode) findFollowerRes {
 	t.Helper()
 
 	var leader *raftNode
@@ -249,11 +254,14 @@ func findFollower(t *testing.T, nodes []*raftNode) (*raftNode, *raftNode) {
 
 	for _, n := range nodes {
 		if n.id != leader.id {
-			return leader, n
+			return findFollowerRes{
+				leader:   leader,
+				follower: n,
+			}
 		}
 	}
 	t.Fatal("no follower found")
-	return nil, nil
+	return findFollowerRes{}
 }
 
 func currentFollowers(nodes []*raftNode) []*raftNode {
@@ -320,7 +328,7 @@ func postJSON(t *testing.T, args postJSONArgs) *httptest.ResponseRecorder {
 	t.Helper()
 
 	w := tryPostJSON(args.handler, args.path, args.body)
-	assert.Equal(t, args.want, w.Code, w.Body.String())
+	assert.Equal(t, args.want, w.Code)
 	return w
 }
 

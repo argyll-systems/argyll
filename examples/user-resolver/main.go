@@ -14,6 +14,7 @@ import (
 	argyll "github.com/argyll-systems/argyll/sdk/go"
 )
 
+// UserInfo describes a user's account and how to reach them
 type UserInfo struct {
 	ID              string  `json:"id"`
 	Name            string  `json:"name"`
@@ -23,6 +24,8 @@ type UserInfo struct {
 	MemberSince     string  `json:"member_since"`
 	PreferredMethod string  `json:"preferred_method"`
 }
+
+const version = "dev"
 
 // Simulated user database
 var userDatabase = map[string]UserInfo{
@@ -55,8 +58,6 @@ var userDatabase = map[string]UserInfo{
 	},
 }
 
-const version = "dev"
-
 //go:embed user_info.schema.json
 var userInfoSchema string
 
@@ -66,7 +67,11 @@ func main() {
 		Default: argyll.DefaultURL,
 	})
 
-	logger := log.New("user-resolver-example", os.Getenv("ENV"), version)
+	logger := log.New(log.NewArgs{
+		Service: "user-resolver-example",
+		Env:     os.Getenv("ENV"),
+		Version: version,
+	})
 	slog.SetDefault(logger)
 
 	client := argyll.NewClient(argyllURL, 30*time.Second)

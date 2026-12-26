@@ -13,6 +13,8 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
+type httpMethod string
+
 func TestSpaceAPI(t *testing.T) {
 	withTestServerEnv(t, func(env *testServerEnv) {
 		router := env.Server.SetupRoutes()
@@ -224,12 +226,11 @@ func TestStartFlowUnknownSpace(t *testing.T) {
 	withTestServerEnv(t, func(env *testServerEnv) {
 		st := helpers.NewSimpleStep("goal")
 		assert.NoError(t, env.Engine.RegisterStep(st))
-		w := startSpaceFlow(t, env.Server.SetupRoutes(),
-			api.CreateFlowRequest{
-				ID:      "unknown-space",
-				Goals:   api.Goals{Steps: []api.StepID{st.ID}},
-				SpaceID: "missing",
-			})
+		w := startSpaceFlow(t, env.Server.SetupRoutes(), api.CreateFlowRequest{
+			ID:      "unknown-space",
+			Goals:   api.Goals{Steps: []api.StepID{st.ID}},
+			SpaceID: "missing",
+		})
 
 		assert.Equal(t, http.StatusNotFound, w.Code)
 	})

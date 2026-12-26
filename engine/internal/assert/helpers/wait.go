@@ -20,6 +20,45 @@ type FlowStateQuery struct {
 
 const waitPollInterval = 10 * time.Millisecond
 
+// WaitForTerminalFlowState waits for a flow to reach a terminal state
+func WaitForTerminalFlowState(t *testing.T, eng *engine.Engine, fid api.FlowID) api.FlowState {
+	t.Helper()
+	return WaitForFlowState(t, eng, FlowStateQuery{
+		FlowID:  fid,
+		Timeout: wait.DefaultTimeout,
+		Accept:  isFlowTerminal,
+	})
+}
+
+// WaitForFlowExists waits for a flow state to become readable
+func WaitForFlowExists(t *testing.T, eng *engine.Engine, fid api.FlowID) api.FlowState {
+	t.Helper()
+	return WaitForFlowState(t, eng, FlowStateQuery{
+		FlowID:  fid,
+		Timeout: wait.DefaultTimeout,
+	})
+}
+
+// WaitForFlowState waits for a flow state accepted by query.Accept
+func WaitForFlowState(t *testing.T, eng *engine.Engine, q FlowStateQuery) api.FlowState {
+	t.Helper()
+
+	deadline := scheduler.Now().Add(q.Timeout)
+	for {
+		st, err := eng.GetFlowState(q.FlowID)
+		if err == nil && (q.Accept == nil || q.Accept(st)) {
+			return st
+		}
+		if scheduler.Now().After(deadline) {
+			if err != nil {
+				t.Fatalf("failed to fetch flow %s: %v", q.FlowID, err)
+			}
+			t.Fatalf("flow %s did not reach expected state", q.FlowID)
+		}
+		time.Sleep(waitPollInterval)
+	}
+}
+
 // WaitFor runs fn and waits for a matching event
 func (e *TestEngineEnv) WaitFor(filter wait.EventFilter, fn func()) {
 	e.T.Helper()
@@ -70,6 +109,7 @@ func (e *TestEngineEnv) WaitAfterAll(count int, fn func([]*wait.Wait)) {
 	fn(waits)
 }
 
+// WaitForFlowStatus runs fn, then waits for the flow to reach a terminal state
 func (e *TestEngineEnv) WaitForFlowStatus(
 	fid api.FlowID, fn func(),
 ) api.FlowState {
@@ -82,6 +122,7 @@ func (e *TestEngineEnv) WaitForFlowStatus(
 	return e.WaitForTerminalFlow(fid)
 }
 
+// WaitForTerminalFlow waits for the flow to reach a terminal state
 func (e *TestEngineEnv) WaitForTerminalFlow(fid api.FlowID) api.FlowState {
 	e.T.Helper()
 	return WaitForTerminalFlowState(e.T, e.Engine, fid)
@@ -200,45 +241,6 @@ func (e *TestEngineEnv) waitForTerminalStep(fid api.FlowID, sid api.StepID) api.
 				e.T.Fatalf("failed to fetch execution %s: %v", sid, err)
 			}
 			e.T.Fatalf("execution %s not terminal after event", sid)
-		}
-		time.Sleep(waitPollInterval)
-	}
-}
-
-// WaitForTerminalFlowState waits for a flow to reach a terminal state
-func WaitForTerminalFlowState(t *testing.T, eng *engine.Engine, fid api.FlowID) api.FlowState {
-	t.Helper()
-	return WaitForFlowState(t, eng, FlowStateQuery{
-		FlowID:  fid,
-		Timeout: wait.DefaultTimeout,
-		Accept:  isFlowTerminal,
-	})
-}
-
-// WaitForFlowExists waits for a flow state to become readable
-func WaitForFlowExists(t *testing.T, eng *engine.Engine, fid api.FlowID) api.FlowState {
-	t.Helper()
-	return WaitForFlowState(t, eng, FlowStateQuery{
-		FlowID:  fid,
-		Timeout: wait.DefaultTimeout,
-	})
-}
-
-// WaitForFlowState waits for a flow state accepted by query.Accept
-func WaitForFlowState(t *testing.T, eng *engine.Engine, q FlowStateQuery) api.FlowState {
-	t.Helper()
-
-	deadline := scheduler.Now().Add(q.Timeout)
-	for {
-		st, err := eng.GetFlowState(q.FlowID)
-		if err == nil && (q.Accept == nil || q.Accept(st)) {
-			return st
-		}
-		if scheduler.Now().After(deadline) {
-			if err != nil {
-				t.Fatalf("failed to fetch flow %s: %v", q.FlowID, err)
-			}
-			t.Fatalf("flow %s did not reach expected state", q.FlowID)
 		}
 		time.Sleep(waitPollInterval)
 	}

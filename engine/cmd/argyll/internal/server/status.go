@@ -2,8 +2,10 @@ package server
 
 import "maps"
 
+// StatusProvider returns details to include in the server's status report
 type StatusProvider func() map[string]any
 
+// NewWebSocketStatusProvider reports the number of connected WebSocket clients
 func NewWebSocketStatusProvider(s *Server) StatusProvider {
 	return func() map[string]any {
 		return map[string]any{

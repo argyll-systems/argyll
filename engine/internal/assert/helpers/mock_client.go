@@ -27,7 +27,10 @@ type (
 		invokedCh  chan struct{}
 	}
 
-	MockInvoke     func(*api.Step, api.Args, api.Metadata) (api.Args, error)
+	// MockInvoke stands in for a step's invocation
+	MockInvoke func(*api.Step, api.Args, api.Metadata) (api.Args, error)
+
+	// MockCompensate stands in for a step's compensation
 	MockCompensate func(*api.Step, api.Args, api.Metadata) error
 )
 

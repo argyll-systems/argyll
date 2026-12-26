@@ -33,7 +33,10 @@ func TestChatCompletionsRequestsJSON(t *testing.T) {
 		return
 	}
 	c, err := p.Open(&worker.Chat{
-		Config: &api.AgentConfig{Provider: "local", Model: "system"},
+		Config: &api.AgentConfig{
+			Provider: "local",
+			Model:    "system",
+		},
 	})
 	if !assert.NoError(t, err) {
 		return

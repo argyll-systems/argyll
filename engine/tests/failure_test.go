@@ -19,7 +19,7 @@ func TestPartialFlowFailure(t *testing.T) {
 
 		stepA := helpers.NewStepWithOutputs("step-a", "valueB", "valueC")
 
-		stepB := helpers.NewTestStepWithArgs([]api.Name{"valueB"}, nil)
+		stepB := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"valueB"}})
 		stepB.ID = "step-b"
 		stepB.WorkConfig = &api.WorkConfig{
 			MaxRetries:  1,
@@ -31,13 +31,15 @@ func TestPartialFlowFailure(t *testing.T) {
 			Role: api.RoleOutput,
 		}
 
-		stepC := helpers.NewTestStepWithArgs([]api.Name{"valueC"}, nil)
+		stepC := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"valueC"}})
 		stepC.ID = "step-c"
 		stepC.Attributes["outputC"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		stepD := helpers.NewTestStepWithArgs([]api.Name{"outputB", "outputC"}, nil)
+		stepD := helpers.NewTestStepWithArgs(helpers.StepArgs{
+			Required: []api.Name{"outputB", "outputC"},
+		})
 		stepD.ID = "step-d"
 		stepD.Attributes["result"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
@@ -139,7 +141,7 @@ func TestWorkItemFailFast(t *testing.T) {
 		provider2 := helpers.NewStepWithOutputs("ff-provider-2", "items")
 		provider3 := helpers.NewStepWithOutputs("ff-provider-3", "items")
 
-		consumer := helpers.NewTestStepWithArgs([]api.Name{"items"}, nil)
+		consumer := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"items"}})
 		consumer.ID = "ff-consumer"
 		consumer.Attributes["items"].Required = &api.RequiredConfig{
 			ForEach: true,
@@ -198,7 +200,7 @@ func TestUnreachableStep(t *testing.T) {
 
 		stepA := helpers.NewStepWithOutputs("provider-step", "value")
 
-		stepB := helpers.NewTestStepWithArgs([]api.Name{"value"}, nil)
+		stepB := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"value"}})
 		stepB.ID = "consumer-step"
 		stepB.Attributes["result"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
@@ -246,19 +248,25 @@ func TestSkippedProviderCascade(t *testing.T) {
 
 		orderCreator := helpers.NewStepWithPredicate("order-creator", "false", "order")
 
-		paymentProcessor := helpers.NewTestStepWithArgs([]api.Name{"order"}, nil)
+		paymentProcessor := helpers.NewTestStepWithArgs(helpers.StepArgs{
+			Required: []api.Name{"order"},
+		})
 		paymentProcessor.ID = "payment-processor"
 		paymentProcessor.Attributes["payment"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		stockReservation := helpers.NewTestStepWithArgs([]api.Name{"order"}, nil)
+		stockReservation := helpers.NewTestStepWithArgs(helpers.StepArgs{
+			Required: []api.Name{"order"},
+		})
 		stockReservation.ID = "stock-reservation"
 		stockReservation.Attributes["reservation"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		notificationSender := helpers.NewTestStepWithArgs([]api.Name{"payment", "reservation"}, nil)
+		notificationSender := helpers.NewTestStepWithArgs(helpers.StepArgs{
+			Required: []api.Name{"payment", "reservation"},
+		})
 		notificationSender.ID = "notification-sender"
 		notificationSender.Attributes["notified"] = &api.AttributeSpec{
 			Role: api.RoleOutput,

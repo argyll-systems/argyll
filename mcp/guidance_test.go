@@ -199,7 +199,7 @@ func TestStepTemplateFormat(t *testing.T) {
 				assertCompiledGo(t, code)
 				return
 			}
-			assertPython(t, tt.name, code)
+			assertPython(t, code)
 		})
 	}
 }

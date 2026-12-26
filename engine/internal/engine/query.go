@@ -38,9 +38,8 @@ var (
 var allQueryStatuses = []api.FlowStatus{api.FlowActive, api.FlowCompleted, api.FlowFailed}
 
 // QueryFlows returns one page of root flow summaries, newest first across the requested statuses.
-// Each status gets one index read of up to limit entries, resuming from its own cursor position,
-// so a request's cost stays bounded for any filter. HasMore reports more to read, even when
-// filtering shortens a page
+// Each status costs one index read of up to limit entries, resuming from its own cursor position.
+// HasMore reports more to read, even when filtering shortens a page
 func (e *Engine) QueryFlows(req *api.QueryFlowsRequest) (*api.QueryFlowsResponse, error) {
 	cursor, err := decodeFlowQueryCursor(req.Cursor)
 	if err != nil {
@@ -130,11 +129,16 @@ func (e *Engine) admitFlows(
 	for _, entry := range entries {
 		fid, ok := events.ParseFlowID(entry.ID)
 		if !ok {
-			return nil, errors.Join(ErrQueryFlows,
+			return nil, errors.Join(
+				ErrQueryFlows,
 				fmt.Errorf("%w: %s", ErrInvalidFlowStatusEntry, entry.ID.String()),
 			)
 		}
-		if !strings.HasPrefix(string(fid), req.IDPrefix) || !hasTags(tags[entry.ID], req.Tags) {
+		untagged := func(tag string) bool {
+			return !slices.Contains(tags[entry.ID], tag)
+		}
+		if !strings.HasPrefix(string(fid), req.IDPrefix) ||
+			slices.ContainsFunc(req.Tags, untagged) {
 			continue
 		}
 		res = append(res, &api.QueryFlowsItem{
@@ -184,15 +188,6 @@ func (c flowQueryCursor) trim(
 		}
 	}
 	return flows
-}
-
-func hasTags(have, want []string) bool {
-	for _, tag := range want {
-		if !slices.Contains(have, tag) {
-			return false
-		}
-	}
-	return true
 }
 
 func queryStatuses(statuses []api.FlowStatus) []api.FlowStatus {

@@ -1,4 +1,4 @@
-package tests_test
+package tests
 
 import (
 	"strconv"
@@ -322,8 +322,17 @@ func TestChildUsage(t *testing.T) {
 		want    any
 		used    bool
 	}{
-		{name: "rename", mapping: api.MappingConfig{Name: "x"}, want: "a", used: true},
-		{name: "unrelated output", mapping: api.MappingConfig{Name: "y"}, want: "child"},
+		{
+			name:    "rename",
+			mapping: api.MappingConfig{Name: "x"},
+			want:    "a",
+			used:    true,
+		},
+		{
+			name:    "unrelated output",
+			mapping: api.MappingConfig{Name: "y"},
+			want:    "child",
+		},
 		{
 			name:    "selector",
 			mapping: api.MappingConfig{Selector: helpers.ArgEx("export.x")},
@@ -331,10 +340,13 @@ func TestChildUsage(t *testing.T) {
 			used:    true,
 		},
 		{
-			name:    "selector with required mapped key",
-			mapping: api.MappingConfig{Name: "x", Selector: helpers.ArgEx("42")},
-			want:    42,
-			used:    true,
+			name: "selector with required mapped key",
+			mapping: api.MappingConfig{
+				Name:     "x",
+				Selector: helpers.ArgEx("42"),
+			},
+			want: 42,
+			used: true,
 		},
 		{
 			name: "dynamic key",
@@ -410,7 +422,8 @@ func TestParallelUsage(t *testing.T) {
 				FlowID: r.flowID,
 				StepID: "b",
 			}
-			var first, second api.Token
+			var first api.Token
+			var second api.Token
 			for token, item := range r.step("b").WorkItems {
 				if item.Inputs["items"] == "one" {
 					first = token
@@ -437,30 +450,32 @@ func TestParallelUsage(t *testing.T) {
 			r.complete("g", nil)
 			assert.Equal(t, api.WorkActive, r.step("b").WorkItems[second].Status)
 			r.check("a", api.WorkSucceeded)
-			if outcome != "success" {
-				if outcome == "late" {
-					assert.NoError(t, eng.RetryWork(fs, second, assert.AnError, nil))
-				} else {
-					usage := api.Usage{"cost": 1}
-					err := eng.CompleteWork(fs, second, api.Args{"y": "late"}, usage)
-					assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
-					assert.Equal(t, usage, r.step("b").WorkItems[second].Usage)
-				}
+			if outcome == "late" {
+				assert.NoError(t, eng.RetryWork(fs, second, assert.AnError, nil))
 				assert.Equal(t, api.WorkFailed, r.step("b").WorkItems[second].Status)
 				r.undo("a")
 				r.settled()
 				return
 			}
-			assert.NoError(t, eng.CompleteWork(fs, second, api.Args{"y": "late"}, nil))
-			assert.Equal(t, api.WorkCompensating, r.step("b").WorkItems[second].Status)
+			usage := api.Usage{"cost": 1}
+			assert.NoError(t, eng.CompleteWork(fs, second, api.Args{"y": "late"}, usage))
+			work := r.step("b").WorkItems[second]
+			assert.Equal(t, api.WorkCompensating, work.Status)
+			assert.Equal(t, api.Args{"y": "late"}, work.Outputs)
+			assert.Equal(t, usage, work.Usage)
 			assert.Equal(t, api.FlowCompleted, r.state().Status)
 			assert.True(t, r.state().DeactivatedAt.IsZero())
 			r.restart()
 			eng = r.environment.Engine
-			assert.Equal(t, api.WorkCompensating, r.step("b").WorkItems[first].Status)
-			assert.NoError(t, eng.CompleteCompensation(fs, first))
-			assert.True(t, r.state().DeactivatedAt.IsZero())
+			if outcome == "success" {
+				assert.Equal(t, api.WorkCompensating, r.step("b").WorkItems[first].Status)
+				assert.NoError(t, eng.CompleteCompensation(fs, first))
+				assert.True(t, r.state().DeactivatedAt.IsZero())
+			}
 			r.check("a", api.WorkSucceeded)
+			assert.ErrorIs(t,
+				eng.CompleteWork(fs, second, nil, usage), api.ErrInvalidWorkTransition)
+			assert.Equal(t, usage, r.step("b").WorkItems[second].Usage)
 			assert.NoError(t, eng.CompleteCompensation(fs, second))
 			r.undo("a")
 			r.settled()
@@ -469,7 +484,7 @@ func TestParallelUsage(t *testing.T) {
 }
 
 func TestTerminalRetry(t *testing.T) {
-	b := service("b")
+	b := provider("b", "y")
 	b.Attributes["x"] = &api.AttributeSpec{Role: api.RoleRequired}
 	r := start(t, goals("b", "g"), nil, provider("a", "x"), b, service("g"))
 	r.complete("a", api.Args{"x": "a"})
@@ -483,9 +498,29 @@ func TestTerminalRetry(t *testing.T) {
 	assert.Equal(t, api.FlowFailed, r.state().Status)
 	deactivated := r.state().DeactivatedAt
 	assert.False(t, deactivated.IsZero())
-	assert.ErrorIs(t,
-		r.environment.Engine.CompleteWork(fs, token, nil, nil), api.ErrInvalidWorkTransition)
+	r.restart()
+	err := r.environment.Engine.CompleteWork(fs, token, api.Args{"y": "late"}, nil)
+	assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
+	r.check("b", api.WorkFailed)
 	assert.Equal(t, deactivated, r.state().DeactivatedAt)
+}
+
+func TestTerminalOrder(t *testing.T) {
+	b := provider("b", "y")
+	b.Attributes["x"] = &api.AttributeSpec{Role: api.RoleRequired}
+	r := start(t, goals("b", "g"), nil, provider("a", "x"), b, service("g"))
+	r.complete("a", api.Args{"x": "a"})
+	r.fail("g")
+	assert.Equal(t, api.FlowFailed, r.state().Status)
+	r.restart()
+	r.check("a", api.WorkSucceeded)
+	r.complete("b", api.Args{"y": "late"})
+	r.check("a", api.WorkSucceeded)
+	r.restart()
+	r.check("a", api.WorkSucceeded)
+	r.undo("b")
+	r.undo("a")
+	assert.False(t, r.state().DeactivatedAt.IsZero())
 }
 
 func TestFallbackUsage(t *testing.T) {

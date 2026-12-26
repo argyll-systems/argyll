@@ -109,11 +109,9 @@ func TestHealthCheckNetworkFail(t *testing.T) {
 		checker := server.NewHealthChecker(env.Engine, nil)
 		defer checker.Stop()
 
-		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthUnhealthy),
-			func() {
-				checker.Start()
-			},
-		)
+		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthUnhealthy), func() {
+			checker.Start()
+		})
 
 		cluster, err := env.Engine.GetClusterState()
 		assert.NoError(t, err)
@@ -148,11 +146,9 @@ func TestHealthCheckScript(t *testing.T) {
 		checker := server.NewHealthChecker(env.Engine, nil)
 		defer checker.Stop()
 
-		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthHealthy),
-			func() {
-				checker.Start()
-			},
-		)
+		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthHealthy), func() {
+			checker.Start()
+		})
 
 		cluster, err := env.Engine.GetClusterState()
 		assert.NoError(t, err)
@@ -204,11 +200,9 @@ func TestHealthCheckFlowHealthy(t *testing.T) {
 		checker := server.NewHealthChecker(env.Engine, nil)
 		defer checker.Stop()
 
-		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthHealthy),
-			func() {
-				checker.Start()
-			},
-		)
+		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthHealthy), func() {
+			checker.Start()
+		})
 
 		cluster, err := env.Engine.GetClusterState()
 		assert.NoError(t, err)
@@ -259,11 +253,9 @@ func TestHealthCheckFlowUnhealthy(t *testing.T) {
 		checker := server.NewHealthChecker(env.Engine, nil)
 		defer checker.Stop()
 
-		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthUnhealthy),
-			func() {
-				checker.Start()
-			},
-		)
+		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthUnhealthy), func() {
+			checker.Start()
+		})
 
 		cluster, err := env.Engine.GetClusterState()
 		assert.NoError(t, err)

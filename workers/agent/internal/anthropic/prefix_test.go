@@ -86,8 +86,9 @@ func TestPromptPrefix(t *testing.T) {
 				}}
 				assert.Equal(t, expected, body["system"])
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(w,
-					`{"content":[],"usage":{"input_tokens":600,"output_tokens":1}}`)
+				_, _ = io.WriteString(
+					w, `{"content":[],"usage":{"input_tokens":600,"output_tokens":1}}`,
+				)
 			}
 			srv := httptest.NewServer(http.HandlerFunc(handler))
 			defer srv.Close()

@@ -41,6 +41,7 @@ type (
 		ownsHub    bool
 	}
 
+	// FlowEvent is an event to raise on a flow, with its type
 	FlowEvent struct {
 		Data any
 		Type api.EventType
@@ -84,6 +85,8 @@ const (
 
 	// AgentWorkerURL is the worker test engines dispatch every agent provider to
 	AgentWorkerURL = "http://localhost:1"
+
+	schedulePageSize = 100
 )
 
 var (
@@ -180,13 +183,11 @@ func (e *TestEngineEnv) NewEngineWithConfig(
 	cfg *config.Config, deps engine.Dependencies,
 ) (*engine.Engine, func(), error) {
 	var unsubscribe func()
-	eng, err := engine.New(cfg, deps,
-		func(pub timebox.Publisher) (timebox.Backend, error) {
-			unsubscribe = e.SubscribeCommitted(pub)
-			e.trackUnsubscribe(unsubscribe)
-			return sharedBackend{backend: e.backend}, nil
-		},
-	)
+	eng, err := engine.New(cfg, deps, func(pub timebox.Publisher) (timebox.Backend, error) {
+		unsubscribe = e.SubscribeCommitted(pub)
+		e.trackUnsubscribe(unsubscribe)
+		return sharedBackend{backend: e.backend}, nil
+	})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -303,7 +304,7 @@ func (e *TestEngineEnv) ConflictOnNextAppend(fid api.FlowID) {
 	e.conflict.arm(events.FlowKey(fid))
 }
 
-// ConflictFired reports whether an armed conflict was actually injected
+// ConflictFired reports whether a simulated conflict was actually injected
 func (e *TestEngineEnv) ConflictFired() bool {
 	return e.conflict.hasFired()
 }
@@ -317,18 +318,17 @@ func (e *TestEngineEnv) AppendEvents(
 
 // ScheduleKeys loads the keys of every active schedule, a page at a time
 func (e *TestEngineEnv) ScheduleKeys() (util.Set[timebox.ScheduleKey], error) {
-	const pageSize = 100
 	res := util.Set[timebox.ScheduleKey]{}
 	var after *timebox.Schedule
 	for {
-		schedules, err := e.flowStore.LoadSchedules(time.Time{}, after, pageSize)
+		schedules, err := e.flowStore.LoadSchedules(time.Time{}, after, schedulePageSize)
 		if err != nil {
 			return nil, err
 		}
 		for _, schedule := range schedules {
 			res.Add(schedule.Key)
 		}
-		if len(schedules) < pageSize {
+		if len(schedules) < schedulePageSize {
 			return res, nil
 		}
 		after = schedules[len(schedules)-1]
@@ -340,6 +340,28 @@ func (e *TestEngineEnv) FlowTags(fid api.FlowID) ([]string, error) {
 	key := events.FlowKey(fid)
 	tags, err := e.flowStore.GetAggregateTags(key)
 	return slices.Sorted(slices.Values(tags[key])), err
+}
+
+func (b backend) Append(reqs ...timebox.AppendRequest) error {
+	// a simulated conflict fails the whole set, as a real one would
+	for _, req := range reqs {
+		if b.conflict.take(req.ID) {
+			return &timebox.VersionConflictError{
+				ID:               req.ID,
+				ExpectedSequence: req.ExpectedSequence,
+				ActualSequence:   req.ExpectedSequence + 1,
+			}
+		}
+	}
+	if err := b.Backend.Append(reqs...); err != nil {
+		return err
+	}
+	for _, req := range reqs {
+		if len(req.Events) != 0 {
+			b.publish(req.Events...)
+		}
+	}
+	return nil
 }
 
 func (e *TestEngineEnv) trackUnsubscribe(fn func()) {
@@ -377,28 +399,6 @@ func (e *TestEngineEnv) engineDeps(clock scheduler.Clock) engine.Dependencies {
 		Clock:    clock,
 		EventHub: event.NewHub(),
 	}
-}
-
-func (b backend) Append(reqs ...timebox.AppendRequest) error {
-	// an armed conflict fails the whole set, as a real one would
-	for _, req := range reqs {
-		if b.conflict.take(req.ID) {
-			return &timebox.VersionConflictError{
-				ID:               req.ID,
-				ExpectedSequence: req.ExpectedSequence,
-				ActualSequence:   req.ExpectedSequence + 1,
-			}
-		}
-	}
-	if err := b.Backend.Append(reqs...); err != nil {
-		return err
-	}
-	for _, req := range reqs {
-		if len(req.Events) != 0 {
-			b.publish(req.Events...)
-		}
-	}
-	return nil
 }
 
 func (c *conflictOnce) arm(id timebox.AggregateID) {
@@ -480,9 +480,10 @@ func newTestEngine(t *testing.T, overrides engine.Dependencies, b timebox.Backen
 			}
 		},
 	}
-	clock := mergeDependencies(
-		engine.Dependencies{Clock: scheduler.Now}, overrides,
-	).Clock
+	clock := mergeDependencies(mergeDependenciesArgs{
+		defaults:  engine.Dependencies{Clock: scheduler.Now},
+		overrides: overrides,
+	}).Clock
 	flowStore, err := timebox.NewStore(
 		shared, cfg.FlowStoreConfig(), timebox.Config{Clock: clock},
 	)
@@ -502,7 +503,10 @@ func newTestEngine(t *testing.T, overrides engine.Dependencies, b timebox.Backen
 		ownsHub:    ownsHub,
 	}
 
-	deps := mergeDependencies(testEnv.engineDeps(scheduler.Now), overrides)
+	deps := mergeDependencies(mergeDependenciesArgs{
+		defaults:  testEnv.engineDeps(scheduler.Now),
+		overrides: overrides,
+	})
 	deps.EventHub = hub
 	testEnv.Engine, err = engine.New(cfg, deps, testEnv.OpenBackend)
 	assert.NoError(t, err)
@@ -523,25 +527,29 @@ func raiseFlowEvent(ag *timebox.Aggregator[api.FlowState], ev FlowEvent) error {
 	return events.Raise(ag, ev.Type, ev.Data)
 }
 
-func mergeDependencies(
-	defaults engine.Dependencies, overrides engine.Dependencies,
-) engine.Dependencies {
-	if overrides.Scripts != nil {
-		defaults.Scripts = overrides.Scripts
+type mergeDependenciesArgs struct {
+	defaults  engine.Dependencies
+	overrides engine.Dependencies
+}
+
+func mergeDependencies(args mergeDependenciesArgs) engine.Dependencies {
+	res := args.defaults
+	if args.overrides.Scripts != nil {
+		res.Scripts = args.overrides.Scripts
 	}
-	if overrides.Steps != nil {
-		defaults.Steps = overrides.Steps
+	if args.overrides.Steps != nil {
+		res.Steps = args.overrides.Steps
 	}
-	if overrides.Clock != nil {
-		defaults.Clock = overrides.Clock
+	if args.overrides.Clock != nil {
+		res.Clock = args.overrides.Clock
 	}
-	if overrides.TimerConstructor != nil {
-		defaults.TimerConstructor = overrides.TimerConstructor
+	if args.overrides.TimerConstructor != nil {
+		res.TimerConstructor = args.overrides.TimerConstructor
 	}
-	if overrides.EventHub != nil {
-		defaults.EventHub = overrides.EventHub
+	if args.overrides.EventHub != nil {
+		res.EventHub = args.overrides.EventHub
 	}
-	return defaults
+	return res
 }
 
 func cloneCommittedEvents(src []*timebox.Event) []*timebox.Event {

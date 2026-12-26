@@ -127,18 +127,15 @@ func TestStructFieldError(t *testing.T) {
 
 func TestNamedScalarTypes(t *testing.T) {
 	c := codec.Struct(
-		codec.Field("name", codec.Text[scalarName](),
-			func(v *namedScalar) *scalarName {
-				return &v.Name
-			}),
-		codec.Field("count", codec.Number[scalarCount](),
-			func(v *namedScalar) *scalarCount {
-				return &v.Count
-			}),
+		codec.Field("name", codec.Text[scalarName](), func(v *namedScalar) *scalarName {
+			return &v.Name
+		}),
+		codec.Field("count", codec.Number[scalarCount](), func(v *namedScalar) *scalarCount {
+			return &v.Count
+		}),
 	)
 
-	out, err := codec.DecodeFrom(c,
-		strings.NewReader(`{"name":"x","count":3}`))
+	out, err := codec.DecodeFrom(c, strings.NewReader(`{"name":"x","count":3}`))
 	assert.NoError(t, err)
 	assert.Equal(t, scalarName("x"), out.Name)
 	assert.Equal(t, scalarCount(3), out.Count)
@@ -155,16 +152,13 @@ func TestNullComposites(t *testing.T) {
 }
 
 func TestCompositeMismatch(t *testing.T) {
-	_, err := codec.DecodeFrom(codec.Slice(codec.String),
-		strings.NewReader(`{"a":1}`))
+	_, err := codec.DecodeFrom(codec.Slice(codec.String), strings.NewReader(`{"a":1}`))
 	assert.ErrorIs(t, err, codec.ErrUnexpectedToken)
 
-	_, err = codec.DecodeFrom(codec.Slice(codec.String),
-		strings.NewReader(`[1]`))
+	_, err = codec.DecodeFrom(codec.Slice(codec.String), strings.NewReader(`[1]`))
 	assert.ErrorIs(t, err, codec.ErrUnexpectedToken)
 
-	_, err = codec.DecodeFrom(codec.Map(codec.String),
-		strings.NewReader(`[]`))
+	_, err = codec.DecodeFrom(codec.Map(codec.String), strings.NewReader(`[]`))
 	assert.ErrorIs(t, err, codec.ErrUnexpectedToken)
 
 	_, err = codec.DecodeFrom(personCodec(), strings.NewReader(`[]`))
@@ -275,10 +269,9 @@ func nodeCodec() codec.Codec[node] {
 		codec.Field("name", codec.String, func(v *node) *string {
 			return &v.Name
 		}),
-		codec.Field("children", codec.Slice(res),
-			func(v *node) *[]node {
-				return &v.Children
-			}),
+		codec.Field("children", codec.Slice(res), func(v *node) *[]node {
+			return &v.Children
+		}),
 	)
 	return res
 }
@@ -287,24 +280,18 @@ func graphCodec() codec.Codec[graph] {
 	var impl codec.Codec[graph]
 	res := codec.Ref(&impl)
 	impl = codec.Struct(
-		codec.Field("left", codec.Optional(res),
-			func(v *graph) **graph {
-				return &v.Left
-			}),
-		codec.Field("right", codec.Optional(res),
-			func(v *graph) **graph {
-				return &v.Right
-			}),
-		codec.Field("children",
-			codec.Slice(codec.Optional(res)),
-			func(v *graph) *[]*graph {
-				return &v.Children
-			}),
-		codec.Field("named",
-			codec.Map(codec.Optional(res)),
-			func(v *graph) *map[string]*graph {
-				return &v.Named
-			}),
+		codec.Field("left", codec.Optional(res), func(v *graph) **graph {
+			return &v.Left
+		}),
+		codec.Field("right", codec.Optional(res), func(v *graph) **graph {
+			return &v.Right
+		}),
+		codec.Field("children", codec.Slice(codec.Optional(res)), func(v *graph) *[]*graph {
+			return &v.Children
+		}),
+		codec.Field("named", codec.Map(codec.Optional(res)), func(v *graph) *map[string]*graph {
+			return &v.Named
+		}),
 	)
 	return res
 }
@@ -317,18 +304,15 @@ func personCodec() codec.Codec[person] {
 		codec.Field("age", codec.Int, func(v *person) *int {
 			return &v.Age
 		}),
-		codec.Field("tags", codec.Slice(codec.String),
-			func(v *person) *[]string {
-				return &v.Tags
-			}),
-		codec.Field("nick", codec.Optional(codec.String),
-			func(v *person) **string {
-				return &v.Nick
-			}),
-		codec.Field("ratings", codec.Map(codec.Float64),
-			func(v *person) *map[string]float64 {
-				return &v.Ratings
-			}),
+		codec.Field("tags", codec.Slice(codec.String), func(v *person) *[]string {
+			return &v.Tags
+		}),
+		codec.Field("nick", codec.Optional(codec.String), func(v *person) **string {
+			return &v.Nick
+		}),
+		codec.Field("ratings", codec.Map(codec.Float64), func(v *person) *map[string]float64 {
+			return &v.Ratings
+		}),
 		codec.Field("active", codec.Bool, func(v *person) *bool {
 			return &v.Active
 		}),

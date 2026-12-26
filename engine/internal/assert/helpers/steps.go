@@ -32,18 +32,24 @@ func NewTestStep() *api.Step {
 	}
 }
 
+// StepArgs names the inputs of a test step
+type StepArgs struct {
+	Required []api.Name
+	Optional []api.Name
+}
+
 // NewTestStepWithArgs creates an HTTP step with the specified required and optional input arguments
-func NewTestStepWithArgs(required []api.Name, optional []api.Name) *api.Step {
+func NewTestStepWithArgs(args StepArgs) *api.Step {
 	st := NewTestStep()
 
 	st.Attributes = api.AttributeSpecs{}
-	for _, arg := range required {
+	for _, arg := range args.Required {
 		st.Attributes[arg] = &api.AttributeSpec{
 			Role: api.RoleRequired,
 		}
 	}
 
-	for _, arg := range optional {
+	for _, arg := range args.Optional {
 		st.Attributes[arg] = &api.AttributeSpec{
 			Role: api.RoleOptional,
 		}
@@ -79,16 +85,13 @@ func NewStepWithOutputs(id api.StepID, outputs ...api.Name) *api.Step {
 	return st
 }
 
-// NewScriptStep creates a script step with the given language, code, and output attributes
-func NewScriptStep(id api.StepID, language, src string, outputs ...api.Name) *api.Step {
+// NewScriptStep creates a script step with the given script and output attributes
+func NewScriptStep(id api.StepID, script *api.ScriptConfig, outputs ...api.Name) *api.Step {
 	st := &api.Step{
-		ID:   id,
-		Name: "Script Step",
-		Type: api.StepTypeScript,
-		Script: &api.ScriptConfig{
-			Language: language,
-			Source:   src,
-		},
+		ID:         id,
+		Name:       "Script Step",
+		Type:       api.StepTypeScript,
+		Script:     script,
 		Attributes: api.AttributeSpecs{},
 	}
 	for _, name := range outputs {
@@ -110,6 +113,14 @@ func NewStepWithPredicate(id api.StepID, src string, outputs ...api.Name) *api.S
 func ArgEx(src string) *api.ScriptConfig {
 	return &api.ScriptConfig{
 		Language: api.ScriptLangArgyll,
+		Source:   src,
+	}
+}
+
+// Lua builds a script config for a Lua script
+func Lua(src string) *api.ScriptConfig {
+	return &api.ScriptConfig{
+		Language: api.ScriptLangLua,
 		Source:   src,
 	}
 }

@@ -62,11 +62,11 @@ func TestAgentInvoke(t *testing.T) {
 		builtins.AgentWorkers{builtins.AnyProvider: srv.URL},
 		builtins.BaseCallbackURL("http://engine"), agentTimeout,
 	)
-	rt, calls := newRuntime("flow-1", "step-1", api.Metadata{})
+	rt := newRuntime("flow-1", "step-1", api.Metadata{})
 	st := newAgentStep()
 	err := h.Invoke(rt, st, api.Args{"order": "o-1"}, "token-1")
 	assert.NoError(t, err)
-	assert.Equal(t, 0, calls.completeCalls)
+	assert.Equal(t, 0, rt.completeCalls)
 
 	want := api.AgentRequest{
 		Step:    st,
@@ -97,7 +97,7 @@ func TestAgentInvokeStepTimeout(t *testing.T) {
 		c.Timeout = 60_000
 		return c
 	})
-	rt, _ := newRuntime("flow-1", "step-1", api.Metadata{})
+	rt := newRuntime("flow-1", "step-1", api.Metadata{})
 	assert.NoError(t, h.Invoke(rt, st, api.Args{}, "token-1"))
 	assert.Equal(t, int64(60_000), got.Timeout)
 }
@@ -117,7 +117,7 @@ func TestAgentInvokeSendsEngineCredentials(t *testing.T) {
 		builtins.AgentWorkers{builtins.AnyProvider: srv.URL},
 		builtins.BaseCallbackURL("http://engine"), client, agentTimeout,
 	)
-	rt, _ := newRuntime("flow-1", "step-1", api.Metadata{})
+	rt := newRuntime("flow-1", "step-1", api.Metadata{})
 	assert.NoError(t, h.Invoke(rt, newAgentStep(), api.Args{}, "token-1"))
 	assert.Equal(t, "Bearer engine", auth)
 }
@@ -131,7 +131,7 @@ func TestAgentInvokeErrors(t *testing.T) {
 
 	callback := builtins.BaseCallbackURL("http://engine")
 	h := builtins.Agent(builtins.AgentWorkers{"anthropic": srv.URL}, callback, agentTimeout)
-	rt, _ := newRuntime("flow-1", "step-1", api.Metadata{})
+	rt := newRuntime("flow-1", "step-1", api.Metadata{})
 
 	err := h.Invoke(rt, newAgentStep(), api.Args{}, "token-1")
 	assert.ErrorIs(t, err, api.ErrWorkNotCompleted)
@@ -161,7 +161,7 @@ func TestAgentInvokeSchemas(t *testing.T) {
 		builtins.AgentWorkers{builtins.AnyProvider: srv.URL},
 		builtins.BaseCallbackURL("http://engine"), agentTimeout,
 	)
-	rt, _ := newRuntime("flow-1", "step-1", api.Metadata{})
+	rt := newRuntime("flow-1", "step-1", api.Metadata{})
 	rt.schemas = api.Schemas{
 		"score": {Name: "score", Schema: json.RawMessage(`{"type":"number"}`)},
 		"other": {Name: "other", Schema: json.RawMessage(`{"type":"string"}`)},

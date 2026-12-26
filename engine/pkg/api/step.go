@@ -108,18 +108,22 @@ type (
 )
 
 const (
+	// Types a step can take
 	StepTypeService StepType = "service"
 	StepTypeScript  StepType = "script"
 	StepTypeFlow    StepType = "flow"
 	StepTypeAgent   StepType = "agent"
 
+	// Languages a script can use
 	ScriptLangArgyll = "argyll"
 	ScriptLangLua    = "lua"
 
+	// Growth of the delay between retries
 	BackoffTypeFixed       = "fixed"
 	BackoffTypeLinear      = "linear"
 	BackoffTypeExponential = "exponential"
 
+	// Handling a step can request
 	HandlingStandard    Handling = "standard"
 	HandlingMemoized    Handling = "memoized"
 	HandlingCompensated Handling = "compensated"
@@ -137,6 +141,7 @@ const (
 	DefaultHTTPMethod = "POST"
 )
 
+// Durations in milliseconds
 const (
 	Second int64 = 1000
 	Minute       = Second * 60

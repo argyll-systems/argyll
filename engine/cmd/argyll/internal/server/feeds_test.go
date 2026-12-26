@@ -11,23 +11,13 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-func testFeed() api.Feed {
-	return api.Feed{
-		ID:         "order-total",
-		Name:       "Order Total",
-		Seed:       "0",
-		Fold:       helpers.ArgEx("feed + amount"),
-		Attributes: api.Slice[api.Name]{"amount"},
-	}
-}
-
 func TestFeedAPI(t *testing.T) {
 	withTestServerEnv(t, func(env *testServerEnv) {
 		router := env.Server.SetupRoutes()
-		do := func(method, path string, body any) int {
+		do := func(method httpMethod, path string, body any) int {
 			w := spaceRequest(t, spaceRequestArgs{
 				handler: router,
-				method:  method,
+				method:  string(method),
 				path:    path,
 				body:    body,
 			})
@@ -99,4 +89,14 @@ func TestFeedAPI(t *testing.T) {
 			do(http.MethodDelete, "/engine/feeds/order-total", nil))
 		assert.Equal(t, http.StatusBadRequest, do(http.MethodPost, "/engine/feeds", "not a feed"))
 	})
+}
+
+func testFeed() api.Feed {
+	return api.Feed{
+		ID:         "order-total",
+		Name:       "Order Total",
+		Seed:       "0",
+		Fold:       helpers.ArgEx("feed + amount"),
+		Attributes: api.Slice[api.Name]{"amount"},
+	}
 }

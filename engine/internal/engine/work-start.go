@@ -40,14 +40,17 @@ var (
 	ErrMatchEvalFailed        = errors.New("match evaluation failed")
 )
 
+// FlowID returns the ID of the Flow the step runs in
 func (e *ExecContext) FlowID() api.FlowID {
 	return e.flowID
 }
 
+// StepID returns the ID of the executing step
 func (e *ExecContext) StepID() api.StepID {
 	return e.stepID
 }
 
+// Metadata returns the metadata sent with each invocation
 func (e *ExecContext) Metadata() api.Metadata {
 	return e.meta
 }
@@ -57,10 +60,12 @@ func (e *ExecContext) Schemas() api.Schemas {
 	return e.schemas
 }
 
+// UpdateHealth records the step's health along with what caused it
 func (e *ExecContext) UpdateHealth(s api.HealthStatus, cause error) error {
 	return e.engine.UpdateStepHealth(e.stepID, s, errorText(cause))
 }
 
+// CallbackSecret returns the secret that authorizes callbacks for a work item
 func (e *ExecContext) CallbackSecret(tkn api.Token) string {
 	return e.secrets[tkn]
 }

@@ -10,10 +10,9 @@ import (
 )
 
 func TestPanicErrorUnwraps(t *testing.T) {
-	h := gen.Invoke(sumArgsCodec(), sumResultCodec(),
-		func(sumArgs) (sumResult, error) {
-			panic(errRefused)
-		})
+	h := gen.Invoke(sumArgsCodec(), sumResultCodec(), func(sumArgs) (sumResult, error) {
+		panic(errRefused)
+	})
 
 	w := invoke(h, `{"left":1,"right":1}`)
 	assert.Equal(t, gen.PanicStatus, w.Code)

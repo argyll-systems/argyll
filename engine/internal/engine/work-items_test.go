@@ -60,18 +60,18 @@ func TestForEachAggregatesOutputs(t *testing.T) {
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 
 		attrs := fl.GetAttributes()
-		results, ok := attrs["result"].([]map[string]any)
+		results, ok := attrs["result"].([]any)
 		assert.True(t, ok)
-		assert.Len(t, results, 2)
-
-		assertContainsEntry(t, results, map[string]any{
-			"item":   "a",
-			"result": "ok",
-		})
-		assertContainsEntry(t, results, map[string]any{
-			"item":   "b",
-			"result": "ok",
-		})
+		assert.ElementsMatch(t, []any{
+			map[string]any{
+				"item":   "a",
+				"result": "ok",
+			},
+			map[string]any{
+				"item":   "b",
+				"result": "ok",
+			},
+		}, results)
 	})
 }
 
@@ -121,6 +121,32 @@ func TestMappedFanOut(t *testing.T) {
 			{"item": 2, "result": 2},
 			{"item": 3, "result": 3},
 		}, ex.Outputs["result"])
+	})
+}
+
+func TestFanOutLuaInput(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		fan := helpers.NewScriptStep("fan", helpers.Lua("return { result = item }"), "result")
+		fan.Attributes["item"] = &api.AttributeSpec{
+			Role: api.RoleRequired,
+			Required: &api.RequiredConfig{
+				ForEach: true,
+				Collect: api.InputCollectAll,
+			},
+		}
+		size := helpers.NewScriptStep("size", helpers.Lua("return { size = #result }"), "size")
+		size.Attributes["result"] = &api.AttributeSpec{Role: api.RoleRequired}
+		assert.NoError(t, env.Engine.RegisterSteps(fan, size))
+		items := []any{"a", "b", "c"}
+		assert.NoError(t, env.Engine.StartFlow(api.CreateFlowRequest{
+			ID:    "lua-input",
+			Goals: api.Goals{Steps: []api.StepID{size.ID}},
+			Init:  api.InitArgs{"item": items},
+		}))
+		fl, err := env.Engine.GetFlowState("lua-input")
+		assert.NoError(t, err)
+		assert.Equal(t, api.FlowCompleted, fl.Status)
+		assert.EqualValues(t, len(items), fl.Executions[size.ID].Outputs["size"])
 	})
 }
 
@@ -383,17 +409,4 @@ func TestTooManyDownstream(t *testing.T) {
 		assert.Contains(t, fl.Executions[fan.ID].Error, engine.ErrTooManyWorkItems.Error())
 		assert.False(t, env.MockClient.WasInvoked(fan.ID))
 	})
-}
-
-func assertContainsEntry(t *testing.T, entries []map[string]any, expected map[string]any) {
-	t.Helper()
-	found := false
-	for _, entry := range entries {
-		if entry["item"] == expected["item"] &&
-			entry["result"] == expected["result"] {
-			found = true
-			break
-		}
-	}
-	assert.True(t, found)
 }

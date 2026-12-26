@@ -57,7 +57,10 @@ func (g *pkgGen) outputSchemas(names []string, ts []types.Type) ([]*api.Schema, 
 		if err != nil {
 			return nil, err
 		}
-		res = append(res, &api.Schema{Name: api.Name(n), Schema: doc})
+		res = append(res, &api.Schema{
+			Name:   api.Name(n),
+			Schema: doc,
+		})
 	}
 	return res, nil
 }

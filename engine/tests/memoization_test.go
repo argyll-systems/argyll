@@ -13,7 +13,7 @@ func TestMemoizationHit(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		s := helpers.NewTestStepWithArgs(nil, nil)
+		s := helpers.NewTestStepWithArgs(helpers.StepArgs{})
 		s.ID = "memo"
 		s.Handling = api.HandlingMemoized
 		s.Attributes["out"] = &api.AttributeSpec{
@@ -52,7 +52,7 @@ func TestMemoizationMiss(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		s := helpers.NewTestStepWithArgs([]api.Name{"in"}, nil)
+		s := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"in"}})
 		s.ID = "memo"
 		s.Handling = api.HandlingMemoized
 		s.Attributes["out"] = &api.AttributeSpec{

@@ -26,28 +26,25 @@ func TestCanTransition(t *testing.T) {
 		StateFailed:   {},
 	}
 
-	can := func(from, to TestState) bool {
-		return transitions.CanTransition(
-			policy.TransitionArgs[TestState]{
-				From: from,
-				To:   to,
-			},
-		)
+	for _, args := range []policy.TransitionArgs[TestState]{
+		{From: StateInit, To: StateRunning},
+		{From: StateInit, To: StateFailed},
+		{From: StateRunning, To: StateComplete},
+		{From: StateRunning, To: StateFailed},
+	} {
+		assert.True(t, transitions.CanTransition(args))
 	}
 
-	// The table lists StateRunning as its own successor, but staying put is not a transition
-	assert.False(t, can(StateRunning, StateRunning))
-
-	assert.True(t, can(StateInit, StateRunning))
-	assert.True(t, can(StateInit, StateFailed))
-	assert.True(t, can(StateRunning, StateComplete))
-	assert.True(t, can(StateRunning, StateFailed))
-
-	assert.False(t, can(StateInit, StateComplete))
-	assert.False(t, can(StateComplete, StateRunning))
-	assert.False(t, can(StateFailed, StateRunning))
-
-	assert.False(t, can("unknown", StateRunning))
+	for _, args := range []policy.TransitionArgs[TestState]{
+		// The table lists StateRunning as its own successor, but staying put is not a transition
+		{From: StateRunning, To: StateRunning},
+		{From: StateInit, To: StateComplete},
+		{From: StateComplete, To: StateRunning},
+		{From: StateFailed, To: StateRunning},
+		{From: "unknown", To: StateRunning},
+	} {
+		assert.False(t, transitions.CanTransition(args))
+	}
 }
 
 func TestIsTerminal(t *testing.T) {

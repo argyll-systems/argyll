@@ -24,8 +24,8 @@ import (
 func TestSyncStep(t *testing.T) {
 	srv := stepServer(t)
 
-	res := invoke(t, srv, "calculate-risk",
-		`{"customer_id":"c-1","amount":5000,"tags":["vip"],"note":null}`)
+	res := invoke(t,
+		srv, "calculate-risk", `{"customer_id":"c-1","amount":5000,"tags":["vip"],"note":null}`)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 	assert.JSONEq(t, `{"score":50,"approved":true}`, bodyOf(t, res))
 }
@@ -33,8 +33,8 @@ func TestSyncStep(t *testing.T) {
 func TestNestedAndMapStep(t *testing.T) {
 	srv := stepServer(t)
 
-	res := invoke(t, srv, "enroll",
-		`{"address":{"city":"Dublin","zip":"D02"},"limits":{"daily":10},`+
+	res := invoke(t,
+		srv, "enroll", `{"address":{"city":"Dublin","zip":"D02"},"limits":{"daily":10},`+
 			`"iso_currency":"EUR","scratch":"ignored"}`)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 	assert.JSONEq(t,
@@ -57,8 +57,7 @@ func TestRecursiveStep(t *testing.T) {
 func TestSyncStepError(t *testing.T) {
 	srv := stepServer(t)
 
-	res := invoke(t, srv, "calculate-risk",
-		`{"customer_id":"c-1","amount":-1}`)
+	res := invoke(t, srv, "calculate-risk", `{"customer_id":"c-1","amount":-1}`)
 	assert.Equal(t, gen.FailureStatus, res.StatusCode)
 	assert.Contains(t, bodyOf(t, res), example.ErrAmountNegative.Error())
 }
@@ -93,13 +92,11 @@ func TestZeroOutputStep(t *testing.T) {
 func TestWrappedStep(t *testing.T) {
 	srv := stepServer(t)
 
-	res := invoke(t, srv, "score-customer",
-		`{"customer-id":"c-1","amount":20000}`)
+	res := invoke(t, srv, "score-customer", `{"customer-id":"c-1","amount":20000}`)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 	assert.JSONEq(t, `{"score":200,"approved":false}`, bodyOf(t, res))
 
-	res = invoke(t, srv, "score-customer",
-		`{"customer-id":"","amount":1}`)
+	res = invoke(t, srv, "score-customer", `{"customer-id":"","amount":1}`)
 	assert.Equal(t, gen.FailureStatus, res.StatusCode)
 }
 
@@ -159,7 +156,8 @@ func TestRegisteredAttributeOptions(t *testing.T) {
 func TestForEachStep(t *testing.T) {
 	srv := stepServer(t)
 
-	res := invoke(t, srv, "charge-card-v2",
+	res := invoke(t,
+		srv, "charge-card-v2",
 		`{"order_id":"ord-1","note":"","currency":"EUR","gateway":"stripe","flow":"wf-1"}`)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 	assert.JSONEq(t, `{"charge_id":"stripe:ord-1:EUR"}`, bodyOf(t, res))
@@ -236,15 +234,14 @@ func invoke(t *testing.T, srv *httptest.Server, id api.StepID, body string) *htt
 func registerSteps(t *testing.T, steps ...gen.StepDef) map[api.StepID]*api.Step {
 	t.Helper()
 	registered := make(chan *api.Step, len(steps))
-	engine := httptest.NewServer(http.HandlerFunc(
-		func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/engine/steps" {
-				var st api.Step
-				assert.NoError(t, json.NewDecoder(r.Body).Decode(&st))
-				registered <- &st
-			}
-			w.WriteHeader(http.StatusCreated)
-		}))
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/engine/steps" {
+			var st api.Step
+			assert.NoError(t, json.NewDecoder(r.Body).Decode(&st))
+			registered <- &st
+		}
+		w.WriteHeader(http.StatusCreated)
+	}))
 	defer engine.Close()
 
 	client := argyll.NewClient(engine.URL, time.Second)

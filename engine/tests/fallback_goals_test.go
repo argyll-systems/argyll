@@ -17,10 +17,8 @@ func TestFallbackGoals(t *testing.T) {
 	t.Run("every goal in a set is required", func(t *testing.T) {
 		helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 			assert.NoError(t, env.Engine.Start())
-			registerSteps(t, env,
-				goalStep("and-a", nil, "ra"),
-				goalStep("and-b", []api.Name{"ra"}, "rb"),
-			)
+			registerSteps(t,
+				env, goalStep("and-a", nil, "ra"), goalStep("and-b", []api.Name{"ra"}, "rb"))
 			env.MockClient.SetResponse("and-a", api.Args{"ra": "a"})
 			env.MockClient.SetError("and-b", errors.New("boom"))
 
@@ -84,13 +82,10 @@ func TestFallbackGoals(t *testing.T) {
 	t.Run("fallback reuses completed work", func(t *testing.T) {
 		helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 			assert.NoError(t, env.Engine.Start())
-			registerSteps(t, env,
-				goalStep("shared", nil, "s"),
-				goalStep("step1", []api.Name{"v2"}, "r1"),
-				goalStep("step2", []api.Name{"s"}, "v2"),
-				goalStep("step3", []api.Name{"s"}, "r3"),
-				goalStep("step4", nil, "r4"),
-			)
+			registerSteps(t,
+				env, goalStep("shared", nil, "s"), goalStep("step1", []api.Name{"v2"}, "r1"),
+				goalStep("step2", []api.Name{"s"}, "v2"), goalStep("step3", []api.Name{"s"}, "r3"),
+				goalStep("step4", nil, "r4"))
 			env.MockClient.SetResponse("shared", api.Args{"s": "shared"})
 			env.MockClient.SetResponse("step2", api.Args{"v2": "two"})
 			env.MockClient.SetError("step1", errors.New("boom"))
@@ -129,16 +124,13 @@ func TestFallbackGoals(t *testing.T) {
 	t.Run("rolls back only abandoned work", func(t *testing.T) {
 		helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 			assert.NoError(t, env.Engine.Start())
-			registerSteps(t, env,
-				compensatingStep("shared", nil, "s"),
+			registerSteps(t,
+				env, compensatingStep("shared", nil, "s"),
 				compensatingStep("stock", []api.Name{"s"}, "reservation"),
 				goalStep("notify", []api.Name{"reservation"}, "sent"),
-				goalStep("degrade", []api.Name{"s"}, "degraded"),
-			)
+				goalStep("degrade", []api.Name{"s"}, "degraded"))
 			env.MockClient.SetResponse("shared", api.Args{"s": "x"})
-			env.MockClient.SetResponse("stock",
-				api.Args{"reservation": "r"},
-			)
+			env.MockClient.SetResponse("stock", api.Args{"reservation": "r"})
 			env.MockClient.SetError("notify", errors.New("boom"))
 			env.MockClient.SetResponse("degrade", api.Args{"degraded": "y"})
 
@@ -178,10 +170,9 @@ func TestFallbackGoals(t *testing.T) {
 	t.Run("required inputs cover every set", func(t *testing.T) {
 		helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 			assert.NoError(t, env.Engine.Start())
-			registerSteps(t, env,
-				goalStep("primary", []api.Name{"primary-input"}, "p"),
-				goalStep("backup", []api.Name{"fallback-input"}, "b"),
-			)
+			registerSteps(t,
+				env, goalStep("primary", []api.Name{"primary-input"}, "p"),
+				goalStep("backup", []api.Name{"fallback-input"}, "b"))
 			goals := api.Goals{
 				Steps: []api.StepID{"primary"},
 				Else:  &api.Goals{Steps: []api.StepID{"backup"}},

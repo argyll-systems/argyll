@@ -6,11 +6,13 @@ import "reflect"
 type Metadata Map[string, any]
 
 const (
+	// Keys describing the current invocation
 	MetaFlowID     = "flow_id"
 	MetaStepID     = "step_id"
 	MetaWorkToken  = "work_token"
 	MetaWebhookURL = "webhook_url"
 
+	// Keys linking a child flow to the work that started it
 	MetaParentFlowID    = "parent_flow_id"
 	MetaParentStepID    = "parent_step_id"
 	MetaParentWorkToken = "parent_work_token"

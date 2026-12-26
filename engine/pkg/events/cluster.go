@@ -6,11 +6,14 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
+// ClusterPrefix is the aggregate type of the cluster
 const ClusterPrefix = "cluster"
 
 var (
+	// ClusterKey is the aggregate ID of the cluster
 	ClusterKey = timebox.NewAggregateType(ClusterPrefix)
 
+	// ClusterAppliers contains the event applier functions for cluster events
 	ClusterAppliers = makeClusterAppliers()
 )
 

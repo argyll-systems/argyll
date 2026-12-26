@@ -62,11 +62,10 @@ func (tx *flowTx) scheduleTimeoutTask(sid api.StepID, name api.Name, at time.Tim
 		FlowID: tx.flowID,
 		StepID: sid,
 	}
-	return tx.scheduleEvent(timeoutKey(fs, name), at, stepTimeoutElapsed,
-		scheduledTimeout{
-			StepID: sid,
-			Name:   name,
-		})
+	return tx.scheduleEvent(timeoutKey(fs, name), at, stepTimeoutElapsed, scheduledTimeout{
+		StepID: sid,
+		Name:   name,
+	})
 }
 
 func (tx *flowTx) handleStepTimeout(sid api.StepID) error {

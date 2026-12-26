@@ -11,17 +11,24 @@ import (
 	"github.com/argyll-systems/argyll/mcp/internal/guidance"
 )
 
-type stepImplResult struct {
-	StepName            api.Name       `json:"step_name"`
-	StepType            api.StepType   `json:"step_type"`
-	ActionMode          api.ActionMode `json:"action_mode,omitempty"`
-	Method              string         `json:"method"`
-	Code                string         `json:"code"`
-	Inputs              []api.Name     `json:"inputs"`
-	Outputs             []api.Name     `json:"outputs"`
-	ImplementationNotes []string       `json:"implementation_notes"`
-	Registration        *api.Step      `json:"registration"`
-}
+type (
+	stepImplResult struct {
+		StepName            api.Name       `json:"step_name"`
+		StepType            api.StepType   `json:"step_type"`
+		ActionMode          api.ActionMode `json:"action_mode,omitempty"`
+		Method              string         `json:"method"`
+		Code                string         `json:"code"`
+		Inputs              []api.Name     `json:"inputs"`
+		Outputs             []api.Name     `json:"outputs"`
+		ImplementationNotes []string       `json:"implementation_notes"`
+		Registration        *api.Step      `json:"registration"`
+	}
+
+	stepNames struct {
+		inputs  []api.Name
+		outputs []api.Name
+	}
+)
 
 const registrationLiteralWidth = 90
 
@@ -58,7 +65,7 @@ func (*Server) generateStepImpl(
 			return nil, errInvalidParams("script_language must be lua or argyll for script steps")
 		}
 	}
-	inputs, outputs := stepIO(&st)
+	names := stepIO(&st)
 	var actionMode api.ActionMode
 	var method string
 	if st.HTTP != nil {
@@ -75,28 +82,27 @@ func (*Server) generateStepImpl(
 		StepType:            st.Type,
 		ActionMode:          actionMode,
 		Method:              method,
-		Inputs:              inputs,
-		Outputs:             outputs,
-		ImplementationNotes: stepImplNotes(st.HTTP != nil, method, inputs, outputs),
+		Inputs:              names.inputs,
+		Outputs:             names.outputs,
+		ImplementationNotes: stepImplNotes(st.HTTP != nil, method, names),
 		Code:                code,
 		Registration:        &st,
 	}, nil
 }
 
-func stepIO(st *api.Step) ([]api.Name, []api.Name) {
-	var inputs []api.Name
-	var outputs []api.Name
+func stepIO(st *api.Step) stepNames {
+	var res stepNames
 	for name, attr := range st.Attributes {
 		switch attr.Role {
 		case api.RoleRequired, api.RoleOptional:
-			inputs = append(inputs, name)
+			res.inputs = append(res.inputs, name)
 		case api.RoleOutput:
-			outputs = append(outputs, name)
+			res.outputs = append(res.outputs, name)
 		}
 	}
-	slices.Sort(inputs)
-	slices.Sort(outputs)
-	return inputs, outputs
+	slices.Sort(res.inputs)
+	slices.Sort(res.outputs)
+	return res
 }
 
 func registrationChunks(raw string) []string {
@@ -114,7 +120,7 @@ func registrationChunks(raw string) []string {
 	return append(chunks, chunk)
 }
 
-func stepImplNotes(isExternal bool, method string, inputs, outputs []api.Name) []string {
+func stepImplNotes(isExternal bool, method string, names stepNames) []string {
 	res := []string{
 		"This is registration code preserving the supplied Step, not a service implementation. " +
 			"Implement and deploy the configured endpoints before registering service Steps. " +
@@ -123,21 +129,23 @@ func stepImplNotes(isExternal bool, method string, inputs, outputs []api.Name) [
 			"Go SDK registration can update an existing Step; Python sends a create request",
 	}
 	if isExternal {
-		res = append(res,
+		res = append(
+			res,
 			"Use the service contract already embedded in the proposed step instead of inventing "+
 				"a new transport.",
 		)
 	}
 	if method != "" && method != "POST" {
-		res = append(res,
+		res = append(
+			res,
 			"This step uses a non-POST HTTP method; map arguments to path or query fields "+
 				"carefully.",
 		)
 	}
-	if len(inputs) == 0 {
+	if len(names.inputs) == 0 {
 		res = append(res, "This draft has no inputs; verify that.")
 	}
-	if len(outputs) == 0 {
+	if len(names.outputs) == 0 {
 		res = append(res, "This draft has no outputs; verify that.")
 	}
 	return res

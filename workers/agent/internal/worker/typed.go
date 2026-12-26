@@ -74,21 +74,20 @@ func encodeProperties(props map[string]any) (map[string]any, []string) {
 	res := make(map[string]any, len(props))
 	var names []string
 	for name, prop := range props {
-		if !hasConcreteType(prop) {
-			desc := encodedDescription
-			if p, ok := prop.(map[string]any); ok {
-				if d, ok := p["description"].(string); ok && d != "" {
-					desc += ": " + d
-				}
-			}
-			res[name] = map[string]any{
-				"type":        "string",
-				"description": desc,
-			}
-			names = append(names, name)
+		if hasConcreteType(prop) {
+			res[name] = prop
 			continue
 		}
-		res[name] = prop
+		desc := encodedDescription
+		p, _ := prop.(map[string]any)
+		if d, ok := p["description"].(string); ok && d != "" {
+			desc += ": " + d
+		}
+		res[name] = map[string]any{
+			"type":        "string",
+			"description": desc,
+		}
+		names = append(names, name)
 	}
 	return res, names
 }

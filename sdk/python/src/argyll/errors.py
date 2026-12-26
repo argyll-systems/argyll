@@ -42,7 +42,7 @@ class WebhookError(ArgyllError):
 
 
 class ResultRejectedError(WebhookError):
-    """Engine rejected the result of an async step."""
+    """Engine discarded the result of an async step."""
 
     pass
 

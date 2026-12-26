@@ -92,10 +92,8 @@ func TestSpaceScriptSelectors(t *testing.T) {
 
 		cat, err := eng.GetCatalogState()
 		assert.NoError(t, err)
-		assert.Equal(t, api.Steps{risk.ID: cat.Steps[risk.ID]},
-			cat.SpaceSteps(scoredSpace.ID))
-		assert.Equal(t, api.Steps{trading.ID: cat.Steps[trading.ID]},
-			cat.SpaceSteps(argExSpace.ID))
+		assert.Equal(t, api.Steps{risk.ID: cat.Steps[risk.ID]}, cat.SpaceSteps(scoredSpace.ID))
+		assert.Equal(t, api.Steps{trading.ID: cat.Steps[trading.ID]}, cat.SpaceSteps(argExSpace.ID))
 	})
 }
 

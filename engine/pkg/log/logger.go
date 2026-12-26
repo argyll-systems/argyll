@@ -5,19 +5,22 @@ import (
 	"os"
 )
 
-// New constructs a JSON slog.Logger preconfigured at info level
-func New(service, env, version string) *slog.Logger {
-	return NewWithLevel(service, env, version, slog.LevelInfo)
+// NewArgs identifies the service a logger speaks for and the level it logs at
+type NewArgs struct {
+	Service string
+	Env     string
+	Version string
+	Level   slog.Level
 }
 
-// NewWithLevel constructs a JSON slog.Logger at the provided level
-func NewWithLevel(service, env, version string, lvl slog.Level) *slog.Logger {
+// New constructs a JSON slog.Logger, at info level when none is given
+func New(args NewArgs) *slog.Logger {
 	handler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-		Level: lvl,
+		Level: args.Level,
 	})
 
 	return slog.New(handler).With(
-		slog.String("service", service),
-		slog.String("env", env),
-		slog.String("version", version))
+		slog.String("service", args.Service),
+		slog.String("env", args.Env),
+		slog.String("version", args.Version))
 }

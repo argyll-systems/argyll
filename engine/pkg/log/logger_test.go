@@ -14,7 +14,11 @@ import (
 )
 
 func TestNewUsesInfoLevel(t *testing.T) {
-	logger := log.New("svc", "dev", "1.0.0")
+	logger := log.New(log.NewArgs{
+		Service: "svc",
+		Env:     "dev",
+		Version: "1.0.0",
+	})
 	ctx := t.Context()
 
 	assert.False(t, logger.Handler().Enabled(ctx, slog.LevelDebug))
@@ -23,7 +27,12 @@ func TestNewUsesInfoLevel(t *testing.T) {
 
 func TestLoggerOutputsAttrs(t *testing.T) {
 	output := captureStdout(t, func() {
-		logger := log.NewWithLevel("svc-name", "prod", "2.3.4", slog.LevelDebug)
+		logger := log.New(log.NewArgs{
+			Service: "svc-name",
+			Env:     "prod",
+			Version: "2.3.4",
+			Level:   slog.LevelDebug,
+		})
 		logger.Info("hello", slog.Int("count", 1))
 	})
 

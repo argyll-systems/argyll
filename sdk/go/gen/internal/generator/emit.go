@@ -215,7 +215,7 @@ func Render(pkg *packages.Package, server bool) ([]byte, error) {
 	if _, err := embedded.collect(); err != nil {
 		return nil, err
 	}
-	return librarySource(service, embedded)
+	return service.librarySource(embedded)
 }
 
 // Steps returns the step specifications a package declares, the values Render writes as literals
@@ -290,6 +290,28 @@ func (g *pkgGen) serverSource() ([]byte, error) {
 		Imports: importBlock(g.imports, serverPackages),
 		Decls:   g.decls,
 		Steps:   steps,
+	})
+}
+
+func (g *pkgGen) librarySource(embedded *pkgGen) ([]byte, error) {
+	steps, err := g.serviceSteps(false)
+	if err != nil {
+		return nil, err
+	}
+	specs, err := embedded.embeddedSpecs()
+	if err != nil {
+		return nil, err
+	}
+	paths := maps.Clone(g.imports)
+	maps.Copy(paths, embedded.imports)
+	return render(stepsTemplate, sourceModel{
+		Package:       g.pkg.Name,
+		Imports:       importBlock(paths, libraryPackages),
+		Decls:         g.decls,
+		Steps:         steps,
+		EmbeddedDecls: embedded.decls,
+		Embedded:      embedded.embeddedSteps(),
+		EmbeddedSpecs: specs,
 	})
 }
 
@@ -515,28 +537,6 @@ func (g *pkgGen) qualifier(p *types.Package) string {
 	}
 	g.imports[p.Path()] = p.Name()
 	return p.Name()
-}
-
-func librarySource(service, embedded *pkgGen) ([]byte, error) {
-	steps, err := service.serviceSteps(false)
-	if err != nil {
-		return nil, err
-	}
-	specs, err := embedded.embeddedSpecs()
-	if err != nil {
-		return nil, err
-	}
-	paths := maps.Clone(service.imports)
-	maps.Copy(paths, embedded.imports)
-	return render(stepsTemplate, sourceModel{
-		Package:       service.pkg.Name,
-		Imports:       importBlock(paths, libraryPackages),
-		Decls:         service.decls,
-		Steps:         steps,
-		EmbeddedDecls: embedded.decls,
-		Embedded:      embedded.embeddedSteps(),
-		EmbeddedSpecs: specs,
-	})
 }
 
 func render(name string, model sourceModel) ([]byte, error) {

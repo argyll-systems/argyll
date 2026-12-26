@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -123,6 +125,7 @@ func Run(t *testing.T, h *Harness) {
 		{name: "async", run: s.testInvokeAcceptsBeforeModelAnswers},
 		{name: "missing key", run: s.testMissingAPIKey},
 		{name: "callback retry", run: s.testCallbackRetry},
+		{name: "interrupted rejection", run: s.testInterruptedRejection},
 		{name: "callback rejection", run: s.testCallbackRejection},
 		{name: "rejects", run: s.testInvokeRejects},
 		{name: "capabilities", run: s.testAgentCapabilities},
@@ -736,6 +739,48 @@ func (s *suite) testCallbackRetry(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (s *suite) testInterruptedRejection(t *testing.T) {
+	var logs bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	reply := s.reply(ToolCall{
+		ID:        "t1",
+		Name:      "finish",
+		Arguments: `{"score":7}`,
+	})
+	model := httptest.NewServer(&fakeModel{responses: []string{reply}})
+	defer model.Close()
+	body := mustJSON(t, api.NewTypedProblem(api.ProblemRejected, builtins.ErrCallbackRejected))
+	var calls atomic.Int32
+	cb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var out api.AgentOutcome
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&out))
+		assert.Equal(t, api.Args{"score": float64(7)}, out.Outputs)
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.WriteHeader(http.StatusConflict)
+		if calls.Add(1) == 1 {
+			_, _ = io.WriteString(w, body[:len(body)-1])
+			return
+		}
+		_, _ = io.WriteString(w, body)
+	}))
+	defer cb.Close()
+	worker := s.newWorker(s.config(model.URL))
+	req := httptest.NewRequest(
+		http.MethodPost, "/invoke", strings.NewReader(mustJSON(t, s.request())),
+	)
+	req.Header.Set(api.HeaderWebhookURL, cb.URL+"/callbacks/flow/score/work/agent/private-secret")
+	req.Header.Set(api.HeaderWorkToken, "work")
+	rec := httptest.NewRecorder()
+	worker.Handler().ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusAccepted, rec.Code)
+	assert.NoError(t, worker.Shutdown(t.Context()))
+	assert.EqualValues(t, 2, calls.Load())
+	assert.Equal(t, 2, strings.Count(logs.String(), "token=work"))
+	assert.Contains(t, logs.String(), builtins.ErrCallbackRejected.Error())
+	assert.NotContains(t, logs.String(), "private-secret")
 }
 
 func (s *suite) testCallbackRejection(t *testing.T) {

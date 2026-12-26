@@ -298,7 +298,9 @@ func TestPlanRoles(t *testing.T) {
 				}
 				body, err := json.Marshal(payload)
 				assert.NoError(t, err)
-				req := httptest.NewRequest(http.MethodPost, "/engine"+tc.path, bytes.NewReader(body))
+				req := httptest.NewRequest(
+					http.MethodPost, "/engine"+tc.path, bytes.NewReader(body),
+				)
 				req.Header.Set("Content-Type", api.JSONContentType)
 				w := httptest.NewRecorder()
 				router.ServeHTTP(w, req)
@@ -592,7 +594,8 @@ func TestSuccess(t *testing.T) {
 					},
 				})
 				assert.NoError(t, err)
-			})
+			},
+		)
 
 		fl, err := testEnv.Engine.GetFlowState("webhook-wf")
 		assert.NoError(t, err)
@@ -721,7 +724,8 @@ func TestHookInvalidToken(t *testing.T) {
 					},
 				})
 				assert.NoError(t, err)
-			})
+			},
+		)
 
 		body, _ := json.Marshal(api.Args{})
 		req := httptest.NewRequest("POST",
@@ -772,7 +776,8 @@ func TestHookInvalidJSONRoute(t *testing.T) {
 					},
 				})
 				assert.NoError(t, err)
-			})
+			},
+		)
 
 		fl, err := testEnv.Engine.GetFlowState("webhook-wf")
 		assert.NoError(t, err)
@@ -832,15 +837,15 @@ func TestHookFailurePath(t *testing.T) {
 				StepID: "async-step",
 			},
 			func() {
-				err = testEnv.Engine.StartPlan(
-					"wf-fail-path", &api.ExecutionPlan{
-						Goals: api.Goals{Steps: []api.StepID{"async-step"}},
-						Steps: api.Steps{
-							"async-step": st,
-						},
-					})
+				err = testEnv.Engine.StartPlan("wf-fail-path", &api.ExecutionPlan{
+					Goals: api.Goals{Steps: []api.StepID{"async-step"}},
+					Steps: api.Steps{
+						"async-step": st,
+					},
+				})
 				assert.NoError(t, err)
-			})
+			},
+		)
 
 		fl, err := testEnv.Engine.GetFlowState("wf-fail-path")
 		assert.NoError(t, err)
@@ -1724,14 +1729,13 @@ func TestQueryFlowsMultiple(t *testing.T) {
 			Steps: api.Steps{"test-step": st},
 		}
 
-		testEnv.WaitForCount(2,
-			wait.FlowActivated("flow-1", "flow-2"), func() {
-				err = testEnv.Engine.StartPlan("flow-1", pl)
-				assert.NoError(t, err)
+		testEnv.WaitForCount(2, wait.FlowActivated("flow-1", "flow-2"), func() {
+			err = testEnv.Engine.StartPlan("flow-1", pl)
+			assert.NoError(t, err)
 
-				err = testEnv.Engine.StartPlan("flow-2", pl)
-				assert.NoError(t, err)
-			})
+			err = testEnv.Engine.StartPlan("flow-2", pl)
+			assert.NoError(t, err)
+		})
 
 		req := httptest.NewRequest("POST", "/engine/flows/query", bytes.NewReader([]byte("{}")))
 		req.Header.Set("Content-Type", api.JSONContentType)
@@ -1837,7 +1841,8 @@ func TestHookSuccessRoute(t *testing.T) {
 			func() {
 				err = testEnv.Engine.StartPlan("webhook-flow", pl)
 				assert.NoError(t, err)
-			})
+			},
+		)
 
 		fl, err := testEnv.Engine.GetFlowState("webhook-flow")
 		assert.NoError(t, err)

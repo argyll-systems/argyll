@@ -206,9 +206,7 @@ func handlingIn(fn *ast.FuncDecl, decl *stepDecl) error {
 	}
 	if memoized && decl.compensate != "" {
 		return fmt.Errorf("%w: %s and %s are mutually exclusive",
-			ErrBadDirective, directivePrefix+memoDirective,
-			directivePrefix+compDirective,
-		)
+			ErrBadDirective, directivePrefix+memoDirective, directivePrefix+compDirective)
 	}
 	if memoized {
 		decl.handling = api.HandlingMemoized

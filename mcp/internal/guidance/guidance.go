@@ -12,6 +12,7 @@ import (
 //go:embed files/*.md files/*.tmpl files/*.yaml
 var fs embed.FS
 
+// Read returns the text of an embedded guidance file
 func Read(name string) (string, error) {
 	raw, err := fs.ReadFile("files/" + name)
 	if err != nil {
@@ -20,6 +21,7 @@ func Read(name string) (string, error) {
 	return string(raw), nil
 }
 
+// RenderTemplate executes an embedded template with the given data
 func RenderTemplate(name string, data any) (string, error) {
 	raw, err := Read(name)
 	if err != nil {

@@ -32,12 +32,14 @@ type Config struct {
 }
 
 const (
+	// Values used when the environment leaves a setting unset
 	DefaultAPIHost         = "0.0.0.0"
 	DefaultAPIPort         = 8080
 	DefaultWebhookBaseURL  = "http://localhost:8080"
 	DefaultLogLevel        = "info"
 	DefaultShutdownTimeout = 10 * time.Second
 
+	// Upper bounds on values read from the environment
 	MaxTCPPort          = 65535
 	MaxTimeboxCacheSize = 1_024_000
 	MaxRetryMaxRetries  = 1000

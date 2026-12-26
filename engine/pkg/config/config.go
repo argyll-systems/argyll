@@ -20,6 +20,7 @@ type Config struct {
 	StepTimeout int64
 }
 
+// Default engine settings. Timeouts, backoffs, and TTLs are in milliseconds
 const (
 	DefaultStepTimeout = 30 * api.Second
 

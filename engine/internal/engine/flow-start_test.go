@@ -488,11 +488,9 @@ func TestStartRejectsPartialParent(t *testing.T) {
 			Steps: api.Steps{st.ID: st},
 		}
 
-		err := eng.StartPlan("wf-partial-parent-meta", pl,
-			flow.WithMetadata(api.Metadata{
-				api.MetaParentFlowID: "parent",
-			}),
-		)
+		err := eng.StartPlan("wf-partial-parent-meta", pl, flow.WithMetadata(api.Metadata{
+			api.MetaParentFlowID: "parent",
+		}))
 		assert.ErrorContains(t, err, "partial parent metadata")
 	})
 }
@@ -715,145 +713,142 @@ func TestAtomicFlowLifecycle(t *testing.T) {
 				conflicts:     util.Set[api.EventType]{},
 				commits:       map[api.EventType][]timebox.AppendRequest{},
 			}
-			helpers.WithTestBackend(t, backend,
-				func(env *helpers.TestEngineEnv) {
-					leaf := helpers.NewSimpleStep("leaf")
-					leaf.HTTP.Invoke.Mode = api.ActionModeAsync
-					sibling := helpers.NewSimpleStep("sibling")
-					sibling.HTTP.Invoke.Mode = api.ActionModeAsync
-					sub := &api.Step{
-						ID:   "sub",
-						Name: "Sub",
-						Type: api.StepTypeFlow,
-						Flow: &api.FlowConfig{
-							Goals: api.Goals{Steps: []api.StepID{leaf.ID}},
-						},
-					}
-					childPlan := &api.ExecutionPlan{
+			helpers.WithTestBackend(t, backend, func(env *helpers.TestEngineEnv) {
+				leaf := helpers.NewSimpleStep("leaf")
+				leaf.HTTP.Invoke.Mode = api.ActionModeAsync
+				sibling := helpers.NewSimpleStep("sibling")
+				sibling.HTTP.Invoke.Mode = api.ActionModeAsync
+				sub := &api.Step{
+					ID:   "sub",
+					Name: "Sub",
+					Type: api.StepTypeFlow,
+					Flow: &api.FlowConfig{
 						Goals: api.Goals{Steps: []api.StepID{leaf.ID}},
-						Steps: api.Steps{leaf.ID: leaf},
-					}
-					pl := &api.ExecutionPlan{
-						Goals: api.Goals{
-							Steps: []api.StepID{sub.ID, sibling.ID},
-						},
-						Steps: api.Steps{
-							sub.ID:     sub,
-							sibling.ID: sibling,
-						},
-						Children: map[api.StepID]*api.ExecutionPlan{
-							sub.ID: childPlan,
-						},
-					}
-					leafStarted := make(chan api.Token, 1)
-					siblingStarted := make(chan api.Token, 1)
-					env.MockClient.SetInvoke(leaf.ID,
-						func(
-							_ *api.Step, _ api.Args, meta api.Metadata,
-						) (api.Args, error) {
-							token, _ := meta.GetString[api.Token](api.MetaWorkToken)
-							leafStarted <- token
-							return api.Args{}, nil
-						},
-					)
-					env.MockClient.SetInvoke(sibling.ID,
-						func(
-							_ *api.Step, _ api.Args, meta api.Metadata,
-						) (api.Args, error) {
-							token, _ := meta.GetString[api.Token](api.MetaWorkToken)
-							siblingStarted <- token
-							return api.Args{}, nil
-						},
-					)
-					assert.NoError(t, env.Engine.StartPlan("atomic", pl))
-					assert.NoError(t, env.Engine.Start())
-					parent := helpers.WaitForFlowState(t, env.Engine,
-						helpers.FlowStateQuery{
-							FlowID:  "atomic",
-							Timeout: wait.DefaultTimeout,
-							Accept: func(fl api.FlowState) bool {
-								ex := fl.Executions[sub.ID]
-								for _, w := range ex.WorkItems {
-									return w.Status == api.WorkActive
-								}
-								return false
-							},
-						},
-					)
-					var fid api.FlowID
-					for tkn := range parent.Executions[sub.ID].WorkItems {
-						fid = api.FlowID("atomic:sub:" + tkn)
-					}
-					child, err := env.Engine.GetFlowState(fid)
-					assert.NoError(t, err)
-					assert.Equal(t, api.FlowActive, child.Status)
+					},
+				}
+				childPlan := &api.ExecutionPlan{
+					Goals: api.Goals{Steps: []api.StepID{leaf.ID}},
+					Steps: api.Steps{leaf.ID: leaf},
+				}
+				pl := &api.ExecutionPlan{
+					Goals: api.Goals{
+						Steps: []api.StepID{sub.ID, sibling.ID},
+					},
+					Steps: api.Steps{
+						sub.ID:     sub,
+						sibling.ID: sibling,
+					},
+					Children: map[api.StepID]*api.ExecutionPlan{
+						sub.ID: childPlan,
+					},
+				}
+				leafStarted := make(chan api.Token, 1)
+				siblingStarted := make(chan api.Token, 1)
+				env.MockClient.SetInvoke(leaf.ID, func(
+					_ *api.Step, _ api.Args, meta api.Metadata,
+				) (api.Args, error) {
+					token, _ := meta.GetString[api.Token](api.MetaWorkToken)
+					leafStarted <- token
+					return api.Args{}, nil
+				})
+				env.MockClient.SetInvoke(sibling.ID, func(
+					_ *api.Step, _ api.Args, meta api.Metadata,
+				) (api.Args, error) {
+					token, _ := meta.GetString[api.Token](api.MetaWorkToken)
+					siblingStarted <- token
+					return api.Args{}, nil
+				})
+				assert.NoError(t, env.Engine.StartPlan("atomic", pl))
+				assert.NoError(t, env.Engine.Start())
+				parent := helpers.WaitForFlowState(t, env.Engine, helpers.FlowStateQuery{
+					FlowID:  "atomic",
+					Timeout: wait.DefaultTimeout,
+					Accept: func(fl api.FlowState) bool {
+						ex := fl.Executions[sub.ID]
+						for _, w := range ex.WorkItems {
+							return w.Status == api.WorkActive
+						}
+						return false
+					},
+				})
+				var fid api.FlowID
+				for tkn := range parent.Executions[sub.ID].WorkItems {
+					fid = api.FlowID("atomic:sub:" + tkn)
+				}
+				child, err := env.Engine.GetFlowState(fid)
+				assert.NoError(t, err)
+				assert.Equal(t, api.FlowActive, child.Status)
 
-					var token api.Token
-					select {
-					case token = <-leafStarted:
-					case <-time.After(wait.DefaultTimeout):
-						t.Fatal("child work did not start")
-					}
-					assert.NoError(t,
-						env.Engine.CompleteWork(
-							api.FlowStep{FlowID: fid, StepID: leaf.ID}, token, api.Args{}, nil,
-						))
-					child, err = env.Engine.GetFlowState(fid)
-					assert.NoError(t, err)
-					assert.Equal(t, api.FlowCompleted, child.Status)
-					assert.True(t, child.DeactivatedAt.IsZero())
+				var token api.Token
+				select {
+				case token = <-leafStarted:
+				case <-time.After(wait.DefaultTimeout):
+					t.Fatal("child work did not start")
+				}
+				assert.NoError(t,
+					env.Engine.CompleteWork(
+						api.FlowStep{
+							FlowID: fid,
+							StepID: leaf.ID,
+						}, token, api.Args{}, nil,
+					))
+				child, err = env.Engine.GetFlowState(fid)
+				assert.NoError(t, err)
+				assert.Equal(t, api.FlowCompleted, child.Status)
+				assert.True(t, child.DeactivatedAt.IsZero())
 
-					select {
-					case token = <-siblingStarted:
-					case <-time.After(wait.DefaultTimeout):
-						t.Fatal("sibling work did not start")
-					}
-					assert.NoError(t,
-						env.Engine.CompleteWork(
-							api.FlowStep{FlowID: "atomic", StepID: sibling.ID},
-							token, api.Args{}, nil,
-						))
-					child, err = env.Engine.GetFlowState(fid)
-					assert.NoError(t, err)
-					assert.False(t, child.DeactivatedAt.IsZero())
+				select {
+				case token = <-siblingStarted:
+				case <-time.After(wait.DefaultTimeout):
+					t.Fatal("sibling work did not start")
+				}
+				assert.NoError(t,
+					env.Engine.CompleteWork(
+						api.FlowStep{
+							FlowID: "atomic",
+							StepID: sibling.ID,
+						}, token, api.Args{}, nil,
+					))
+				child, err = env.Engine.GetFlowState(fid)
+				assert.NoError(t, err)
+				assert.False(t, child.DeactivatedAt.IsZero())
 
-					backend.mu.Lock()
-					defer backend.mu.Unlock()
-					for _, phase := range []api.EventType{
-						api.EventTypeFlowStarted,
-						api.EventTypeFlowCompleted,
-						api.EventTypeFlowDeactivated,
-					} {
-						assert.True(t, backend.conflicts.Contains(phase))
-						batch := backend.commits[phase]
-						kinds := map[api.FlowID][]api.EventType{}
-						flowRequests := 0
-						scheduleRequests := 0
-						for _, req := range batch {
-							if id, ok := events.ParseFlowID(req.ID); !ok {
-								scheduleRequests++
-							} else {
-								flowRequests++
-								for _, ev := range req.Events {
-									typ := api.EventType(ev.Type)
-									kinds[id] = append(kinds[id], typ)
-								}
+				backend.mu.Lock()
+				defer backend.mu.Unlock()
+				for _, phase := range []api.EventType{
+					api.EventTypeFlowStarted,
+					api.EventTypeFlowCompleted,
+					api.EventTypeFlowDeactivated,
+				} {
+					assert.True(t, backend.conflicts.Contains(phase))
+					batch := backend.commits[phase]
+					kinds := map[api.FlowID][]api.EventType{}
+					flowRequests := 0
+					scheduleRequests := 0
+					for _, req := range batch {
+						if id, ok := events.ParseFlowID(req.ID); !ok {
+							scheduleRequests++
+						} else {
+							flowRequests++
+							for _, ev := range req.Events {
+								typ := api.EventType(ev.Type)
+								kinds[id] = append(kinds[id], typ)
 							}
 						}
-						assert.Equal(t, 2, flowRequests)
-						assert.Contains(t, kinds[fid], phase)
-						switch phase {
-						case api.EventTypeFlowStarted:
-							assert.NotZero(t, scheduleRequests)
-							assert.Contains(t, kinds["atomic"], api.EventTypeWorkStarted)
-						case api.EventTypeFlowCompleted:
-							assert.Contains(t, kinds["atomic"], api.EventTypeWorkSucceeded)
-						case api.EventTypeFlowDeactivated:
-							assert.Contains(t, kinds["atomic"], phase)
-						}
 					}
-				},
-			)
+					assert.Equal(t, 2, flowRequests)
+					assert.Contains(t, kinds[fid], phase)
+					switch phase {
+					case api.EventTypeFlowStarted:
+						assert.NotZero(t, scheduleRequests)
+						assert.Contains(t, kinds["atomic"], api.EventTypeWorkStarted)
+					case api.EventTypeFlowCompleted:
+						assert.Contains(t, kinds["atomic"], api.EventTypeWorkSucceeded)
+					case api.EventTypeFlowDeactivated:
+						assert.Contains(t, kinds["atomic"], phase)
+					}
+				}
+			})
 		})
 	}
 }

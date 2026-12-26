@@ -175,7 +175,7 @@ func TestFeedFoldsCompensatedMetric(t *testing.T) {
 		charge := newCompensatedMeasuredStep("charge", api.AttributeSpecs{
 			"ok": metricSpec("succeeded"),
 		})
-		fail := helpers.NewTestStepWithArgs([]api.Name{"amount"}, nil)
+		fail := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"amount"}})
 		assert.NoError(t, env.Engine.RegisterSteps(charge, fail))
 		fold := helpers.ArgEx("case { ok.value: feed + 1, feed }")
 		assert.NoError(t, env.Engine.RegisterFeed(newMetricFeed("ok", "0", fold)))

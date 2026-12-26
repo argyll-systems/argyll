@@ -18,10 +18,9 @@ import (
 )
 
 func TestRegisterFailure(t *testing.T) {
-	engine := httptest.NewServer(http.HandlerFunc(
-		func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(http.StatusInternalServerError)
-		}))
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
 	defer engine.Close()
 
 	client := argyll.NewClient(engine.URL, time.Second)
@@ -34,17 +33,16 @@ func TestRegisterFailure(t *testing.T) {
 func TestRegisterConflict(t *testing.T) {
 	var posts int
 	var puts int
-	engine := httptest.NewServer(http.HandlerFunc(
-		func(w http.ResponseWriter, r *http.Request) {
-			switch r.Method {
-			case http.MethodPost:
-				posts++
-				w.WriteHeader(http.StatusConflict)
-			case http.MethodPut:
-				puts++
-				w.WriteHeader(http.StatusOK)
-			}
-		}))
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPost:
+			posts++
+			w.WriteHeader(http.StatusConflict)
+		case http.MethodPut:
+			puts++
+			w.WriteHeader(http.StatusOK)
+		}
+	}))
 	defer engine.Close()
 
 	client := argyll.NewClient(engine.URL, time.Second)
@@ -56,11 +54,10 @@ func TestRegisterConflict(t *testing.T) {
 
 func TestRegisterSchemas(t *testing.T) {
 	var calls []string
-	engine := httptest.NewServer(http.HandlerFunc(
-		func(w http.ResponseWriter, r *http.Request) {
-			calls = append(calls, r.Method+" "+r.URL.Path)
-			w.WriteHeader(http.StatusCreated)
-		}))
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		w.WriteHeader(http.StatusCreated)
+	}))
 	defer engine.Close()
 
 	st := sumStep()
@@ -78,10 +75,9 @@ func TestRegisterSchemas(t *testing.T) {
 }
 
 func TestRegisterSchemaFailure(t *testing.T) {
-	engine := httptest.NewServer(http.HandlerFunc(
-		func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(http.StatusInternalServerError)
-		}))
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
 	defer engine.Close()
 
 	st := sumStep()
@@ -150,9 +146,8 @@ func sumStep() gen.StepDef {
 				},
 			},
 		},
-		Invoke: gen.Invoke(sumArgsCodec(), sumResultCodec(),
-			func(in sumArgs) (sumResult, error) {
-				return sumResult{Total: in.Left + in.Right}, nil
-			}),
+		Invoke: gen.Invoke(sumArgsCodec(), sumResultCodec(), func(in sumArgs) (sumResult, error) {
+			return sumResult{Total: in.Left + in.Right}, nil
+		}),
 	}
 }

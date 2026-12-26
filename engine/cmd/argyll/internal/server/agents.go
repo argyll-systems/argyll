@@ -33,8 +33,7 @@ func RegisterAgentRoutes(
 	router *gin.Engine, workers builtins.AgentWorkers, a auth.Authenticator,
 ) {
 	client := &http.Client{Timeout: DefaultAgentListTimeout}
-	router.GET("/engine/agents/capabilities",
-		requireRole(auth.RoleReader, a),
+	router.GET("/engine/agents/capabilities", requireRole(auth.RoleReader, a),
 		func(c *gin.Context) {
 			c.JSON(http.StatusOK, listAgentCapabilities(c.Request.Context(), client, workers))
 		},

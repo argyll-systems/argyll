@@ -8,6 +8,7 @@ import (
 )
 
 type (
+	// Args supplies an OpenAPI document and the Steps to compare it with
 	Args struct {
 		Spec              map[string]any `json:"spec,omitempty" jsonschema:"OpenAPI object"`
 		ExistingSteps     map[string]any `json:"existing_steps,omitempty" jsonschema:"Steps by ID"`
@@ -15,6 +16,7 @@ type (
 		SpecText          string         `json:"spec_text,omitempty" jsonschema:"OpenAPI text"`
 	}
 
+	// Step summarizes an existing Step for the analysis
 	Step struct {
 		ID       api.StepID
 		Name     api.Name
@@ -26,12 +28,14 @@ type (
 		Outputs  []api.Name
 	}
 
+	// Info identifies the analyzed API
 	Info struct {
 		Title       string `json:"title"`
 		Version     string `json:"version"`
 		Description string `json:"description"`
 	}
 
+	// Arg describes one input or output of an operation
 	Arg struct {
 		Schema     *SchemaFacts   `json:"schema,omitempty"`
 		JSONSchema map[string]any `json:"json_schema,omitempty"`
@@ -44,6 +48,7 @@ type (
 		Required   bool           `json:"required,omitempty"`
 	}
 
+	// SchemaFacts holds the parts of a schema that inform planning
 	SchemaFacts struct {
 		Properties map[string]SchemaFacts `json:"properties,omitempty"`
 		Type       string                 `json:"type,omitempty"`
@@ -51,11 +56,19 @@ type (
 		Enum       []any                  `json:"enum,omitempty"`
 	}
 
-	Capabilities       = argyll.Capabilities
-	MappingCapability  = argyll.MappingCapability
-	MatchCapability    = argyll.MatchCapability
+	// Capabilities describes what an Argyll Step can express
+	Capabilities = argyll.Capabilities
+
+	// MappingCapability describes attribute mappings
+	MappingCapability = argyll.MappingCapability
+
+	// MatchCapability describes input matches
+	MatchCapability = argyll.MatchCapability
+
+	// EndpointCapability describes endpoint parameters
 	EndpointCapability = argyll.EndpointCapability
 
+	// Operation describes one API operation as a candidate Step
 	Operation struct {
 		ID          api.StepID `json:"id"`
 		Method      string     `json:"method,omitempty"`
@@ -70,6 +83,7 @@ type (
 		Ambiguities []string   `json:"ambiguities"`
 	}
 
+	// RegisteredStep reports an existing Step in the result
 	RegisteredStep struct {
 		ID       api.StepID `json:"id"`
 		Name     api.Name   `json:"name"`
@@ -80,6 +94,7 @@ type (
 		Outputs  []api.Name `json:"outputs"`
 	}
 
+	// Result holds the facts extracted from an OpenAPI document
 	Result struct {
 		Info          Info             `json:"info"`
 		Mode          string           `json:"mode,omitempty"`
@@ -93,6 +108,7 @@ type (
 	}
 )
 
+// AnalyzeContract extracts neutral contract facts from an OpenAPI document
 func AnalyzeContract(args Args, existing []Step, warnings []string) (Result, error) {
 	doc, err := parseDoc(args)
 	if err != nil {

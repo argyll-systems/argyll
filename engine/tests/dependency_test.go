@@ -17,13 +17,13 @@ func TestDependencyChain(t *testing.T) {
 
 		stepA := helpers.NewStepWithOutputs("step-a", "valueA")
 
-		stepB := helpers.NewTestStepWithArgs([]api.Name{"valueA"}, nil)
+		stepB := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"valueA"}})
 		stepB.ID = "step-b"
 		stepB.Attributes["valueB"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		stepC := helpers.NewTestStepWithArgs([]api.Name{"valueB"}, nil)
+		stepC := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"valueB"}})
 		stepC.ID = "step-c"
 		stepC.Attributes["result"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
@@ -87,19 +87,21 @@ func TestDiamondDependencies(t *testing.T) {
 
 		stepA := helpers.NewStepWithOutputs("step-a", "valueB", "valueC")
 
-		stepB := helpers.NewTestStepWithArgs([]api.Name{"valueB"}, nil)
+		stepB := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"valueB"}})
 		stepB.ID = "step-b"
 		stepB.Attributes["outputB"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		stepC := helpers.NewTestStepWithArgs([]api.Name{"valueC"}, nil)
+		stepC := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"valueC"}})
 		stepC.ID = "step-c"
 		stepC.Attributes["outputC"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		stepD := helpers.NewTestStepWithArgs([]api.Name{"outputB", "outputC"}, nil)
+		stepD := helpers.NewTestStepWithArgs(helpers.StepArgs{
+			Required: []api.Name{"outputB", "outputC"},
+		})
 		stepD.ID = "step-d"
 		stepD.Attributes["final"] = &api.AttributeSpec{
 			Role: api.RoleOutput,

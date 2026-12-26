@@ -10,34 +10,17 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util/call"
 )
 
-const abandonedReason = "execution no longer active"
-
 // CompleteWork marks a work item as successfully completed with the given output values and the
-// usage its attempt reported. A callback success for an ended Step or Flow fails the work item and
-// returns ErrInvalidWorkTransition
+// usage its attempt reported
 func (e *Engine) CompleteWork(
 	fs api.FlowStep, tkn api.Token, outputs api.Args, usage api.Usage,
 ) error {
-	var rejected bool
-	if err := e.flowTx(fs.FlowID, func(tx *flowTx) error {
-		rejected = tx.rejectsSuccess(fs.StepID, tkn)
-		var err error
-		if rejected {
-			err = tx.rejectWork(fs.StepID, tkn, outputs, usage)
-		} else {
-			err = tx.completeWork(fs.StepID, tkn, outputs, usage)
-		}
-		if err != nil {
+	return e.flowTx(fs.FlowID, func(tx *flowTx) error {
+		if err := tx.completeWork(fs.StepID, tkn, outputs, usage); err != nil {
 			return err
 		}
 		return tx.forwardUsage(usage)
-	}); err != nil {
-		return err
-	}
-	if rejected {
-		return fmt.Errorf("%w: %s", api.ErrInvalidWorkTransition, abandonedReason)
-	}
-	return nil
+	})
 }
 
 // FailWork marks a work item as failed with the error that ended it and the usage its attempt
@@ -60,22 +43,6 @@ func (e *Engine) RetryWork(fs api.FlowStep, tkn api.Token, cause error, usage ap
 		}
 		return tx.forwardUsage(usage)
 	})
-}
-
-func (tx *flowTx) rejectsSuccess(sid api.StepID, tkn api.Token) bool {
-	fl := tx.Value()
-	ex := fl.Executions[sid]
-	return len(ex.WorkItems[tkn].Callbacks) > 0 &&
-		(policy.FlowTerminal(fl.Status) || policy.StepTerminal(ex.Status))
-}
-
-func (tx *flowTx) rejectWork(
-	sid api.StepID, tkn api.Token, outputs api.Args, usage api.Usage,
-) error {
-	if err := tx.recordMemoized(sid, tkn, outputs); err != nil {
-		return err
-	}
-	return tx.failWork(sid, tkn, abandonedReason, usage)
 }
 
 func (tx *flowTx) completeWork(

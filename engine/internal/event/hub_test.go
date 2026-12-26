@@ -33,8 +33,8 @@ func TestHubPublishOrder(t *testing.T) {
 	for i, want := range evs {
 		select {
 		case got := <-ch:
-			assert.Equal(t, want.Sequence, got.Sequence, "index %d", i)
-			assert.Equal(t, want.Type, got.Type, "index %d", i)
+			assert.Equal(t, want.Sequence, got.Sequence)
+			assert.Equal(t, want.Type, got.Type)
 		case <-time.After(eventWait):
 			t.Fatalf("timeout waiting for event %d", i)
 		}

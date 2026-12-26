@@ -17,7 +17,7 @@ func TestSet(t *testing.T) {
 
 	assert.Equal(t, "new_value", result["new_key"])
 	assert.Equal(t, "value", result["existing"])
-	assert.NotContains(t, original, "new_key", "Set should not modify original Args")
+	assert.NotContains(t, original, "new_key")
 }
 
 func TestSetOverwriteExisting(t *testing.T) {
@@ -28,7 +28,7 @@ func TestSetOverwriteExisting(t *testing.T) {
 	result := original.Set("key", "new_value")
 
 	assert.Equal(t, "new_value", result["key"])
-	assert.Equal(t, "old_value", original["key"], "Set should not modify original Args")
+	assert.Equal(t, "old_value", original["key"])
 }
 
 func TestGetString(t *testing.T) {
@@ -274,7 +274,7 @@ func TestArgsApply(t *testing.T) {
 		assert.Equal(t, "1", result["a"])
 		assert.Equal(t, "overwritten", result["b"])
 		assert.Equal(t, "3", result["c"])
-		assert.Equal(t, "2", base["b"], "original must not be mutated")
+		assert.Equal(t, "2", base["b"])
 	})
 
 	t.Run("apply_onto_nil_base", func(t *testing.T) {

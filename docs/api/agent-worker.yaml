@@ -191,6 +191,15 @@ paths:
           description: Outcome recorded, or a duplicate acknowledged
         "400":
           description: Outcome rejected
+        "409":
+          description: |
+            With type `urn:argyll:problem:result-rejected`, the worker must
+            undo its side effects. The Go worker logs a warning with the work
+            token so that an operator can undo them.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./engine-api.yaml#/components/schemas/ProblemDetails"
 
 components:
   securitySchemes:

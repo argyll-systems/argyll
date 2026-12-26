@@ -16,9 +16,7 @@ func TestHTTPHandlerPropagatesMetadata(t *testing.T) {
 	handler, err := reg.Lookup(api.StepTypeService)
 	assert.NoError(t, err)
 
-	rt, calls := newRuntime(
-		"flow-1", "step-1", api.Metadata{"source": "test"},
-	)
+	rt := newRuntime("flow-1", "step-1", api.Metadata{"source": "test"})
 	st := &api.Step{
 		ID:   "step-1",
 		Type: api.StepTypeService,
@@ -34,10 +32,10 @@ func TestHTTPHandlerPropagatesMetadata(t *testing.T) {
 	assert.Equal(t, api.FlowID("flow-1"), cl.meta[api.MetaFlowID])
 	assert.Equal(t, api.StepID("step-1"), cl.meta[api.MetaStepID])
 	assert.Equal(t, api.Token("token-1"), cl.meta[api.MetaWorkToken])
-	assert.Equal(t, 0, calls.healthCalls)
-	assert.Equal(t, 1, calls.completeCalls)
-	assert.Equal(t, api.Token("token-1"), calls.completeToken)
-	assert.Equal(t, api.Args{"result": "ok"}, calls.completeOut)
+	assert.Equal(t, 0, rt.healthCalls)
+	assert.Equal(t, 1, rt.completeCalls)
+	assert.Equal(t, api.Token("token-1"), rt.completeToken)
+	assert.Equal(t, api.Args{"result": "ok"}, rt.completeOut)
 }
 
 func TestHTTPHandlerAsyncAddsWebhookURL(t *testing.T) {
@@ -46,9 +44,7 @@ func TestHTTPHandlerAsyncAddsWebhookURL(t *testing.T) {
 	handler, err := reg.Lookup(api.StepTypeService)
 	assert.NoError(t, err)
 
-	rt, calls := newRuntime(
-		"flow-1", "step-1", api.Metadata{"source": "test"},
-	)
+	rt := newRuntime("flow-1", "step-1", api.Metadata{"source": "test"})
 	st := &api.Step{
 		ID:   "step-1",
 		Type: api.StepTypeService,
@@ -67,7 +63,7 @@ func TestHTTPHandlerAsyncAddsWebhookURL(t *testing.T) {
 		testCallbackBase+"/callbacks/flow-1/step-1/token-1/invoke/"+callbackKey,
 		cl.meta[api.MetaWebhookURL])
 	assert.Equal(t, api.Token("token-1"), cl.meta[api.MetaWorkToken])
-	assert.Equal(t, 0, calls.completeCalls)
+	assert.Equal(t, 0, rt.completeCalls)
 }
 
 func TestAsyncStepNeedsCallbackURL(t *testing.T) {
@@ -102,7 +98,7 @@ func TestHTTPCompensatorInvokes(t *testing.T) {
 	comp, err := reg.Compensator(st)
 	assert.NoError(t, err)
 	assert.NotNil(t, comp)
-	rt, _ := newRuntime("flow", "step", api.Metadata{})
+	rt := newRuntime("flow", "step", api.Metadata{})
 	err = comp(rt, st, api.Args{"out": "v"}, "token")
 	assert.NoError(t, err)
 	assert.Equal(t, 1, cl.compens)
@@ -142,7 +138,7 @@ func TestCompensationCallback(t *testing.T) {
 	}
 	h := builtins.HTTP(cl, callback)
 	meta := api.Metadata{api.MetaFlowID: fs.FlowID}
-	rt, _ := newRuntime(fs.FlowID, fs.StepID, meta)
+	rt := newRuntime(fs.FlowID, fs.StepID, meta)
 	err := h.Compensate(rt, &api.Step{
 		ID: fs.StepID,
 		HTTP: &api.HTTPConfig{
@@ -164,7 +160,7 @@ func TestMetaInputs(t *testing.T) {
 	handler, err := reg.Lookup(api.StepTypeService)
 	assert.NoError(t, err)
 
-	rt, _ := newRuntime("flow-1", "step-1", api.Metadata{})
+	rt := newRuntime("flow-1", "step-1", api.Metadata{})
 	st := &api.Step{
 		ID:   "step-1",
 		Type: api.StepTypeService,

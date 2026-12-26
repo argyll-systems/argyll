@@ -1,7 +1,6 @@
 package log_test
 
 import (
-	"log/slog"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,41 +13,35 @@ type errStub string
 
 func TestFlowID(t *testing.T) {
 	attr := log.FlowID(api.FlowID("flow-123"))
-	assertAttrEqual(t, attr, "flow_id", "flow-123")
+	assert.Equal(t, "flow_id=flow-123", attr.String())
 }
 
 func TestStepID(t *testing.T) {
 	attr := log.StepID(api.StepID("step-abc"))
-	assertAttrEqual(t, attr, "step_id", "step-abc")
+	assert.Equal(t, "step_id=step-abc", attr.String())
 }
 
 func TestStatus(t *testing.T) {
 	attr := log.Status("completed")
-	assertAttrEqual(t, attr, "status", "completed")
+	assert.Equal(t, "status=completed", attr.String())
 }
 
 func TestToken(t *testing.T) {
 	attr := log.Token("token-xyz")
-	assertAttrEqual(t, attr, "token", "token-xyz")
+	assert.Equal(t, "token=token-xyz", attr.String())
 }
 
 func TestError(t *testing.T) {
 	attr := log.Error(nil)
-	assertAttrEqual(t, attr, "error", "")
+	assert.Equal(t, "error=", attr.String())
 
 	attr = log.Error(errStub("boom"))
-	assertAttrEqual(t, attr, "error", "boom")
+	assert.Equal(t, "error=boom", attr.String())
 }
 
 func TestErrorString(t *testing.T) {
 	attr := log.ErrorString("badness")
-	assertAttrEqual(t, attr, "error", "badness")
+	assert.Equal(t, "error=badness", attr.String())
 }
 
 func (e errStub) Error() string { return string(e) }
-
-func assertAttrEqual(t *testing.T, attr slog.Attr, key, value string) {
-	t.Helper()
-	assert.Equal(t, key, attr.Key)
-	assert.Equal(t, value, attr.Value.String())
-}

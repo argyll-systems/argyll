@@ -421,15 +421,15 @@ func TestHTTPStatusRetry(t *testing.T) {
 		status int
 		retry  bool
 	}{
-		{http.StatusBadRequest, false},
-		{http.StatusNotFound, false},
-		{http.StatusUnprocessableEntity, false},
-		{http.StatusRequestHeaderFieldsTooLarge, false},
-		{http.StatusTooManyRequests, true},
-		{http.StatusRequestTimeout, true},
-		{http.StatusConflict, false},
-		{http.StatusPreconditionFailed, false},
-		{http.StatusInternalServerError, true},
+		{status: http.StatusBadRequest, retry: false},
+		{status: http.StatusNotFound, retry: false},
+		{status: http.StatusUnprocessableEntity, retry: false},
+		{status: http.StatusRequestHeaderFieldsTooLarge, retry: false},
+		{status: http.StatusTooManyRequests, retry: true},
+		{status: http.StatusRequestTimeout, retry: true},
+		{status: http.StatusConflict, retry: false},
+		{status: http.StatusPreconditionFailed, retry: false},
+		{status: http.StatusInternalServerError, retry: true},
 	}
 	for _, tc := range tests {
 		t.Run(http.StatusText(tc.status), func(t *testing.T) {

@@ -3,7 +3,13 @@
 import threading
 import time
 
-from argyll import AsyncContext, Client, StepContext
+from argyll import (
+    AsyncContext,
+    Client,
+    ResultRejectedError,
+    StepContext,
+    WebhookError,
+)
 from argyll.errors import HTTPError
 
 client = Client("http://localhost:8080")
@@ -25,10 +31,17 @@ def handle_async_task(ctx: StepContext, args: dict) -> dict:
             time.sleep(duration)
             result = {"status": "completed", "duration": duration}
             print(f"Async work completed: {result}")
-            async_ctx.success(result)
         except Exception as e:
             print(f"Async work failed: {e}")
             async_ctx.fail(str(e))
+            return
+
+        try:
+            async_ctx.success(result, retry_until_delivered=True)
+        except ResultRejectedError:
+            print("Result rejected. This task has no side effects to undo.")
+        except WebhookError as e:
+            print(f"Could not report the completed task: {e}")
 
     threading.Thread(target=process, daemon=True).start()
 

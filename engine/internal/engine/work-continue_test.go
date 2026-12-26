@@ -27,7 +27,7 @@ func TestRetryPendingParallelism(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		st := helpers.NewTestStepWithArgs([]api.Name{"items"}, nil)
+		st := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"items"}})
 		st.ID = "retry-parallel"
 		st.WorkConfig = &api.WorkConfig{
 			MaxRetries:  1,

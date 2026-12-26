@@ -14,6 +14,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/config"
 )
 
+// Raft defaults and limits for values read from the environment
 const (
 	DefaultRaftAddress     = "localhost:9701"
 	DefaultRaftDataDirName = "argyll-raft"

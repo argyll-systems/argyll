@@ -13,18 +13,6 @@ import (
 
 type registryTestEnv struct{}
 
-func (registryTestEnv) Validate(*api.Step, string) error {
-	return nil
-}
-
-func (registryTestEnv) Compile(*api.Step, *api.ScriptConfig) (script.Compiled, error) {
-	return "compiled", nil
-}
-
-func (registryTestEnv) Evaluate(script.Compiled, *api.Step, api.Args) (any, error) {
-	return true, nil
-}
-
 func TestRegistryCompilation(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
 		registry := script.NewRegistry()
@@ -203,12 +191,10 @@ func TestCompileViaRegistry(t *testing.T) {
 		registry := script.NewRegistry()
 
 		firstStep := helpers.NewScriptStep(
-			"first-step", api.ScriptLangLua, "return {result = 42}", "result",
+			"first-step", helpers.Lua("return {result = 42}"), "result",
 		)
 
-		luaStep := helpers.NewScriptStep(
-			"lua-step", api.ScriptLangLua, "return {result = 99}", "result",
-		)
+		luaStep := helpers.NewScriptStep("lua-step", helpers.Lua("return {result = 99}"), "result")
 
 		httpStepPred := helpers.NewStepWithPredicate("http-step", "true")
 
@@ -336,7 +322,7 @@ func TestRegistryInvalidSyntax(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
 		registry := script.NewRegistry()
 
-		st := helpers.NewScriptStep("invalid-registry", api.ScriptLangLua, "return {result = ")
+		st := helpers.NewScriptStep("invalid-registry", helpers.Lua("return {result = "))
 
 		env, err := registry.Get(api.ScriptLangLua)
 		assert.NoError(t, err)
@@ -350,7 +336,7 @@ func TestLuaInvalidSyntax(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
 		registry := script.NewRegistry()
 
-		st := helpers.NewScriptStep("invalid-lua", api.ScriptLangLua, "return {result = ")
+		st := helpers.NewScriptStep("invalid-lua", helpers.Lua("return {result = "))
 
 		env, err := registry.Get(api.ScriptLangLua)
 		assert.NoError(t, err)
@@ -369,6 +355,18 @@ func TestScriptRegistryRegister(t *testing.T) {
 	got, err := registry.Get("test")
 	assert.NoError(t, err)
 	assert.Equal(t, env, got)
+}
+
+func (registryTestEnv) Validate(*api.Step, string) error {
+	return nil
+}
+
+func (registryTestEnv) Compile(*api.Step, *api.ScriptConfig) (script.Compiled, error) {
+	return "compiled", nil
+}
+
+func (registryTestEnv) Evaluate(script.Compiled, *api.Step, api.Args) (any, error) {
+	return true, nil
 }
 
 func evalScript(

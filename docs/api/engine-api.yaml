@@ -1316,8 +1316,8 @@ paths:
         deactivation. Results are paginated and ordered newest first.
 
         A terminal flow remains indexed as `active` until `flow_deactivated`
-        records that no remaining work can produce external side effects
-        (changes outside flow state).
+        records that all work and compensation managed by the engine have
+        settled. The reporting system handles cleanup of rejected results.
       operationId: queryFlows
       tags:
         - Flows
@@ -1485,9 +1485,11 @@ paths:
         attempt receives a new secret. A late callback from an earlier attempt
         can still settle the work item.
 
-        A success is rejected with 409 when its work item already failed, or
-        when its Step or Flow has ended. The reporting system must then undo the
-        work's side effects itself.
+        A success receives 409 with type `urn:argyll:problem:result-rejected`
+        if the item failed, or if a standard Step first reported success after
+        its Step or Flow ended. The caller must then undo the work. An accepted
+        success stays accepted on retry. For still-active items, the engine
+        compensates late compensated work and reuses late memoized results.
       operationId: handleCallback
       tags:
         - Callbacks
@@ -1562,9 +1564,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "409":
-          description: |
-            Success rejected because the work item, Step, or Flow has ended. The
-            reporting system compensates for its own work.
+          description: The reporting system must undo the discarded work
           content:
             application/problem+json:
               schema:
@@ -1678,9 +1678,11 @@ paths:
         the callback. A late callback from an earlier attempt can still settle
         the work item.
 
-        A success is rejected with 409 when its work item already failed, or
-        when its Step or Flow has ended. The reporting system must then undo the
-        work's side effects itself.
+        A success receives 409 with type `urn:argyll:problem:result-rejected`
+        if the item failed, or if the Agent first reported a standard result
+        after its Step or Flow ended. The worker must then undo its effects.
+        Accepted successes stay accepted on retry. Late memoized successes
+        for active items remain available for reuse.
       operationId: handleAgentCallback
       tags:
         - Callbacks
@@ -1751,9 +1753,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "409":
-          description: |
-            Success rejected because the work item, Step, or Flow has ended. The
-            reporting system compensates for its own work.
+          description: The reporting system must undo the discarded work
           content:
             application/problem+json:
               schema:
@@ -3474,8 +3474,8 @@ components:
           type: string
           format: date-time
           description: |
-            Timestamp after a terminal outcome when no remaining work could
-            produce external side effects, if deactivated
+            Time at which all work and compensation managed by the engine
+            settled after a terminal outcome, if deactivated
         last_updated:
           type: string
           format: date-time
@@ -3643,6 +3643,13 @@ components:
           type: string
           format: date-time
           description: When the work item completed (if finished)
+        discarded:
+          type: boolean
+          default: false
+          description: |
+            A standard callback succeeded after the Step or Flow ended. The
+            raw outputs remain in work history and do not supply Step outputs
+            or Feed folds. The reporting system owns cleanup.
         callbacks:
           type: array
           items:
@@ -3704,7 +3711,7 @@ components:
         | `urn:argyll:problem:already-exists` | 409 | A different resource holds the ID |
         | `urn:argyll:problem:invalid-request` | 400 | The request or a value in it is invalid |
         | `urn:argyll:problem:in-use` | 409 | Registered resources depend on the resource |
-        | `urn:argyll:problem:result-rejected` | 409 | The reported success belongs to ended work |
+        | `urn:argyll:problem:result-rejected` | 409 | The engine discarded the reported result |
         | `urn:argyll:problem:unauthorized` | 401 | The request needs a valid bearer token |
         | `urn:argyll:problem:forbidden` | 403 | The caller lacks the required role or secret |
         | `urn:argyll:problem:too-large` | 413 | The body exceeds the size limit |

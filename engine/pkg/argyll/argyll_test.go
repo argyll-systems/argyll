@@ -243,8 +243,8 @@ func TestLocalCompensation(t *testing.T) {
 			if test.async {
 				fl, err := eng.GetFlowState(fs.FlowID)
 				assert.NoError(t, err)
-				assert.Equal(t, api.WorkCompensating,
-					fl.Executions[fs.StepID].WorkItems[call.token].Status)
+				assert.Equal(t,
+					api.WorkCompensating, fl.Executions[fs.StepID].WorkItems[call.token].Status)
 				assert.NoError(t, eng.CompleteCompensation(fs, call.token))
 			}
 			assert.Eventually(t, func() bool {

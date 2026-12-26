@@ -8,6 +8,11 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
+const (
+	chainLength    = 1024
+	maxAllocations = 64
+)
+
 func TestGoals(t *testing.T) {
 	goals := api.Goals{
 		Steps: []api.StepID{"a", "b"},
@@ -24,8 +29,6 @@ func TestGoals(t *testing.T) {
 	})
 
 	t.Run("long chain allocation growth", func(t *testing.T) {
-		const chainLength = 1024
-		const maxAllocations = 64
 		var chain *api.Goals
 		for range chainLength {
 			chain = &api.Goals{
@@ -483,14 +486,6 @@ func TestRemoveStepNotFound(t *testing.T) {
 	assert.Contains(t, graph, api.Name("existing"))
 }
 
-func buildGraph(steps api.Steps) api.AttributeGraph {
-	graph := api.AttributeGraph{}
-	for _, st := range steps {
-		graph = graph.AddStep(st)
-	}
-	return graph
-}
-
 func TestAddStepIdempotent(t *testing.T) {
 	graph := api.AttributeGraph{}
 
@@ -534,4 +529,12 @@ func TestRemoveStepNotInEdges(t *testing.T) {
 
 	assert.Equal(t, api.Slice[api.StepID]{"step-a"}, graph["input"].Consumers)
 	assert.Equal(t, api.Slice[api.StepID]{"step-a"}, graph["output"].Providers)
+}
+
+func buildGraph(steps api.Steps) api.AttributeGraph {
+	graph := api.AttributeGraph{}
+	for _, st := range steps {
+		graph = graph.AddStep(st)
+	}
+	return graph
 }

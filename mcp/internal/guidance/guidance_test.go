@@ -72,9 +72,8 @@ func TestEngineAPIGoalsSchema(t *testing.T) {
 				return
 			}
 
-			assert.NoError(t, goals.Validate(decode(t,
-				`{"steps":["a","b"],"else":{"steps":["c"]}}`,
-			)))
+			assert.NoError(t,
+				goals.Validate(decode(t, `{"steps":["a","b"],"else":{"steps":["c"]}}`)))
 			for _, bad := range []string{
 				`{}`, `{"steps":[]}`, `{"steps":["a"],"else":{"steps":[]}}`,
 				`{"steps":["a"],"else":{}}`, `["a"]`, `[["a"]]`,

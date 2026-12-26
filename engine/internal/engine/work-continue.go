@@ -81,11 +81,10 @@ func (tx *flowTx) scheduleRetryTask(sid api.StepID, tkn api.Token, retryAt time.
 		FlowID: tx.flowID,
 		StepID: sid,
 	}
-	return tx.scheduleEvent(retryKey(fs, tkn), retryAt, workRetryReady,
-		scheduledWork{
-			StepID: sid,
-			Token:  tkn,
-		})
+	return tx.scheduleEvent(retryKey(fs, tkn), retryAt, workRetryReady, scheduledWork{
+		StepID: sid,
+		Token:  tkn,
+	})
 }
 
 func (tx *flowTx) handleRetry(sid api.StepID, tkn api.Token) error {

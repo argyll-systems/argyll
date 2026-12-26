@@ -91,11 +91,10 @@ func (tx *flowTx) recoverFlow() error {
 // collapse into one task
 func (e *Engine) scheduleFlowReconcile(fid api.FlowID, at time.Time) error {
 	return e.flowStore.Transact(func(tx *timebox.Transaction) error {
-		return scheduler.Schedule(tx, reconcileKey(fid), at,
-			&timebox.Message{
-				AggregateID: events.FlowKey(fid),
-				Type:        flowReconcileRequested,
-			})
+		return scheduler.Schedule(tx, reconcileKey(fid), at, &timebox.Message{
+			AggregateID: events.FlowKey(fid),
+			Type:        flowReconcileRequested,
+		})
 	})
 }
 

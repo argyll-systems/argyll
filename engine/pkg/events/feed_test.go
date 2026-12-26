@@ -12,31 +12,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/events"
 )
 
-func testFeedDef() *api.Feed {
-	return &api.Feed{
-		ID:   "order-total",
-		Name: "Order Total",
-		Seed: "0",
-		Fold: &api.ScriptConfig{
-			Language: api.ScriptLangArgyll,
-			Source:   "feed",
-		},
-		Attributes: api.Slice[api.Name]{"amount"},
-	}
-}
-
-func feedEvent(t *testing.T, id timebox.AggregateID, typ api.EventType, data any) *timebox.Event {
-	t.Helper()
-	b, err := json.Marshal(data)
-	assert.NoError(t, err)
-	return &timebox.Event{
-		Timestamp:   scheduler.Now(),
-		AggregateID: id,
-		Type:        timebox.EventType(typ),
-		Data:        b,
-	}
-}
-
 func TestCatalogFeedEvents(t *testing.T) {
 	f := testFeedDef()
 	cat := events.NewCatalogState()
@@ -88,4 +63,29 @@ func TestFeedAggregate(t *testing.T) {
 	state = events.FeedAppliers.Reduce(state, []*timebox.Event{folded})
 	assert.Equal(t, "v1", state.Version)
 	assert.EqualValues(t, 7, state.Value)
+}
+
+func testFeedDef() *api.Feed {
+	return &api.Feed{
+		ID:   "order-total",
+		Name: "Order Total",
+		Seed: "0",
+		Fold: &api.ScriptConfig{
+			Language: api.ScriptLangArgyll,
+			Source:   "feed",
+		},
+		Attributes: api.Slice[api.Name]{"amount"},
+	}
+}
+
+func feedEvent(t *testing.T, id timebox.AggregateID, typ api.EventType, data any) *timebox.Event {
+	t.Helper()
+	b, err := json.Marshal(data)
+	assert.NoError(t, err)
+	return &timebox.Event{
+		Timestamp:   scheduler.Now(),
+		AggregateID: id,
+		Type:        timebox.EventType(typ),
+		Data:        b,
+	}
 }

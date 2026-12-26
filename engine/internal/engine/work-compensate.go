@@ -269,12 +269,10 @@ func (tx *flowTx) scheduleCompensationTask(sid api.StepID, tkn api.Token, retryA
 		FlowID: tx.flowID,
 		StepID: sid,
 	}
-	return tx.scheduleEvent(compensateKey(fs, tkn), retryAt,
-		compensationRetryReady,
-		scheduledWork{
-			StepID: sid,
-			Token:  tkn,
-		})
+	return tx.scheduleEvent(compensateKey(fs, tkn), retryAt, compensationRetryReady, scheduledWork{
+		StepID: sid,
+		Token:  tkn,
+	})
 }
 
 func (tx *flowTx) handleCompensationRetry(sid api.StepID, tkn api.Token) error {

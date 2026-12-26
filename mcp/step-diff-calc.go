@@ -58,11 +58,18 @@ func buildStepDiffs(
 			if err != nil {
 				return nil, nil, err
 			}
-			comparison, err := normalizedStepFields(curr, proposed)
+			currFields, err := normalizedStepFields(curr)
 			if err != nil {
 				return nil, nil, err
 			}
-			fields, delta := diffStepFields(comparison)
+			propFields, err := normalizedStepFields(proposed)
+			if err != nil {
+				return nil, nil, err
+			}
+			fields, delta := diffStepFields(stepFieldDiff{
+				current:  currFields,
+				proposed: propFields,
+			})
 			if len(fields) == 0 {
 				diffs = append(diffs, stepDiff{
 					ID:       id,
@@ -91,32 +98,10 @@ func buildStepDiffs(
 	return diffs, counts, nil
 }
 
-func normalizedStepFields(
-	current, proposed *api.Step,
-) (stepFieldDiff, error) {
-	var res stepFieldDiff
-	for _, pair := range []struct {
-		input  *api.Step
-		output *map[string]any
-	}{
-		{
-			input:  current,
-			output: &res.current,
-		},
-		{
-			input:  proposed,
-			output: &res.proposed,
-		},
-	} {
-		normal := pair.input.Copy()
-		normal.Tags = normal.Tags.Normalize()
-		fields, err := stepFields(normal)
-		if err != nil {
-			return res, err
-		}
-		*pair.output = fields
-	}
-	return res, nil
+func normalizedStepFields(st *api.Step) (map[string]any, error) {
+	normal := st.Copy()
+	normal.Tags = normal.Tags.Normalize()
+	return stepFields(normal)
 }
 
 func stepFields(st *api.Step) (map[string]any, error) {

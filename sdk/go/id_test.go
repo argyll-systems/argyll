@@ -34,10 +34,10 @@ func TestNewFlowIDSanitization(t *testing.T) {
 		input    string
 		expected string
 	}{
-		{"Simple", "simple-"},
-		{"With Spaces", "with-spaces-"},
-		{"UPPERCASE", "uppercase-"},
-		{"Mixed-Case_Test", "mixed-case_test-"},
+		{input: "Simple", expected: "simple-"},
+		{input: "With Spaces", expected: "with-spaces-"},
+		{input: "UPPERCASE", expected: "uppercase-"},
+		{input: "Mixed-Case_Test", expected: "mixed-case_test-"},
 	}
 
 	for _, tt := range tests {

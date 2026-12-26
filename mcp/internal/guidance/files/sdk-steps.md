@@ -13,7 +13,7 @@ SDK-hosted HTTP steps:
 - Use Go Start(handler) or Python start(handler) when the SDK should register the step and run the step HTTP server.
 - SDK-hosted servers handle POST step invocations.
 - Use WithAsyncInvoke or with_async_invoke for async steps. The handler returns immediately and completes through the webhook/AsyncContext.
-- When reporting success returns an error with status 409, the work item, Step, or Flow had already ended and the engine rejected the result. An SDK-hosted step with a sync compensate handler runs that handler automatically, then returns ErrResultRejected in Go or raises ResultRejectedError in Python. In every other case, undo the work's side effects in the reporting system.
+- When reporting success, check `errors.Is(err, argyll.ErrResultRejected)` in Go or catch `ResultRejectedError` in Python. Without an SDK, require HTTP 409 with problem type `urn:argyll:problem:result-rejected`. Undo the work in the reporting system using the work token for idempotency. A transport failure leaves acceptance unknown, so retry the same callback.
 
 Service steps backed by existing HTTP endpoints:
 - Use Register/register with WithEndpoint/with_endpoint when another service already implements the HTTP endpoint.

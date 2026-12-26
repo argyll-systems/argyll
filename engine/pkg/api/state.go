@@ -126,6 +126,7 @@ type (
 		Error       string     `json:"error,omitempty"`
 		Callbacks   []string   `json:"callbacks,omitempty"`
 		RetryCount  int        `json:"retry_count,omitempty"`
+		Discarded   bool       `json:"discarded,omitempty"`
 	}
 
 	// Usage measures what work consumed as named numeric dimensions, such as tokens or cost
@@ -138,12 +139,14 @@ type (
 	}
 )
 
+// Statuses a flow can take
 const (
 	FlowActive    FlowStatus = "active"
 	FlowCompleted FlowStatus = "completed"
 	FlowFailed    FlowStatus = "failed"
 )
 
+// Statuses a step execution can take
 const (
 	StepPending   StepStatus = "pending"
 	StepActive    StepStatus = "active"
@@ -152,6 +155,7 @@ const (
 	StepFailed    StepStatus = "failed"
 )
 
+// Statuses a work item can take
 const (
 	WorkPending      WorkStatus = "pending"
 	WorkActive       WorkStatus = "active"
@@ -164,6 +168,7 @@ const (
 	WorkCompFailed   WorkStatus = "compensate_failed"
 )
 
+// Statuses a step's health can take
 const (
 	HealthHealthy   HealthStatus = "healthy"
 	HealthUnhealthy HealthStatus = "unhealthy"

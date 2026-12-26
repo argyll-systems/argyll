@@ -54,11 +54,11 @@ func TestSetupLogging(t *testing.T) {
 		logLevel string
 		expected slog.Level
 	}{
-		{"debug level", "debug", slog.LevelDebug},
-		{"info level", "info", slog.LevelInfo},
-		{"warn level", "warn", slog.LevelWarn},
-		{"error level", "error", slog.LevelError},
-		{"invalid defaults to info", "invalid", slog.LevelInfo},
+		{name: "debug level", logLevel: "debug", expected: slog.LevelDebug},
+		{name: "info level", logLevel: "info", expected: slog.LevelInfo},
+		{name: "warn level", logLevel: "warn", expected: slog.LevelWarn},
+		{name: "error level", logLevel: "error", expected: slog.LevelError},
+		{name: "invalid defaults to info", logLevel: "invalid", expected: slog.LevelInfo},
 	}
 
 	for _, tt := range tests {

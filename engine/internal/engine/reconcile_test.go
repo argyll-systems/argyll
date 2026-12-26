@@ -303,12 +303,10 @@ func TestDuplicateRecoveryStartsWorkOnce(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
 		invocations := make(chan api.StepID, 4)
-		env.MockClient.SetInvoke(st.ID,
-			func(*api.Step, api.Args, api.Metadata) (api.Args, error) {
-				invocations <- st.ID
-				return api.Args{}, nil
-			},
-		)
+		env.MockClient.SetInvoke(st.ID, func(*api.Step, api.Args, api.Metadata) (api.Args, error) {
+			invocations <- st.ID
+			return api.Args{}, nil
+		})
 
 		id := api.FlowID("wf-reconcile-dup")
 		fs := api.FlowStep{
@@ -343,12 +341,10 @@ func TestBatchUsesFinalState(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
 		invocations := make(chan api.StepID, 4)
-		env.MockClient.SetInvoke(st.ID,
-			func(*api.Step, api.Args, api.Metadata) (api.Args, error) {
-				invocations <- st.ID
-				return api.Args{}, nil
-			},
-		)
+		env.MockClient.SetInvoke(st.ID, func(*api.Step, api.Args, api.Metadata) (api.Args, error) {
+			invocations <- st.ID
+			return api.Args{}, nil
+		})
 
 		id := api.FlowID("wf-reconcile-batch")
 		fs := api.FlowStep{
@@ -448,14 +444,12 @@ func TestTransientFailureRearms(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
 		var attempts atomic.Int32
-		env.MockClient.SetInvoke(st.ID,
-			func(*api.Step, api.Args, api.Metadata) (api.Args, error) {
-				if attempts.Add(1) < 3 {
-					return nil, errTransient
-				}
-				return api.Args{}, nil
-			},
-		)
+		env.MockClient.SetInvoke(st.ID, func(*api.Step, api.Args, api.Metadata) (api.Args, error) {
+			if attempts.Add(1) < 3 {
+				return nil, errTransient
+			}
+			return api.Args{}, nil
+		})
 
 		id := api.FlowID("wf-reconcile-transient")
 		pl := &api.ExecutionPlan{

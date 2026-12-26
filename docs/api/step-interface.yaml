@@ -51,11 +51,12 @@ paths:
         empty success response or Problem Details to that URL when rollback
         finishes.
 
-        The engine compensates only successes it accepts. A success POSTed to
-        `Argyll-Webhook-URL` receives 409 when its work item already failed, or
-        when its Step or Flow has ended. The reporting system must then undo its
-        own side effects. A sync handler that succeeds before its attempt times
-        out is accepted, and the engine compensates it if needed.
+        A success POSTed to `Argyll-Webhook-URL` receives 409 with type
+        `urn:argyll:problem:result-rejected` if the work item failed or if a
+        standard Step first reports success after its Step or Flow ended.
+        The reporting system must then undo the work idempotently. Repeating
+        an accepted success still returns 200. For active items, the engine
+        compensates late compensated work and retains late memoized results.
 
         Use `Argyll-Flow-ID`, `Argyll-Step-ID`, and `Argyll-Work-Token` as
         the idempotency key for side effects.

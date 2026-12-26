@@ -162,25 +162,29 @@ func fixtureText(t *testing.T, name string) string {
 func assertWidth(t *testing.T, text string, limit int) {
 	t.Helper()
 
-	for i, line := range strings.Split(text, "\n") {
-		expanded := strings.ReplaceAll(line, "\t", "    ")
-		assert.LessOrEqual(t, len(expanded), limit, "line %d: %s", i+1, line)
+	var wide []string
+	for line := range strings.SplitSeq(text, "\n") {
+		if len(strings.ReplaceAll(line, "\t", "    ")) > limit {
+			wide = append(wide, line)
+		}
 	}
+	assert.Empty(t, wide)
 }
 
-func assertPython(t *testing.T, name, code string) {
+func assertPython(t *testing.T, code string) {
 	t.Helper()
 
 	python, err := exec.LookPath("python3")
 	if err != nil {
 		t.Skip("python3 not available")
 	}
-	path := filepath.Join(t.TempDir(), name+".py")
+	path := filepath.Join(t.TempDir(), "main.py")
 	err = os.WriteFile(path, []byte(code), 0o600)
 	assert.NoError(t, err)
 	cmd := exec.Command(python, "-m", "py_compile", path)
-	out, err := cmd.CombinedOutput()
-	assert.NoError(t, err, string(out))
+	cmd.Stdout = t.Output()
+	cmd.Stderr = t.Output()
+	assert.NoError(t, cmd.Run())
 }
 
 func assertFormattedGo(t *testing.T, code string) {
@@ -199,8 +203,9 @@ func assertCompiledGo(t *testing.T, code string) {
 	assert.NoError(t, err)
 	cmd := exec.Command("go", "vet", path)
 	cmd.Dir = filepath.Join("..", "sdk", "go")
-	out, err := cmd.CombinedOutput()
-	assert.NoError(t, err, string(out))
+	cmd.Stdout = t.Output()
+	cmd.Stderr = t.Output()
+	assert.NoError(t, cmd.Run())
 }
 
 func jsonResponse(status int, body []byte) *http.Response {

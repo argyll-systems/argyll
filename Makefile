@@ -1,7 +1,8 @@
 SUBPROJECTS = engine web mcp chat sdk/go sdk/python workers/agent \
 	examples/inventory-resolver examples/notification-sender \
-	examples/order-creator examples/simple-step \
-	examples/stock-reservation examples/user-resolver
+	examples/order-creator examples/payment-processor \
+	examples/simple-step examples/stock-reservation \
+	examples/user-resolver
 
 .PHONY: all install build format generate check test pre-commit clean
 

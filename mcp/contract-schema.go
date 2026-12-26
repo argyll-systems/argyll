@@ -29,36 +29,36 @@ const (
 
 // component inlines a referenced component. A cycle widens to any value, since tool clients
 // and model providers do not follow references
-func (in *contractInliner) component(ref string) (map[string]any, error) {
+func (c *contractInliner) component(ref string) (map[string]any, error) {
 	name, _ := strings.CutPrefix(ref, componentPrefix)
-	target, ok := in.components[name].(map[string]any)
+	target, ok := c.components[name].(map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("%w: unresolved reference %s", ErrToolSchema, ref)
 	}
-	if in.active[name] {
+	if c.active[name] {
 		return map[string]any{}, nil
 	}
-	in.active[name] = true
-	defer delete(in.active, name)
-	return in.schema(target)
+	c.active[name] = true
+	defer delete(c.active, name)
+	return c.schema(target)
 }
 
 // schema turns OpenAPI's example into examples and moves a default into the description,
 // since tool clients apply schema defaults to the arguments they send
-func (in *contractInliner) schema(node map[string]any) (map[string]any, error) {
+func (c *contractInliner) schema(node map[string]any) (map[string]any, error) {
 	if ref, ok := node["$ref"].(string); ok {
-		return in.component(ref)
+		return c.component(ref)
 	}
 	res := make(map[string]any, len(node))
 	for k, v := range node {
 		var err error
 		switch k {
 		case "properties":
-			res[k], err = in.schemaMap(v)
+			res[k], err = c.schemaMap(v)
 		case "items", "additionalProperties", "not":
-			res[k], err = in.subschema(v)
+			res[k], err = c.subschema(v)
 		case "allOf", "anyOf", "oneOf":
-			res[k], err = in.schemaList(v)
+			res[k], err = c.schemaList(v)
 		case "example":
 			res["examples"] = []any{v}
 		case "default":
@@ -80,21 +80,21 @@ func (in *contractInliner) schema(node map[string]any) (map[string]any, error) {
 	return res, nil
 }
 
-func (in *contractInliner) subschema(v any) (any, error) {
+func (c *contractInliner) subschema(v any) (any, error) {
 	if m, ok := v.(map[string]any); ok {
-		return in.schema(m)
+		return c.schema(m)
 	}
 	return v, nil
 }
 
-func (in *contractInliner) schemaMap(v any) (any, error) {
+func (c *contractInliner) schemaMap(v any) (any, error) {
 	m, ok := v.(map[string]any)
 	if !ok {
 		return v, nil
 	}
 	res := make(map[string]any, len(m))
 	for name, sub := range m {
-		inlined, err := in.subschema(sub)
+		inlined, err := c.subschema(sub)
 		if err != nil {
 			return nil, err
 		}
@@ -103,14 +103,14 @@ func (in *contractInliner) schemaMap(v any) (any, error) {
 	return res, nil
 }
 
-func (in *contractInliner) schemaList(v any) (any, error) {
+func (c *contractInliner) schemaList(v any) (any, error) {
 	l, ok := v.([]any)
 	if !ok {
 		return v, nil
 	}
 	res := make([]any, len(l))
 	for i, sub := range l {
-		inlined, err := in.subschema(sub)
+		inlined, err := c.subschema(sub)
 		if err != nil {
 			return nil, err
 		}

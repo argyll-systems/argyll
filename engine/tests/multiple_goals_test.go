@@ -17,19 +17,19 @@ func TestMultipleGoals(t *testing.T) {
 
 		stepA := helpers.NewStepWithOutputs("step-a", "valueB", "valueD")
 
-		stepB := helpers.NewTestStepWithArgs([]api.Name{"valueB"}, nil)
+		stepB := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"valueB"}})
 		stepB.ID = "step-b"
 		stepB.Attributes["valueC"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		stepC := helpers.NewTestStepWithArgs([]api.Name{"valueC"}, nil)
+		stepC := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"valueC"}})
 		stepC.ID = "step-c"
 		stepC.Attributes["resultC"] = &api.AttributeSpec{
 			Role: api.RoleOutput,
 		}
 
-		stepD := helpers.NewTestStepWithArgs([]api.Name{"valueD"}, nil)
+		stepD := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"valueD"}})
 		stepD.ID = "step-d"
 		stepD.Attributes["resultD"] = &api.AttributeSpec{
 			Role: api.RoleOutput,

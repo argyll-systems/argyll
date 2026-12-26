@@ -17,7 +17,10 @@ func TestOptionalInputsWithDefaults(t *testing.T) {
 
 		stepA := helpers.NewStepWithOutputs("step-a", "valueA")
 
-		stepB := helpers.NewTestStepWithArgs([]api.Name{"valueA"}, []api.Name{"config"})
+		stepB := helpers.NewTestStepWithArgs(helpers.StepArgs{
+			Required: []api.Name{"valueA"},
+			Optional: []api.Name{"config"},
+		})
 		stepB.ID = "step-b"
 		stepB.Attributes["config"].Optional = &api.OptionalConfig{
 			Default: `{"key": "default"}`,

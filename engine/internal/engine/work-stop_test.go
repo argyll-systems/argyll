@@ -139,7 +139,11 @@ func TestPendingRetryCanComplete(t *testing.T) {
 		))
 
 		err := env.Engine.CompleteWork(
-			api.FlowStep{FlowID: id, StepID: st.ID}, tkn, api.Args{"output": "ok"}, nil,
+			api.FlowStep{
+				FlowID: id,
+				StepID: st.ID,
+			},
+			tkn, api.Args{"output": "ok"}, nil,
 		)
 		assert.NoError(t, err)
 
@@ -194,7 +198,11 @@ func TestPendingRetryCanFail(t *testing.T) {
 		))
 
 		err := env.Engine.FailWork(
-			api.FlowStep{FlowID: id, StepID: st.ID}, tkn, errors.New("permanent"), nil,
+			api.FlowStep{
+				FlowID: id,
+				StepID: st.ID,
+			},
+			tkn, errors.New("permanent"), nil,
 		)
 		assert.NoError(t, err)
 
@@ -241,7 +249,7 @@ func TestLateResultsAfterFlowFails(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		st := helpers.NewTestStepWithArgs([]api.Name{"items"}, nil)
+		st := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"items"}})
 		st.ID = "late-result-step"
 		st.HTTP.Invoke.Mode = api.ActionModeAsync
 		st.HTTP.Invoke.Timeout = 60000
@@ -294,17 +302,15 @@ func TestLateResultsAfterFlowFails(t *testing.T) {
 		assert.Equal(t, api.FlowFailed, fl.Status)
 
 		assert.True(t, fl.DeactivatedAt.IsZero())
-
-		// The terminal flow settles a late not-completed report as failed
 		assert.NoError(t, env.Engine.RetryWork(fs, tokens[1], errors.New("not yet"), nil))
-		err = env.Engine.CompleteWork(fs, tokens[1], api.Args{}, nil)
-		assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
 		fl, err = env.Engine.GetFlowState(id)
 		assert.NoError(t, err)
 		late := fl.Executions[st.ID].WorkItems[tokens[1]]
 		assert.Equal(t, api.WorkFailed, late.Status)
-		assert.Equal(t, api.FlowFailed, fl.Status)
 		assert.False(t, fl.DeactivatedAt.IsZero())
+		err = env.Engine.CompleteWork(fs, tokens[1], api.Args{}, nil)
+		assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
+		assert.Equal(t, api.FlowFailed, fl.Status)
 	})
 }
 
@@ -315,7 +321,7 @@ func TestSideEffectRunsOnceUnderConflict(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		st := helpers.NewTestStepWithArgs([]api.Name{"items"}, nil)
+		st := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"items"}})
 		st.ID = "conflict-serial-step"
 		st.HTTP.Invoke.Mode = api.ActionModeAsync
 		st.HTTP.Invoke.Timeout = 60000
@@ -330,8 +336,8 @@ func TestSideEffectRunsOnceUnderConflict(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
 		var invocations atomic.Int32
-		env.MockClient.SetInvoke(st.ID,
-			func(*api.Step, api.Args, api.Metadata) (api.Args, error) {
+		env.MockClient.SetInvoke(
+			st.ID, func(*api.Step, api.Args, api.Metadata) (api.Args, error) {
 				invocations.Add(1)
 				return api.Args{}, nil
 			},

@@ -138,6 +138,13 @@ func (s *Server) SetupRoutes() *gin.Engine {
 	return router
 }
 
+// CloseWebSockets closes all active WebSocket connections
+func (s *Server) CloseWebSockets() {
+	for _, c := range s.webSockets() {
+		c.Close()
+	}
+}
+
 func (s *Server) registerWebSocket(c *Client) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -156,13 +163,6 @@ func (s *Server) webSocketCount() int {
 	return len(s.sockets)
 }
 
-// CloseWebSockets closes all active WebSocket connections
-func (s *Server) CloseWebSockets() {
-	for _, c := range s.webSockets() {
-		c.Close()
-	}
-}
-
 func (s *Server) webSockets() []*Client {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -173,6 +173,7 @@ func (s *Server) webSockets() []*Client {
 	}
 	return res
 }
+
 func requireRole(role auth.Role, a auth.Authenticator) gin.HandlerFunc {
 	if a == nil {
 		return func(*gin.Context) {}

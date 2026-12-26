@@ -216,7 +216,7 @@ func TestRegistrationPreserved(t *testing.T) {
 		if lang == "go" {
 			assertFormattedGo(t, payload.Code)
 		} else {
-			assertPython(t, "registration", payload.Code)
+			assertPython(t, payload.Code)
 		}
 	}
 }

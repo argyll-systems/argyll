@@ -8,7 +8,8 @@ Async payment processor step example using the Argyll Python SDK.
 - **Realistic simulation** - Random processing time (5-10 seconds)
 - **Random outcomes** - 50% success, 50% failure
 - **Rich metadata** - Returns payment ID, timestamps, status
-- **Compensation** - Refunds a completed payment when the Flow rolls back
+- **Compensation** - Refunds a completed payment on engine rollback or an explicit result rejection. Repeated reports use the same work token to prevent duplicate refunds.
+- **Delivery** - Retries the same result after connection failures, HTTP 408, 429 or 5xx, with delays capped at 30 seconds. The example keeps payments and pending reports in memory. Restarting the process loses them.
 
 ## Inputs
 

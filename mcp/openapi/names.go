@@ -11,6 +11,8 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
+type entityName string
+
 var (
 	actionWords = util.SetOf(
 		"by", "create", "delete", "find", "list", "lookup", "new", "search", "update", "upsert",
@@ -21,14 +23,14 @@ var (
 	nonWord        = regexp.MustCompile(`[^a-zA-Z0-9]+`)
 )
 
-func operationID(op *openapi.Operation, method, path string) api.StepID {
-	if op.OperationID != "" {
-		return api.StepID(slug(op.OperationID))
+func operationID(pair opPair, path string) api.StepID {
+	if pair.Op.OperationID != "" {
+		return api.StepID(slug(pair.Op.OperationID))
 	}
-	return api.StepID(slug(strings.ToLower(method) + "-" + strings.Trim(path, "/")))
+	return api.StepID(slug(strings.ToLower(pair.Method) + "-" + strings.Trim(path, "/")))
 }
 
-func pathEntity(path string) string {
+func pathEntity(path string) entityName {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	for _, part := range slices.Backward(parts) {
 		if part == "" || isParamSegment(part) ||
@@ -42,18 +44,18 @@ func pathEntity(path string) string {
 		if actionWords.Contains(part) {
 			continue
 		}
-		return singularize(part)
+		return entityName(singularize(part))
 	}
 	return ""
 }
 
-func parameterEntity(path, name string) string {
-	if name != "id" {
+func parameterEntity(path string, param *openapi.Parameter) entityName {
+	if param.Name != "id" {
 		return ""
 	}
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	for i, part := range parts {
-		if !isParamSegment(part) || strings.Trim(part, "{}") != name {
+		if !isParamSegment(part) || strings.Trim(part, "{}") != param.Name {
 			continue
 		}
 		for j := i - 1; j >= 0; j-- {
@@ -64,13 +66,13 @@ func parameterEntity(path, name string) string {
 			if actionWords.Contains(prev) {
 				continue
 			}
-			return singularize(prev)
+			return entityName(singularize(prev))
 		}
 	}
 	return ""
 }
 
-func canonicalName(name, entity string) api.Name {
+func canonicalName(name string, entity entityName) api.Name {
 	n := slugWord(name)
 	switch {
 	case n == "id" && entity != "":
@@ -107,7 +109,7 @@ func pluralName(s string) string {
 	return s + "s"
 }
 
-func confidence(name, entity string) string {
+func confidence(name string, entity entityName) string {
 	if name == "id" && entity != "" {
 		return "high"
 	}

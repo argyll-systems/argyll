@@ -17,13 +17,13 @@ func TestMixedStepTypes(t *testing.T) {
 		stepA := helpers.NewStepWithOutputs("step-a", "valueA")
 
 		stepB := helpers.NewScriptStep(
-			"step-b", api.ScriptLangLua, `return {valueB = "transformed-" .. valueA}`, "valueB",
+			"step-b", helpers.Lua(`return {valueB = "transformed-" .. valueA}`), "valueB",
 		)
 		stepB.Attributes["valueA"] = &api.AttributeSpec{
 			Role: api.RoleRequired,
 		}
 
-		stepC := helpers.NewTestStepWithArgs([]api.Name{"valueB"}, nil)
+		stepC := helpers.NewTestStepWithArgs(helpers.StepArgs{Required: []api.Name{"valueB"}})
 		stepC.ID = "step-c"
 		stepC.Attributes["result"] = &api.AttributeSpec{
 			Role: api.RoleOutput,

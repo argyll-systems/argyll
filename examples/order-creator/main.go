@@ -36,6 +36,11 @@ type (
 		CreatedAt      string  `json:"created_at"`
 	}
 
+	// orderDesk shares one order among the calls made for a work token
+	orderDesk struct {
+		orders sync.Map
+	}
+
 	orderCall func() (api.Args, error)
 )
 
@@ -44,15 +49,17 @@ const version = "dev"
 //go:embed order.schema.json
 var orderSchema string
 
-var orders sync.Map
-
 func main() {
 	argyllURL := argyll.EnvOr(argyll.EnvLookup{
 		Name:    "ARGYLL_URL",
 		Default: argyll.DefaultURL,
 	})
 
-	logger := log.New("order-creator-example", os.Getenv("ENV"), version)
+	logger := log.New(log.NewArgs{
+		Service: "order-creator-example",
+		Env:     os.Getenv("ENV"),
+		Version: version,
+	})
 	slog.SetDefault(logger)
 
 	client := argyll.NewClient(argyllURL, 30*time.Second)
@@ -66,6 +73,7 @@ func main() {
 		os.Exit(1)
 	}
 
+	desk := &orderDesk{}
 	err = client.NewStep().WithName("Order Creator").
 		WithDescription("create order records and validate business rules").
 		WithTags(
@@ -76,7 +84,7 @@ func main() {
 		Optional("quantity", "1").
 		WithPredicate(`product_info.name == "Professional Laptop"`).
 		Output("order").
-		Start(handle)
+		Start(desk.handle)
 
 	if err != nil {
 		slog.Error("Failed to setup order creator", log.Error(err))
@@ -84,7 +92,7 @@ func main() {
 	}
 }
 
-func handle(ctx argyll.StepContext, args api.Args) (api.Args, error) {
+func (d *orderDesk) handle(ctx argyll.StepContext, args api.Args) (api.Args, error) {
 	tkn, ok := ctx.Metadata().GetString[api.Token](api.MetaWorkToken)
 	if !ok {
 		return nil, argyll.BadRequest("work token required")
@@ -92,11 +100,11 @@ func handle(ctx argyll.StepContext, args api.Args) (api.Args, error) {
 	call := orderCall(sync.OnceValues(func() (api.Args, error) {
 		return createOrder(ctx, args)
 	}))
-	entry, _ := orders.LoadOrStore(tkn, &call)
+	entry, _ := d.orders.LoadOrStore(tkn, &call)
 	succeeded := false
 	defer func() {
 		if !succeeded {
-			orders.CompareAndDelete(tkn, entry)
+			d.orders.CompareAndDelete(tkn, entry)
 		}
 	}()
 	out, err := (*entry.(*orderCall))()
@@ -164,7 +172,7 @@ func createOrder(ctx argyll.StepContext, args api.Args) (api.Args, error) {
 
 	// Calculate costs
 	totalAmount := price * float64(quantity)
-	shippingCost := calculateShipping(shippingWeight, float64(quantity))
+	shippingCost := calculateShipping(shippingWeight, quantity)
 	tax := totalAmount * 0.08 // 8% tax
 	grandTotal := totalAmount + shippingCost + tax
 
@@ -223,8 +231,8 @@ func createOrder(ctx argyll.StepContext, args api.Args) (api.Args, error) {
 	return api.Args{"order": order}, nil
 }
 
-func calculateShipping(weightKg, quantity float64) float64 {
-	totalWeight := weightKg * quantity
+func calculateShipping(weightKg float64, quantity int) float64 {
+	totalWeight := weightKg * float64(quantity)
 	baseRate := 5.00
 
 	if totalWeight < 1 {

@@ -24,10 +24,10 @@ func TestStep(t *testing.T) {
 }
 
 func TestStepWithArgs(t *testing.T) {
-	req := []api.Name{"req1", "req2"}
-	opt := []api.Name{"opt1", "opt2"}
-
-	st := helpers.NewTestStepWithArgs(req, opt)
+	st := helpers.NewTestStepWithArgs(helpers.StepArgs{
+		Required: []api.Name{"req1", "req2"},
+		Optional: []api.Name{"opt1", "opt2"},
+	})
 
 	assert.NotNil(t, st)
 	requiredArgs := st.GetRequiredArgs()
@@ -74,7 +74,7 @@ func TestStepWithOutput(t *testing.T) {
 }
 
 func TestScriptStep(t *testing.T) {
-	st := helpers.NewScriptStep("script-id", api.ScriptLangLua, "return {result = 42}", "result")
+	st := helpers.NewScriptStep("script-id", helpers.Lua("return {result = 42}"), "result")
 
 	assert.NotNil(t, st)
 	assert.Equal(t, api.StepID("script-id"), st.ID)
@@ -90,7 +90,7 @@ func TestScriptStep(t *testing.T) {
 }
 
 func TestScriptNoOutput(t *testing.T) {
-	st := helpers.NewScriptStep("script-id", api.ScriptLangLua, "return {}")
+	st := helpers.NewScriptStep("script-id", helpers.Lua("return {}"))
 
 	assert.NotNil(t, st)
 	assert.Equal(t, api.StepTypeScript, st.Type)

@@ -14,10 +14,10 @@ import (
 func TestSchemaAPI(t *testing.T) {
 	withTestServerEnv(t, func(env *testServerEnv) {
 		router := env.Server.SetupRoutes()
-		do := func(method, path string, body any) int {
+		do := func(method httpMethod, path string, body any) int {
 			w := spaceRequest(t, spaceRequestArgs{
 				handler: router,
-				method:  method,
+				method:  string(method),
 				path:    path,
 				body:    body,
 			})

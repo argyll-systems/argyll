@@ -96,13 +96,11 @@ func (tx *flowTx) scheduleEvent(
 	if err != nil {
 		return err
 	}
-	return scheduler.Schedule(tx.storeTx.Transaction, path, at,
-		&timebox.Message{
-			AggregateID: events.FlowKey(tx.flowID),
-			Type:        eventType,
-			Data:        b,
-		},
-	)
+	return scheduler.Schedule(tx.storeTx.Transaction, path, at, &timebox.Message{
+		AggregateID: events.FlowKey(tx.flowID),
+		Type:        eventType,
+		Data:        b,
+	})
 }
 
 func handleScheduledValue[T any](msg *timebox.Message, fn func(T) error) error {

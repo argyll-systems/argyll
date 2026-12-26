@@ -168,34 +168,6 @@ func (s *AttributeSpec) Validate(name Name) error {
 	return s.validateExpressions(name)
 }
 
-func (s *AttributeSpec) validateStructure(name Name) error {
-	if !validAttributeRoles.Contains(s.Role) {
-		return fmt.Errorf("%w: %s for attribute %q", ErrInvalidAttributeRole, s.Role, name)
-	}
-
-	if err := s.validateRoleConfig(name); err != nil {
-		return err
-	}
-
-	switch s.Role {
-	case RoleRequired:
-		return s.validateRequired(name)
-	case RoleOptional:
-		return s.validateOptional(name)
-	case RoleConst:
-		return s.validateConst(name)
-	case RoleMeta:
-		return s.validateMeta(name)
-	case RoleFeed:
-		return s.validateFeed(name)
-	case RoleOutput:
-		return s.validateOutput(name)
-	case RoleMetric:
-		return s.validateMetric(name)
-	}
-	return nil
-}
-
 // IsConsumer returns true if the attribute consumes a value from the Flow (required or optional)
 func (s *AttributeSpec) IsConsumer() bool {
 	return s.Role == RoleRequired || s.Role == RoleOptional
@@ -400,6 +372,34 @@ func (a AttributeSpecs) sanitized() (AttributeSpecs, bool) {
 		return a, false
 	}
 	return res, true
+}
+
+func (s *AttributeSpec) validateStructure(name Name) error {
+	if !validAttributeRoles.Contains(s.Role) {
+		return fmt.Errorf("%w: %s for attribute %q", ErrInvalidAttributeRole, s.Role, name)
+	}
+
+	if err := s.validateRoleConfig(name); err != nil {
+		return err
+	}
+
+	switch s.Role {
+	case RoleRequired:
+		return s.validateRequired(name)
+	case RoleOptional:
+		return s.validateOptional(name)
+	case RoleConst:
+		return s.validateConst(name)
+	case RoleMeta:
+		return s.validateMeta(name)
+	case RoleFeed:
+		return s.validateFeed(name)
+	case RoleOutput:
+		return s.validateOutput(name)
+	case RoleMetric:
+		return s.validateMetric(name)
+	}
+	return nil
 }
 
 func (s *AttributeSpec) validateRoleConfig(name Name) error {

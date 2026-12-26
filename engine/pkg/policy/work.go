@@ -65,6 +65,12 @@ func StepWorkCompletion(items api.WorkItems) WorkCompletion {
 	return res
 }
 
+// DiscardCallback decides whether the caller owns cleanup at the instant a success is recorded
+func DiscardCallback(st *api.Step, flow api.FlowStatus, step api.StepStatus) bool {
+	return (FlowTerminal(flow) || StepTerminal(step)) &&
+		st.DefaultedHandling() == api.HandlingStandard
+}
+
 // WorkDeadline returns when an in-flight attempt stops being expected, and whether it has one at
 // all. HTTP steps use their configured timeout, which for async work bounds the callback. Other
 // steps use the step timeout

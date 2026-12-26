@@ -39,7 +39,8 @@ func (e *Engine) RecoverFlows() error {
 			for _, entry := range entries {
 				fid, ok := events.ParseFlowID(entry.ID)
 				if !ok {
-					return errors.Join(ErrListActiveFlows,
+					return errors.Join(
+						ErrListActiveFlows,
 						fmt.Errorf("%w: %s", ErrInvalidFlowStatusEntry, entry.ID.String()),
 					)
 				}

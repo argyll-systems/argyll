@@ -9,19 +9,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-func newFeed() *api.Feed {
-	return &api.Feed{
-		ID:   "order-total",
-		Name: "Order Total",
-		Seed: "0",
-		Fold: &api.ScriptConfig{
-			Language: api.ScriptLangArgyll,
-			Source:   "feed + amount",
-		},
-		Attributes: api.Slice[api.Name]{"amount"},
-	}
-}
-
 func TestFeedValidate(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -267,4 +254,17 @@ func TestCatalogFeeds(t *testing.T) {
 
 	cat = cat.DeleteFeed(f.ID)
 	assert.Empty(t, cat.Feeds)
+}
+
+func newFeed() *api.Feed {
+	return &api.Feed{
+		ID:   "order-total",
+		Name: "Order Total",
+		Seed: "0",
+		Fold: &api.ScriptConfig{
+			Language: api.ScriptLangArgyll,
+			Source:   "feed + amount",
+		},
+		Attributes: api.Slice[api.Name]{"amount"},
+	}
 }

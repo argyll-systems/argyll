@@ -88,11 +88,11 @@ func TestClusterMultipleNodes(t *testing.T) {
 	apply := events.ClusterAppliers[et]
 
 	makeEv := func(
-		nodeID, stepID string, status api.HealthStatus,
+		nodeID api.NodeID, stepID api.StepID, status api.HealthStatus,
 	) *timebox.Event {
 		data, _ := json.Marshal(api.StepHealthChangedEvent{
-			NodeID: api.NodeID(nodeID),
-			StepID: api.StepID(stepID),
+			NodeID: nodeID,
+			StepID: stepID,
 			Status: status,
 		})
 		return &timebox.Event{

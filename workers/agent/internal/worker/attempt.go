@@ -112,46 +112,6 @@ func (w *Worker) converse(
 	})
 }
 
-// runTurnsArgs drives one conversation. handle answers a tool call with a reply, or reports done
-// with the conversation's result
-type runTurnsArgs[T any] struct {
-	cfg    *api.AgentConfig
-	usage  api.Usage
-	nudge  string
-	handle func(ToolCall) (reply string, res T, done bool, err error)
-}
-
-// runTurns takes model turns until handle finishes, nudging any turn that calls no tool
-func runTurns[T any](
-	ctx context.Context, w *Worker, conv Convo, args runTurnsArgs[T],
-) (T, error) {
-	var zero T
-	for range args.cfg.MaxTurns {
-		t, err := conv.Turn(ctx)
-		w.recordTurn(args.usage, &t, args.cfg)
-		if err != nil {
-			return zero, err
-		}
-		if len(t.Calls) == 0 {
-			conv.Nudge(args.nudge)
-			continue
-		}
-		results := make([]ToolResult, 0, len(t.Calls))
-		for _, call := range t.Calls {
-			reply, res, done, err := args.handle(call)
-			if err != nil || done {
-				return res, err
-			}
-			results = append(results, ToolResult{
-				CallID:  call.ID,
-				Content: reply,
-			})
-		}
-		conv.Answer(results)
-	}
-	return zero, ErrTurnLimit
-}
-
 func (w *Worker) stepSchemas(st *api.Step, schemas api.Schemas) (stepSchemas, error) {
 	stepKey, err := st.HashKey()
 	if err != nil {
@@ -225,6 +185,46 @@ func (w *Worker) recordCost(usage api.Usage, t *Turn, cfg *api.AgentConfig) {
 		})
 		addCharge(usage, usageCostCalculated, cost)
 	}
+}
+
+// runTurnsArgs drives one conversation. handle answers a tool call with a reply, or reports done
+// with the conversation's result
+type runTurnsArgs[T any] struct {
+	cfg    *api.AgentConfig
+	usage  api.Usage
+	nudge  string
+	handle func(ToolCall) (reply string, res T, done bool, err error)
+}
+
+// runTurns takes model turns until handle finishes, nudging any turn that calls no tool
+func runTurns[T any](
+	ctx context.Context, w *Worker, conv Convo, args runTurnsArgs[T],
+) (T, error) {
+	var zero T
+	for range args.cfg.MaxTurns {
+		t, err := conv.Turn(ctx)
+		w.recordTurn(args.usage, &t, args.cfg)
+		if err != nil {
+			return zero, err
+		}
+		if len(t.Calls) == 0 {
+			conv.Nudge(args.nudge)
+			continue
+		}
+		results := make([]ToolResult, 0, len(t.Calls))
+		for _, call := range t.Calls {
+			reply, res, done, err := args.handle(call)
+			if err != nil || done {
+				return res, err
+			}
+			results = append(results, ToolResult{
+				CallID:  call.ID,
+				Content: reply,
+			})
+		}
+		conv.Answer(results)
+	}
+	return zero, ErrTurnLimit
 }
 
 func inputSchema(st *api.Step, schemas api.Schemas) ([]byte, error) {

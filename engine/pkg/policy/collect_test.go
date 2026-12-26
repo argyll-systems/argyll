@@ -249,42 +249,35 @@ func TestResolvedValues(t *testing.T) {
 }
 
 func TestProviderOutputNeeded(t *testing.T) {
-	assert.False(t, policy.ProviderOutputNeeded(api.InputCollectFirst,
-		policy.InputOutlook{
-			HasValue:       true,
-			AllCollectable: true,
-		}))
-	assert.True(t, policy.ProviderOutputNeeded(api.InputCollectFirst,
-		policy.InputOutlook{
-			HasValue:       false,
-			AllCollectable: true,
-		}))
-	assert.True(t, policy.ProviderOutputNeeded(api.InputCollectLast,
-		policy.InputOutlook{
-			HasValue:       true,
-			AllCollectable: true,
-		}))
-	assert.True(t, policy.ProviderOutputNeeded(api.InputCollectSome,
-		policy.InputOutlook{
-			HasValue:       true,
-			AllCollectable: true,
-		}))
-	assert.True(t, policy.ProviderOutputNeeded(api.InputCollectAll,
-		policy.InputOutlook{
-			HasValue:       true,
-			AllCollectable: true,
-		}))
-	assert.False(t, policy.ProviderOutputNeeded(api.InputCollectAll,
-		policy.InputOutlook{
-			HasValue:       true,
-			AllCollectable: false,
-		}))
-	assert.False(t, policy.ProviderOutputNeeded(api.InputCollectAll,
-		policy.InputOutlook{
-			HasInit:        true,
-			HasValue:       false,
-			AllCollectable: true,
-		}))
+	assert.False(t, policy.ProviderOutputNeeded(api.InputCollectFirst, policy.InputOutlook{
+		HasValue:       true,
+		AllCollectable: true,
+	}))
+	assert.True(t, policy.ProviderOutputNeeded(api.InputCollectFirst, policy.InputOutlook{
+		HasValue:       false,
+		AllCollectable: true,
+	}))
+	assert.True(t, policy.ProviderOutputNeeded(api.InputCollectLast, policy.InputOutlook{
+		HasValue:       true,
+		AllCollectable: true,
+	}))
+	assert.True(t, policy.ProviderOutputNeeded(api.InputCollectSome, policy.InputOutlook{
+		HasValue:       true,
+		AllCollectable: true,
+	}))
+	assert.True(t, policy.ProviderOutputNeeded(api.InputCollectAll, policy.InputOutlook{
+		HasValue:       true,
+		AllCollectable: true,
+	}))
+	assert.False(t, policy.ProviderOutputNeeded(api.InputCollectAll, policy.InputOutlook{
+		HasValue:       true,
+		AllCollectable: false,
+	}))
+	assert.False(t, policy.ProviderOutputNeeded(api.InputCollectAll, policy.InputOutlook{
+		HasInit:        true,
+		HasValue:       false,
+		AllCollectable: true,
+	}))
 }
 
 func TestRequiredInputsAvailable(t *testing.T) {
@@ -295,16 +288,12 @@ func TestRequiredInputsAvailable(t *testing.T) {
 		},
 	}
 
-	assert.True(t, policy.RequiredInputsAvailable(st,
-		func(name api.Name) bool {
-			return name == "input"
-		},
-	))
-	assert.False(t, policy.RequiredInputsAvailable(st,
-		func(api.Name) bool {
-			return false
-		},
-	))
+	assert.True(t, policy.RequiredInputsAvailable(st, func(name api.Name) bool {
+		return name == "input"
+	}))
+	assert.False(t, policy.RequiredInputsAvailable(st, func(api.Name) bool {
+		return false
+	}))
 }
 
 func TestStepOutputsSatisfied(t *testing.T) {
@@ -315,21 +304,15 @@ func TestStepOutputsSatisfied(t *testing.T) {
 		},
 	}
 
-	assert.True(t, policy.StepOutputsSatisfied(st,
-		func(name api.Name) bool {
-			return name == "out"
-		},
-	))
-	assert.False(t, policy.StepOutputsSatisfied(st,
-		func(api.Name) bool {
-			return false
-		},
-	))
-	assert.False(t, policy.StepOutputsSatisfied(&api.Step{},
-		func(api.Name) bool {
-			return true
-		},
-	))
+	assert.True(t, policy.StepOutputsSatisfied(st, func(name api.Name) bool {
+		return name == "out"
+	}))
+	assert.False(t, policy.StepOutputsSatisfied(st, func(api.Name) bool {
+		return false
+	}))
+	assert.False(t, policy.StepOutputsSatisfied(&api.Step{}, func(api.Name) bool {
+		return true
+	}))
 }
 
 func TestStepInputGuaranteed(t *testing.T) {
@@ -436,24 +419,18 @@ func TestInputSatisfiable(t *testing.T) {
 		Providable:     no,
 	}))
 
-	assert.True(t, policy.InputSatisfiable(api.InputCollectSome,
-		policy.InputOutlook{
-			HasInit:    true,
-			Providable: no,
-		},
-	))
-	assert.False(t, policy.InputSatisfiable(api.InputCollectFirst,
-		policy.InputOutlook{
-			HasInit:    true,
-			Providable: no,
-		},
-	))
-	assert.False(t, policy.InputSatisfiable(api.InputCollectLast,
-		policy.InputOutlook{
-			HasInit:    true,
-			Providable: no,
-		},
-	))
+	assert.True(t, policy.InputSatisfiable(api.InputCollectSome, policy.InputOutlook{
+		HasInit:    true,
+		Providable: no,
+	}))
+	assert.False(t, policy.InputSatisfiable(api.InputCollectFirst, policy.InputOutlook{
+		HasInit:    true,
+		Providable: no,
+	}))
+	assert.False(t, policy.InputSatisfiable(api.InputCollectLast, policy.InputOutlook{
+		HasInit:    true,
+		Providable: no,
+	}))
 
 	none := api.InputCollectNone
 	assert.True(t, policy.InputSatisfiable(none, policy.InputOutlook{

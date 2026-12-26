@@ -35,21 +35,21 @@ var (
 	ErrSchemaTooLarge = errors.New("schema too large once references are inlined")
 )
 
-func (in *inliner) inline(node any) any {
-	in.budget--
-	if in.budget < 0 {
+func (i *inliner) inline(node any) any {
+	i.budget--
+	if i.budget < 0 {
 		return anySchema()
 	}
 	switch n := node.(type) {
 	case map[string]any:
 		if ref, ok := n["$ref"].(string); ok {
-			return in.inlineRef(n, ref)
+			return i.inlineRef(n, ref)
 		}
-		return in.inlineKeywords(n)
+		return i.inlineKeywords(n)
 	case []any:
 		res := make([]any, len(n))
-		for i, v := range n {
-			res[i] = in.inline(v)
+		for j, v := range n {
+			res[j] = i.inline(v)
 		}
 		return res
 	default:
@@ -58,15 +58,15 @@ func (in *inliner) inline(node any) any {
 }
 
 // inlineRef resolves a reference. Keywords beside it apply too, so both join under allOf
-func (in *inliner) inlineRef(n map[string]any, ref string) any {
-	target, ok := resolvePointer(in.root, ref)
-	if !ok || in.active[ref] {
+func (i *inliner) inlineRef(n map[string]any, ref string) any {
+	target, ok := resolvePointer(i.root, ref)
+	if !ok || i.active[ref] {
 		return anySchema()
 	}
-	in.active[ref] = true
-	resolved := in.inline(target)
-	delete(in.active, ref)
-	siblings := in.inlineKeywords(n)
+	i.active[ref] = true
+	resolved := i.inline(target)
+	delete(i.active, ref)
+	siblings := i.inlineKeywords(n)
 	if len(siblings) == 0 {
 		return resolved
 	}
@@ -74,11 +74,11 @@ func (in *inliner) inlineRef(n map[string]any, ref string) any {
 }
 
 // inlineKeywords inlines the keywords of a schema object, leaving out references and definitions
-func (in *inliner) inlineKeywords(n map[string]any) map[string]any {
+func (i *inliner) inlineKeywords(n map[string]any) map[string]any {
 	res := make(map[string]any, len(n))
 	for k, v := range n {
 		if k != "$ref" && k != "$defs" && k != "definitions" {
-			res[k] = in.inline(v)
+			res[k] = i.inline(v)
 		}
 	}
 	return res

@@ -364,24 +364,13 @@ func TestStepValidation(t *testing.T) {
 	}
 }
 
-func taggedStep(tags ...string) *api.Step {
-	st := helpers.NewTestStep()
-	st.Tags = tags
-	return st
-}
-
-func manyTags(n int) api.Tags {
-	res := make(api.Tags, n)
-	for i := range res {
-		res[i] = fmt.Sprintf("tag-%d", i)
-	}
-	return res
-}
-
 func TestStepHelperMethods(t *testing.T) {
 	as := assert.New(t)
 
-	st := helpers.NewTestStepWithArgs([]api.Name{"req1", "req2"}, []api.Name{"opt1", "opt2"})
+	st := helpers.NewTestStepWithArgs(helpers.StepArgs{
+		Required: []api.Name{"req1", "req2"},
+		Optional: []api.Name{"opt1", "opt2"},
+	})
 
 	t.Run("get_all_input_args", func(t *testing.T) {
 		args := st.GetAllInputArgs()
@@ -1905,9 +1894,9 @@ func TestMappingValidation(t *testing.T) {
 }
 
 func TestStepSanitized(t *testing.T) {
-	newStep := func(id api.StepID, goal api.StepID, feed api.FeedID) *api.Step {
+	newStep := func(goal api.StepID, feed api.FeedID) *api.Step {
 		return &api.Step{
-			ID: id,
+			ID: "step",
 			Flow: &api.FlowConfig{
 				Goals:   api.Goals{Steps: []api.StepID{goal}},
 				SpaceID: "space",
@@ -1920,13 +1909,13 @@ func TestStepSanitized(t *testing.T) {
 
 	t.Run("returns the original when already sane", func(t *testing.T) {
 		as := assert.New(t)
-		st := newStep("step", "goal", "feed")
+		st := newStep("goal", "feed")
 		as.Same(st, st.Sanitized())
 	})
 
 	t.Run("copies when a nested ID changes", func(t *testing.T) {
 		as := assert.New(t)
-		st := newStep("step", "My Goal", "My Feed")
+		st := newStep("My Goal", "My Feed")
 		res := st.Sanitized()
 		as.NotSame(st, res)
 		as.Equal([]api.StepID{"my-goal"}, res.Flow.Goals.Steps)
@@ -1940,4 +1929,18 @@ func TestStepSanitized(t *testing.T) {
 		var st *api.Step
 		as.Equal(api.StepID(""), st.Sanitized().ID)
 	})
+}
+
+func taggedStep(tags ...string) *api.Step {
+	st := helpers.NewTestStep()
+	st.Tags = tags
+	return st
+}
+
+func manyTags(n int) api.Tags {
+	res := make(api.Tags, n)
+	for i := range res {
+		res[i] = fmt.Sprintf("tag-%d", i)
+	}
+	return res
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/argyll-systems/argyll/mcp/internal/guidance"
 )
 
+// Guidance returns the OpenAPI ingestion prompt template
 func Guidance() string {
 	text, err := guidance.Read("openapi-ingestion.md")
 	if err != nil {
@@ -15,6 +16,7 @@ func Guidance() string {
 	return text
 }
 
+// Prompt fills the ingestion prompt with a JSON payload
 func Prompt(payload any) string {
 	data, _ := json.Marshal(payload)
 	g := Guidance()

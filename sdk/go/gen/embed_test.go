@@ -32,14 +32,15 @@ type (
 var _ step.Runtime = (*testRuntime)(nil)
 
 func TestEmbeddedInvokeOutputs(t *testing.T) {
-	exec := gen.EmbedInvoke(sumArgsConverter(), sumResultConverter(),
-		func(in sumArgs) (sumResult, error) {
+	exec := gen.EmbedInvoke(
+		sumArgsConverter(), sumResultConverter(), func(in sumArgs) (sumResult, error) {
 			total := in.Left + in.Right
 			return sumResult{
 				Total:   total,
 				Doubled: total * 2,
 			}, nil
-		})
+		},
+	)
 
 	rt := &testRuntime{}
 	err := exec(rt, &api.Step{}, api.Args{
@@ -56,11 +57,12 @@ func TestEmbeddedInvokeOutputs(t *testing.T) {
 
 func TestEmbeddedInvokeMeta(t *testing.T) {
 	var got metaArgs
-	exec := gen.EmbedInvoke(metaArgsConverter(), convert.Struct[struct{}](),
-		func(in metaArgs) (struct{}, error) {
+	exec := gen.EmbedInvoke(
+		metaArgsConverter(), convert.Struct[struct{}](), func(in metaArgs) (struct{}, error) {
 			got = in
 			return struct{}{}, nil
-		})
+		},
+	)
 	st := &api.Step{
 		Attributes: api.AttributeSpecs{
 			"token": metaAttr(api.MetaWorkToken),
@@ -98,16 +100,18 @@ func TestEmbeddedInvokeErrors(t *testing.T) {
 	err := exec(rt, st, api.Args{"left": "x"}, "tkn")
 	assert.ErrorIs(t, err, gen.ErrInvalidInputs)
 
-	exec = gen.EmbedInvoke(sumArgsConverter(), sumResultConverter(),
-		func(sumArgs) (sumResult, error) {
+	exec = gen.EmbedInvoke(
+		sumArgsConverter(), sumResultConverter(), func(sumArgs) (sumResult, error) {
 			return sumResult{}, errRefused
-		})
+		},
+	)
 	assert.ErrorIs(t, exec(rt, st, api.Args{}, "tkn"), errRefused)
 
-	exec = gen.EmbedInvoke(sumArgsConverter(), sumResultConverter(),
-		func(sumArgs) (sumResult, error) {
+	exec = gen.EmbedInvoke(
+		sumArgsConverter(), sumResultConverter(), func(sumArgs) (sumResult, error) {
 			panic("boom")
-		})
+		},
+	)
 	var panicErr *gen.PanicError
 	assert.ErrorAs(t, exec(rt, st, api.Args{}, "tkn"), &panicErr)
 
@@ -144,11 +148,10 @@ func TestEmbeddedContext(t *testing.T) {
 
 func TestEmbeddedCompensate(t *testing.T) {
 	var got compArgs
-	comp := gen.EmbedComp(compArgsConverter(),
-		func(in compArgs) error {
-			got = in
-			return nil
-		})
+	comp := gen.EmbedComp(compArgsConverter(), func(in compArgs) error {
+		got = in
+		return nil
+	})
 	rt := &testRuntime{}
 	args := api.Args{
 		"left":  2.0,
@@ -163,10 +166,9 @@ func TestEmbeddedCompensate(t *testing.T) {
 }
 
 func TestEmbeddedCompensateErrors(t *testing.T) {
-	comp := gen.EmbedComp(compArgsConverter(),
-		func(compArgs) error {
-			return errRefused
-		})
+	comp := gen.EmbedComp(compArgsConverter(), func(compArgs) error {
+		return errRefused
+	})
 	rt := &testRuntime{}
 	err := comp(rt, &api.Step{}, api.Args{}, "tkn")
 	assert.ErrorIs(t, err, errRefused)
@@ -220,18 +222,15 @@ func metaAttr(key string) *api.AttributeSpec {
 
 func metaArgsConverter() convert.Converter[metaArgs] {
 	return convert.Struct(
-		convert.Field("token", convert.Text[api.Token](),
-			func(v *metaArgs) *api.Token {
-				return &v.Token
-			}),
-		convert.Field("flow", convert.Text[string](),
-			func(v *metaArgs) *string {
-				return &v.Flow
-			}),
-		convert.Field("tier", convert.Text[string](),
-			func(v *metaArgs) *string {
-				return &v.Tier
-			}),
+		convert.Field("token", convert.Text[api.Token](), func(v *metaArgs) *api.Token {
+			return &v.Token
+		}),
+		convert.Field("flow", convert.Text[string](), func(v *metaArgs) *string {
+			return &v.Flow
+		}),
+		convert.Field("tier", convert.Text[string](), func(v *metaArgs) *string {
+			return &v.Tier
+		}),
 	)
 }
 
@@ -240,23 +239,20 @@ func sumArgsConverter() convert.Converter[sumArgs] {
 		convert.Field("left", convert.Number[int](), func(v *sumArgs) *int {
 			return &v.Left
 		}),
-		convert.Field("right", convert.Number[int](),
-			func(v *sumArgs) *int {
-				return &v.Right
-			}),
+		convert.Field("right", convert.Number[int](), func(v *sumArgs) *int {
+			return &v.Right
+		}),
 	)
 }
 
 func sumResultConverter() convert.Converter[sumResult] {
 	return convert.Struct(
-		convert.Field("total", convert.Number[int](),
-			func(v *sumResult) *int {
-				return &v.Total
-			}),
-		convert.Field("doubled", convert.Number[int](),
-			func(v *sumResult) *int {
-				return &v.Doubled
-			}),
+		convert.Field("total", convert.Number[int](), func(v *sumResult) *int {
+			return &v.Total
+		}),
+		convert.Field("doubled", convert.Number[int](), func(v *sumResult) *int {
+			return &v.Doubled
+		}),
 	)
 }
 
@@ -265,9 +261,8 @@ func compArgsConverter() convert.Converter[compArgs] {
 		convert.Field("left", convert.Number[int](), func(v *compArgs) *int {
 			return &v.Left
 		}),
-		convert.Field("total", convert.Number[int](),
-			func(v *compArgs) *int {
-				return &v.Total
-			}),
+		convert.Field("total", convert.Number[int](), func(v *compArgs) *int {
+			return &v.Total
+		}),
 	)
 }

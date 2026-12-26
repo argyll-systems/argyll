@@ -444,7 +444,10 @@ func (s *suite) chatRequest() *contract.AgentChatRequest {
 			{Role: contract.ChatRoleAssistant, Content: "hi"},
 			{Role: contract.ChatRoleUser, Content: "how many seats for acme?"},
 		},
-		View: &contract.ChatView{SpaceID: "sales", Locale: "de-CH"},
+		View: &contract.ChatView{
+			SpaceID: "sales",
+			Locale:  "de-CH",
+		},
 	}
 }
 

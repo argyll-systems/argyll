@@ -12,31 +12,6 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/events"
 )
 
-func newTestFeed() *api.Feed {
-	return &api.Feed{
-		ID:         "order-total",
-		Name:       "Order Total",
-		Seed:       "0",
-		Fold:       helpers.ArgEx("feed + amount"),
-		Attributes: api.Slice[api.Name]{"amount"},
-	}
-}
-
-// withProvider registers a Step that outputs amount, which a Feed needs before registration
-func withProvider(t *testing.T, env *helpers.TestEngineEnv) {
-	t.Helper()
-	charge := helpers.NewStepWithOutputs("charge", "amount")
-	assert.NoError(t, env.Engine.RegisterStep(charge))
-}
-
-func billingSpace() api.Space {
-	return api.Space{
-		ID:   "billing",
-		Name: "Billing",
-		QBE:  api.SpaceQuery{{"domain:billing"}},
-	}
-}
-
 func TestFeedLifecycle(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		withProvider(t, env)
@@ -222,4 +197,29 @@ func TestFeedUnregisterInUse(t *testing.T) {
 		assert.NoError(t, env.Engine.UnregisterStep(reader.ID))
 		assert.NoError(t, env.Engine.UnregisterFeed(f.ID))
 	})
+}
+
+func newTestFeed() *api.Feed {
+	return &api.Feed{
+		ID:         "order-total",
+		Name:       "Order Total",
+		Seed:       "0",
+		Fold:       helpers.ArgEx("feed + amount"),
+		Attributes: api.Slice[api.Name]{"amount"},
+	}
+}
+
+// withProvider registers a Step that outputs amount, which a Feed needs before registration
+func withProvider(t *testing.T, env *helpers.TestEngineEnv) {
+	t.Helper()
+	charge := helpers.NewStepWithOutputs("charge", "amount")
+	assert.NoError(t, env.Engine.RegisterStep(charge))
+}
+
+func billingSpace() api.Space {
+	return api.Space{
+		ID:   "billing",
+		Name: "Billing",
+		QBE:  api.SpaceQuery{{"domain:billing"}},
+	}
 }

@@ -20,7 +20,11 @@ func main() {
 		Default: argyll.DefaultURL,
 	})
 
-	logger := log.New("simple-step-example", os.Getenv("ENV"), version)
+	logger := log.New(log.NewArgs{
+		Service: "simple-step-example",
+		Env:     os.Getenv("ENV"),
+		Version: version,
+	})
 	slog.SetDefault(logger)
 
 	// Example 1: Simple text transformation (Lua script)

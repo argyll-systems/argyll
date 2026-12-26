@@ -20,7 +20,7 @@ var schemaTypeMap = map[string]string{
 	"null":    "null",
 }
 
-func outputsFromSchema(ref *openapi.SchemaRef, entity string) []argSpec {
+func outputsFromSchema(ref *openapi.SchemaRef, entity entityName) []argSpec {
 	if ref == nil || ref.Value == nil {
 		return nil
 	}
@@ -52,7 +52,7 @@ func outputsFromSchema(ref *openapi.SchemaRef, entity string) []argSpec {
 	case schemaIs(s, "array"):
 		if entity != "" {
 			out = append(out, argSpec{
-				Name:       api.Name(pluralName(entity)),
+				Name:       api.Name(pluralName(string(entity))),
 				Type:       "array",
 				Source:     ref,
 				Location:   "response",

@@ -105,6 +105,27 @@ func TestStepWorkCompletion(t *testing.T) {
 	assert.False(t, succeeded.Failed)
 }
 
+func TestWorkDiscarded(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		flow     api.FlowStatus
+		step     api.StepStatus
+		handling api.Handling
+		want     bool
+	}{
+		{name: "active", flow: api.FlowActive, step: api.StepActive},
+		{name: "step failed", flow: api.FlowActive, step: api.StepFailed, want: true},
+		{name: "flow failed", flow: api.FlowFailed, step: api.StepActive, want: true},
+		{name: "memoized", flow: api.FlowFailed, handling: api.HandlingMemoized},
+		{name: "compensated", step: api.StepFailed, handling: api.HandlingCompensated},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			st := &api.Step{Handling: tt.handling}
+			assert.Equal(t, tt.want, policy.DiscardCallback(st, tt.flow, tt.step))
+		})
+	}
+}
+
 func TestWorkDeadline(t *testing.T) {
 	started := time.Unix(1000, 0)
 	st := &api.Step{

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync/atomic"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -14,8 +15,9 @@ import (
 
 // Server exposes the engine API as MCP tools, resources, and prompts
 type Server struct {
-	client  *http.Client
-	baseURL string
+	client    *http.Client
+	baseURL   string
+	flowIDSeq atomic.Uint64
 }
 
 const (

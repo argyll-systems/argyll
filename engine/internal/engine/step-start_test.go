@@ -176,14 +176,12 @@ func TestCollectLists(t *testing.T) {
 
 				env.MockClient.SetResponse(providerA.ID, api.Args{"data": "a"})
 				env.MockClient.SetResponse(providerB.ID, api.Args{"data": "b"})
-				env.MockClient.SetInvoke(consumer.ID,
-					func(
-						_ *api.Step, args api.Args, _ api.Metadata,
-					) (api.Args, error) {
-						assert.ElementsMatch(t, []any{"a", "b"}, args["data"])
-						return api.Args{"result": "ok"}, nil
-					},
-				)
+				env.MockClient.SetInvoke(consumer.ID, func(
+					_ *api.Step, args api.Args, _ api.Metadata,
+				) (api.Args, error) {
+					assert.ElementsMatch(t, []any{"a", "b"}, args["data"])
+					return api.Args{"result": "ok"}, nil
+				})
 
 				id := api.FlowID("wf-collect-" + tt.name)
 				fl := env.WaitForFlowStatus(id, func() {
@@ -435,14 +433,12 @@ func TestEmptyInit(t *testing.T) {
 				}
 
 				assert.NoError(t, env.Engine.RegisterStep(st))
-				env.MockClient.SetInvoke(st.ID,
-					func(
-						_ *api.Step, args api.Args, _ api.Metadata,
-					) (api.Args, error) {
-						assert.Equal(t, []any{}, args["data"])
-						return api.Args{"result": "ok"}, nil
-					},
-				)
+				env.MockClient.SetInvoke(st.ID, func(
+					_ *api.Step, args api.Args, _ api.Metadata,
+				) (api.Args, error) {
+					assert.Equal(t, []any{}, args["data"])
+					return api.Args{"result": "ok"}, nil
+				})
 
 				id := api.FlowID("wf-empty-init-" + name)
 				fl := env.WaitForFlowStatus(id, func() {
@@ -820,18 +816,12 @@ func TestMatchRoutes(t *testing.T) {
 				for _, st := range []*api.Step{route, customer, email, postal} {
 					assert.NoError(t, env.Engine.RegisterStep(st))
 				}
-				env.MockClient.SetResponse(route.ID,
-					api.Args{"notification_type": tt.route},
-				)
+				env.MockClient.SetResponse(route.ID, api.Args{"notification_type": tt.route})
 				env.MockClient.SetResponse(customer.ID,
 					api.Args{"customer": map[string]any{"id": "cust-1"}},
 				)
-				env.MockClient.SetResponse(email.ID,
-					api.Args{"email_result": "sent"},
-				)
-				env.MockClient.SetResponse(postal.ID,
-					api.Args{"postal_result": "sent"},
-				)
+				env.MockClient.SetResponse(email.ID, api.Args{"email_result": "sent"})
+				env.MockClient.SetResponse(postal.ID, api.Args{"postal_result": "sent"})
 
 				cat := api.CatalogState{
 					Steps: api.Steps{

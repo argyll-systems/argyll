@@ -31,6 +31,7 @@ type (
 )
 
 const (
+	// Roles from least to most access
 	RoleReader   Role = "reader"
 	RoleOperator Role = "operator"
 	RolePlanner  Role = "planner"

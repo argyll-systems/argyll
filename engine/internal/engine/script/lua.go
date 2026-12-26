@@ -79,8 +79,8 @@ func NewLuaEnv() *LuaEnv {
 		prelude:    prelude,
 		preludeErr: err,
 	}
-	luaEnv.compiler = newCompiler(luaCacheSize,
-		func(st *api.Step, cfg *api.ScriptConfig) (*compiledLua, error) {
+	luaEnv.compiler = newCompiler(
+		luaCacheSize, func(st *api.Step, cfg *api.ScriptConfig) (*compiledLua, error) {
 			return luaEnv.compile(cfg.Source, st.SortedArgNames())
 		},
 	)
@@ -90,12 +90,10 @@ func NewLuaEnv() *LuaEnv {
 // Evaluate runs compiled Lua source with the provided inputs and returns its result
 func (e *LuaEnv) Evaluate(c Compiled, _ *api.Step, inputs api.Args) (any, error) {
 	var result any
-	err := e.withCompiledResult(c, inputs,
-		func(L *lua.State) {
-			result = luaToGo(L, -1)
-			L.Pop(1)
-		},
-	)
+	err := e.withCompiledResult(c, inputs, func(L *lua.State) {
+		result = luaToGo(L, -1)
+		L.Pop(1)
+	})
 	return result, err
 }
 
@@ -208,8 +206,8 @@ func (e *LuaEnv) returnState(st *luaState) {
 
 // a chunk stays loaded on the state that ran it, so later calls reuse the closure instead of
 // reading the bytecode again
-func (st *luaState) pushChunk(proc *compiledLua) error {
-	L := st.state
+func (s *luaState) pushChunk(proc *compiledLua) error {
+	L := s.state
 	L.Field(lua.RegistryIndex, luaChunkTableName)
 	L.RawGetValue(-1, proc)
 	if L.IsFunction(-1) {
@@ -218,9 +216,9 @@ func (st *luaState) pushChunk(proc *compiledLua) error {
 	}
 	L.Pop(1)
 
-	if st.chunks >= luaChunkPoolSize {
+	if s.chunks >= luaChunkPoolSize {
 		L.Pop(1)
-		st.resetChunks()
+		s.resetChunks()
 		L.Field(lua.RegistryIndex, luaChunkTableName)
 	}
 	if err := L.Load(bytes.NewReader(proc.bytecode), "chunk", "b"); err != nil {
@@ -231,16 +229,16 @@ func (st *luaState) pushChunk(proc *compiledLua) error {
 	L.PushValue(-2)
 	L.RawSet(luaChunkTableIndex)
 	L.Remove(-2)
-	st.chunks++
+	s.chunks++
 	return nil
 }
 
 // a cached chunk pins its source, so a state holding enough of them drops the whole table rather
 // than tracking each one's last use
-func (st *luaState) resetChunks() {
-	st.state.NewTable()
-	st.state.SetField(lua.RegistryIndex, luaChunkTableName)
-	st.chunks = 0
+func (s *luaState) resetChunks() {
+	s.state.NewTable()
+	s.state.SetField(lua.RegistryIndex, luaChunkTableName)
+	s.chunks = 0
 }
 
 // compiled once, so each state loads bytecode rather than parsing the prelude on every call

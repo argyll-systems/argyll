@@ -440,13 +440,13 @@ func TestQueryFlowsPagesAcrossStatuses(t *testing.T) {
 			id     string
 			sec    int
 		}{
-			{events.FlowStatusFailed, "f-1", 1},
-			{events.FlowStatusActive, "a-2", 2},
-			{events.FlowStatusCompleted, "c-3", 3},
-			{events.FlowStatusActive, "a-1", 1},
-			{events.FlowStatusCompleted, "c-1:child", 1},
-			{events.FlowStatusFailed, "f-4", 4},
-			{events.FlowStatusCompleted, "c-2", 2},
+			{status: events.FlowStatusFailed, id: "f-1", sec: 1},
+			{status: events.FlowStatusActive, id: "a-2", sec: 2},
+			{status: events.FlowStatusCompleted, id: "c-3", sec: 3},
+			{status: events.FlowStatusActive, id: "a-1", sec: 1},
+			{status: events.FlowStatusCompleted, id: "c-1:child", sec: 1},
+			{status: events.FlowStatusFailed, id: "f-4", sec: 4},
+			{status: events.FlowStatusCompleted, id: "c-2", sec: 2},
 		} {
 			addStatusEntry(t, addStatusEntryArgs{
 				env:    env,
@@ -514,7 +514,7 @@ func addStatusEntry(t *testing.T, args addStatusEntryArgs) {
 	t.Helper()
 
 	aggID := events.FlowKey(args.id)
-	raw, err := marshalIndexedFlowEvent(args.status, args.id)
+	raw, err := marshalIndexedFlowEvent(args.status, api.FlowID(args.id))
 	assert.NoError(t, err)
 	err = args.env.AppendEvents(aggID, 0, &timebox.Event{
 		AggregateID: aggID,
@@ -525,12 +525,12 @@ func addStatusEntry(t *testing.T, args addStatusEntryArgs) {
 	assert.NoError(t, err)
 }
 
-func marshalIndexedFlowEvent(status, id string) ([]byte, error) {
+func marshalIndexedFlowEvent(status string, id api.FlowID) ([]byte, error) {
 	if status == events.FlowStatusActive {
-		return json.Marshal(api.FlowStartedEvent{FlowID: api.FlowID(id)})
+		return json.Marshal(api.FlowStartedEvent{FlowID: id})
 	}
 	return json.Marshal(api.FlowDeactivatedEvent{
-		FlowID: api.FlowID(id),
+		FlowID: id,
 		Status: api.FlowStatus(status),
 	})
 }

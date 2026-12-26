@@ -194,9 +194,10 @@ func (g *pkgGen) declOf(fn *ast.FuncDecl, args string, wrap bool) (stepDecl, err
 
 func (g *pkgGen) stepIDOf(fn *ast.FuncDecl, decl Head, wrap bool) (string, error) {
 	if decl.Attrs != "" && !wrap {
-		return "", g.errorAt(fn,
-			"%w: %s takes no attribute spec, so name them in the struct",
-			ErrBadDirective, directivePrefix+stepDirective)
+		return "", g.errorAt(
+			fn, "%w: %s takes no attribute spec, so name them in the struct", ErrBadDirective,
+			directivePrefix+stepDirective,
+		)
 	}
 	id := decl.Name
 	if id == "" {
@@ -321,9 +322,9 @@ func (g *pkgGen) stepFor(fn *ast.FuncDecl, sig *types.Signature, decl stepDecl) 
 	params, ctxType := g.handlerParams(sig)
 	n := params.Len()
 	if n > 1 {
-		return stepModel{}, g.errorAt(fn,
-			"%w: %s takes zero or one argument struct",
-			ErrBadSignature, fn.Name.Name)
+		return stepModel{}, g.errorAt(
+			fn, "%w: %s takes zero or one argument struct", ErrBadSignature, fn.Name.Name,
+		)
 	}
 	var in types.Type
 	call := handlerCall(fn.Name.Name, ctxType != "")
@@ -413,9 +414,10 @@ func (g *pkgGen) wrapFor(fn *ast.FuncDecl, sig *types.Signature, decl stepDecl) 
 		return stepModel{}, err
 	}
 	if params.Len() != len(names.inputs) {
-		return stepModel{}, g.errorAt(fn,
-			"%w: %s declares %d inputs but takes %d", ErrBadDirective,
-			fn.Name.Name, len(names.inputs), params.Len())
+		return stepModel{}, g.errorAt(
+			fn, "%w: %s declares %d inputs but takes %d", ErrBadDirective, fn.Name.Name,
+			len(names.inputs), params.Len(),
+		)
 	}
 	res, hasErr, err := g.wrapResults(fn, sig, len(names.outputs))
 	if err != nil {
@@ -511,15 +513,15 @@ func (g *pkgGen) compSignature(fn *ast.FuncDecl, name string) (*types.Signature,
 	}
 	sig := declared.Type().(*types.Signature)
 	if sig.Recv() != nil || sig.TypeParams() != nil || sig.Variadic() {
-		return nil, g.errorAt(fn,
-			"%w: compensator %s must be a plain non-variadic function",
-			ErrBadSignature, name)
+		return nil, g.errorAt(
+			fn, "%w: compensator %s must be a plain non-variadic function", ErrBadSignature, name,
+		)
 	}
 	res := sig.Results()
 	if res.Len() > 1 || res.Len() == 1 && !isError(res.At(0).Type()) {
-		return nil, g.errorAt(fn,
-			"%w: compensator %s must return nothing or error",
-			ErrBadSignature, name)
+		return nil, g.errorAt(
+			fn, "%w: compensator %s must return nothing or error", ErrBadSignature, name,
+		)
 	}
 	return sig, nil
 }
@@ -529,17 +531,18 @@ func (g *pkgGen) stepCompHandler(
 ) (string, error) {
 	name := cfg.decl.compensate
 	if params.Len() > 1 {
-		return "", g.errorAt(cfg.fn,
-			"%w: compensator %s takes zero or one argument struct",
-			ErrBadSignature, name)
+		return "", g.errorAt(
+			cfg.fn, "%w: compensator %s takes zero or one argument struct", ErrBadSignature, name,
+		)
 	}
 
 	typ := params.At(0).Type()
 	st, ok := typ.Underlying().(*types.Struct)
 	if !ok {
-		return "", g.errorAt(cfg.fn,
-			"%w: compensator %s argument %s is not a struct",
-			ErrBadSignature, name, g.typeOf(typ))
+		return "", g.errorAt(
+			cfg.fn, "%w: compensator %s argument %s is not a struct", ErrBadSignature, name,
+			g.typeOf(typ),
+		)
 	}
 	fields, err := structFields(st)
 	if err != nil {
@@ -554,21 +557,22 @@ func (g *pkgGen) stepCompHandler(
 		fieldName := resolveInnerName(f)
 		want, ok := available[fieldName]
 		if !ok {
-			return "", g.errorAt(cfg.fn,
-				"%w: compensator %s field %s is not compensated",
-				ErrBadSignature, name, fieldName)
+			return "", g.errorAt(
+				cfg.fn, "%w: compensator %s field %s is not compensated", ErrBadSignature, name,
+				fieldName,
+			)
 		}
 		if seen.Contains(fieldName) {
-			return "", g.errorAt(cfg.fn,
-				"%w: compensator %s repeats field %s",
-				ErrBadSignature, name, fieldName)
+			return "", g.errorAt(
+				cfg.fn, "%w: compensator %s repeats field %s", ErrBadSignature, name, fieldName,
+			)
 		}
 		seen.Add(fieldName)
 		if !types.Identical(f.Type(), want) {
-			return "", g.errorAt(cfg.fn,
-				"%w: compensator %s field %s has type %s; want %s",
-				ErrBadSignature, name, fieldName, g.typeOf(f.Type()),
-				g.typeOf(want))
+			return "", g.errorAt(
+				cfg.fn, "%w: compensator %s field %s has type %s; want %s", ErrBadSignature, name,
+				fieldName, g.typeOf(f.Type()), g.typeOf(want),
+			)
 		}
 	}
 	codec, err := g.codecExpr(typ)
@@ -592,9 +596,9 @@ func (g *pkgGen) wrapCompHandler(
 		param := params.At(i)
 		paramName := SnakeCase(param.Name())
 		if param.Name() == "" || param.Name() == "_" {
-			return "", g.errorAt(cfg.fn,
-				"%w: compensator %s argument %d is unnamed",
-				ErrBadSignature, name, i+1)
+			return "", g.errorAt(
+				cfg.fn, "%w: compensator %s argument %d is unnamed", ErrBadSignature, name, i+1,
+			)
 		}
 		var found *compField
 		for j := range cfg.fields {
@@ -603,28 +607,31 @@ func (g *pkgGen) wrapCompHandler(
 				continue
 			}
 			if found != nil {
-				return "", g.errorAt(cfg.fn,
-					"%w: compensator %s argument %s is ambiguous",
-					ErrBadSignature, name, param.Name())
+				return "", g.errorAt(
+					cfg.fn, "%w: compensator %s argument %s is ambiguous", ErrBadSignature, name,
+					param.Name(),
+				)
 			}
 			found = field
 		}
 		if found == nil {
-			return "", g.errorAt(cfg.fn,
-				"%w: compensator %s argument %s is not a step attribute",
-				ErrBadSignature, name, param.Name())
+			return "", g.errorAt(
+				cfg.fn, "%w: compensator %s argument %s is not a step attribute", ErrBadSignature,
+				name, param.Name(),
+			)
 		}
 		if used.Contains(found.name) {
-			return "", g.errorAt(cfg.fn,
-				"%w: compensator %s repeats attribute %s",
-				ErrBadSignature, name, found.name)
+			return "", g.errorAt(
+				cfg.fn, "%w: compensator %s repeats attribute %s", ErrBadSignature, name,
+				found.name,
+			)
 		}
 		used.Add(found.name)
 		if !types.Identical(param.Type(), found.typ) {
-			return "", g.errorAt(cfg.fn,
-				"%w: compensator %s argument %s has type %s; want %s",
-				ErrBadSignature, name, param.Name(), g.typeOf(param.Type()),
-				g.typeOf(found.typ))
+			return "", g.errorAt(
+				cfg.fn, "%w: compensator %s argument %s has type %s; want %s", ErrBadSignature,
+				name, param.Name(), g.typeOf(param.Type()), g.typeOf(found.typ),
+			)
 		}
 		found.attr.Compensated = true
 		names[i] = found.name
@@ -698,9 +705,10 @@ func (g *pkgGen) results(fn *ast.FuncDecl, sig *types.Signature) (types.Type, bo
 	case res.Len() == 2 && isError(res.At(1).Type()):
 		return res.At(0).Type(), true, nil
 	default:
-		return nil, false, g.errorAt(fn,
-			"%w: %s returns more than an outputs struct and an error",
-			ErrBadSignature, fn.Name.Name)
+		return nil, false, g.errorAt(
+			fn, "%w: %s returns more than an outputs struct and an error", ErrBadSignature,
+			fn.Name.Name,
+		)
 	}
 }
 
@@ -711,9 +719,10 @@ func (g *pkgGen) inferNames(
 	for i := range n {
 		switch name := vars.At(i).Name(); name {
 		case "", "_":
-			return nil, g.errorAt(fn,
-				"%w: %s %s %d is unnamed, so name the %ss in the directive",
-				ErrBadDirective, fn.Name.Name, kind, i+1, kind)
+			return nil, g.errorAt(
+				fn, "%w: %s %s %d is unnamed, so name the %ss in the directive", ErrBadDirective,
+				fn.Name.Name, kind, i+1, kind,
+			)
 		default:
 			names[i] = SnakeCase(name)
 		}
@@ -728,9 +737,9 @@ func (g *pkgGen) wrapResults(
 	n := valueCount(res)
 	hasErr := n < res.Len()
 	if n != want {
-		return nil, false, g.errorAt(fn,
-			"%w: %s declares %d outputs but returns %d",
-			ErrBadDirective, fn.Name.Name, want, n)
+		return nil, false, g.errorAt(
+			fn, "%w: %s declares %d outputs but returns %d", ErrBadDirective, fn.Name.Name, want, n,
+		)
 	}
 	out := make([]types.Type, n)
 	for i := range n {
@@ -746,9 +755,9 @@ func (g *pkgGen) signatureOf(fn *ast.FuncDecl) (*types.Signature, error) {
 	}
 	sig, ok := obj.Type().(*types.Signature)
 	if !ok || sig.Recv() != nil || sig.TypeParams() != nil {
-		return nil, g.errorAt(fn,
-			"%w: %s must be a plain generic-free function",
-			ErrBadSignature, fn.Name.Name)
+		return nil, g.errorAt(
+			fn, "%w: %s must be a plain generic-free function", ErrBadSignature, fn.Name.Name,
+		)
 	}
 	return sig, nil
 }

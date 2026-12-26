@@ -155,11 +155,11 @@ func TestIncompleteRefresh(t *testing.T) {
 				) + "[Adaptive thinking](claude-messages-adaptive-thinking.html)"
 				delete(docs, "claude-messages-adaptive-thinking.md")
 			case "bad capabilities":
-				assert.NoError(t, os.WriteFile(filepath.Join(dir, "model-capabilities.json"),
-					[]byte("null"), 0o600))
+				path := filepath.Join(dir, "model-capabilities.json")
+				assert.NoError(t, os.WriteFile(path, []byte("null"), 0o600))
 			case "bad prices":
-				assert.NoError(t, os.WriteFile(filepath.Join(dir, "model-prices.json"),
-					[]byte("null"), 0o600))
+				path := filepath.Join(dir, "model-prices.json")
+				assert.NoError(t, os.WriteFile(path, []byte("null"), 0o600))
 			}
 			assert.Error(t, refresh.Refresh(refresh.RefreshArgs{
 				Dir:    dir,

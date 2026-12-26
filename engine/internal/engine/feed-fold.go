@@ -75,7 +75,7 @@ func (tx *flowTx) foldSettledFeeds() error {
 		if comp == nil {
 			continue
 		}
-		outputs := tx.collectStepOutputs(uncompensatedWork(ex.WorkItems), st)
+		outputs := tx.collectStepOutputs(prepareWorkForFold(ex.WorkItems), st)
 		if err := tx.foldFeeds(sid, outputs); err != nil {
 			return err
 		}
@@ -226,8 +226,8 @@ func feedValue(f *api.Feed, state api.FeedState) (any, error) {
 	return f.SeedValue()
 }
 
-func uncompensatedWork(items api.WorkItems) api.WorkItems {
-	res := api.WorkItems{}
+func prepareWorkForFold(items api.WorkItems) api.WorkItems {
+	res := maps.Clone(items)
 	for tkn, work := range items {
 		if policy.WorkEffectStands(work.Status) {
 			res[tkn] = work.SetStatus(api.WorkSucceeded)

@@ -38,14 +38,13 @@ type (
 var errRefused = errors.New("refused")
 
 func TestInvokeOutputs(t *testing.T) {
-	h := gen.Invoke(sumArgsCodec(), sumResultCodec(),
-		func(in sumArgs) (sumResult, error) {
-			total := in.Left + in.Right
-			return sumResult{
-				Total:   total,
-				Doubled: total * 2,
-			}, nil
-		})
+	h := gen.Invoke(sumArgsCodec(), sumResultCodec(), func(in sumArgs) (sumResult, error) {
+		total := in.Left + in.Right
+		return sumResult{
+			Total:   total,
+			Doubled: total * 2,
+		}, nil
+	})
 
 	w := invoke(h, `{"left":2,"right":3}`)
 	assert.Equal(t, http.StatusOK, w.Code)
@@ -55,11 +54,10 @@ func TestInvokeOutputs(t *testing.T) {
 
 func TestInvokeNoOutputs(t *testing.T) {
 	called := false
-	h := gen.Invoke(sumArgsCodec(), codec.Struct[struct{}](),
-		func(sumArgs) (struct{}, error) {
-			called = true
-			return struct{}{}, nil
-		})
+	h := gen.Invoke(sumArgsCodec(), codec.Struct[struct{}](), func(sumArgs) (struct{}, error) {
+		called = true
+		return struct{}{}, nil
+	})
 
 	w := invoke(h, `{"left":1,"right":1}`)
 	assert.Equal(t, http.StatusOK, w.Code)
@@ -68,10 +66,9 @@ func TestInvokeNoOutputs(t *testing.T) {
 }
 
 func TestInvokeError(t *testing.T) {
-	h := gen.Invoke(sumArgsCodec(), sumResultCodec(),
-		func(sumArgs) (sumResult, error) {
-			return sumResult{}, errRefused
-		})
+	h := gen.Invoke(sumArgsCodec(), sumResultCodec(), func(sumArgs) (sumResult, error) {
+		return sumResult{}, errRefused
+	})
 
 	w := invoke(h, `{"left":1,"right":1}`)
 	assert.Equal(t, gen.FailureStatus, w.Code)
@@ -86,18 +83,20 @@ func TestInvokeSemanticErrors(t *testing.T) {
 		message string
 	}{
 		{
-			argyll.NotFound("product %s", "missing"),
-			http.StatusNotFound,
-			"product missing",
+			err:     argyll.NotFound("product %s", "missing"),
+			want:    http.StatusNotFound,
+			message: "product missing",
 		},
-		{argyll.Conflict("order %d already exists", 42),
-			http.StatusConflict, "order 42 already exists"},
+		{
+			err:     argyll.Conflict("order %d already exists", 42),
+			want:    http.StatusConflict,
+			message: "order 42 already exists",
+		},
 	} {
 		t.Run(tt.err.Error(), func(t *testing.T) {
-			h := gen.Invoke(sumArgsCodec(), sumResultCodec(),
-				func(sumArgs) (sumResult, error) {
-					return sumResult{}, tt.err
-				})
+			h := gen.Invoke(sumArgsCodec(), sumResultCodec(), func(sumArgs) (sumResult, error) {
+				return sumResult{}, tt.err
+			})
 
 			w := invoke(h, `{"left":1,"right":1}`)
 			assert.Equal(t, tt.want, w.Code)
@@ -107,10 +106,9 @@ func TestInvokeSemanticErrors(t *testing.T) {
 }
 
 func TestInvokePanic(t *testing.T) {
-	h := gen.Invoke(sumArgsCodec(), sumResultCodec(),
-		func(sumArgs) (sumResult, error) {
-			panic("kaboom")
-		})
+	h := gen.Invoke(sumArgsCodec(), sumResultCodec(), func(sumArgs) (sumResult, error) {
+		panic("kaboom")
+	})
 
 	w := invoke(h, `{"left":1,"right":1}`)
 	assert.Equal(t, gen.PanicStatus, w.Code)
@@ -119,10 +117,9 @@ func TestInvokePanic(t *testing.T) {
 }
 
 func TestInvokeBadInputs(t *testing.T) {
-	h := gen.Invoke(sumArgsCodec(), sumResultCodec(),
-		func(sumArgs) (sumResult, error) {
-			return sumResult{}, nil
-		})
+	h := gen.Invoke(sumArgsCodec(), sumResultCodec(), func(sumArgs) (sumResult, error) {
+		return sumResult{}, nil
+	})
 
 	w := invoke(h, `{"left":"two"}`)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
@@ -130,10 +127,9 @@ func TestInvokeBadInputs(t *testing.T) {
 }
 
 func TestInvokeBadOutput(t *testing.T) {
-	h := gen.Invoke(sumArgsCodec(), failCodec{},
-		func(sumArgs) (sumResult, error) {
-			return sumResult{}, nil
-		})
+	h := gen.Invoke(sumArgsCodec(), failCodec{}, func(sumArgs) (sumResult, error) {
+		return sumResult{}, nil
+	})
 
 	w := invoke(h, `{"left":1,"right":1}`)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
@@ -141,10 +137,9 @@ func TestInvokeBadOutput(t *testing.T) {
 }
 
 func TestInvokeMethodNotAllowed(t *testing.T) {
-	h := gen.Invoke(sumArgsCodec(), sumResultCodec(),
-		func(sumArgs) (sumResult, error) {
-			return sumResult{}, nil
-		})
+	h := gen.Invoke(sumArgsCodec(), sumResultCodec(), func(sumArgs) (sumResult, error) {
+		return sumResult{}, nil
+	})
 
 	r := httptest.NewRequest(http.MethodGet, "/sum", nil)
 	w := httptest.NewRecorder()

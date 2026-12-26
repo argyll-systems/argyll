@@ -41,12 +41,12 @@ var (
 	ErrCallbackExecutionNotFound = errors.New("execution not found")
 	ErrCallbackNotCompensating   = errors.New("work item is not compensating")
 	ErrCallbackSecret            = errors.New("callback secret does not match")
-	ErrCallbackRejected          = errors.New("work item already failed")
+	ErrCallbackRejected          = errors.New("result discarded, undo the work for token")
 )
 
 var callbackActions = util.SetOf(api.ActionInvoke, api.ActionAgent, api.ActionCompensate)
 
-// Callback records the outcome an async step reported. A success for a failed work item returns
+// Callback records the outcome an async step reported. A success whose result is discarded returns
 // ErrCallbackRejected. Any other outcome its work item already settled is accepted as a duplicate
 func Callback(eng CallbackEngine, req *CallbackRequest) error {
 	if !callbackActions.Contains(req.Action) {
@@ -60,10 +60,10 @@ func Callback(eng CallbackEngine, req *CallbackRequest) error {
 		return compensateCallback(eng, req, work.Status)
 	}
 	err = invokeCallback(eng, req)
-	if !errors.Is(err, api.ErrInvalidWorkTransition) {
+	if err != nil && !errors.Is(err, api.ErrInvalidWorkTransition) {
 		return err
 	}
-	return settledCallback(eng, req)
+	return checkSettledCallback(eng, req)
 }
 
 func lookupWork(eng CallbackEngine, req *CallbackRequest) (api.WorkState, error) {
@@ -113,15 +113,16 @@ func compensateCallback(eng CallbackEngine, req *CallbackRequest, status api.Wor
 	return eng.FailCompensation(req.FlowStep, req.Token, req.Problem.Error())
 }
 
-func settledCallback(eng CallbackEngine, req *CallbackRequest) error {
+func checkSettledCallback(eng CallbackEngine, req *CallbackRequest) error {
 	if req.Problem != nil {
 		return nil
 	}
-	work, err := lookupWork(eng, req)
+	fl, err := eng.GetFlowState(req.FlowStep.FlowID)
 	if err != nil {
 		return err
 	}
-	if work.Status == api.WorkFailed {
+	work := fl.Executions[req.FlowStep.StepID].WorkItems[req.Token]
+	if work.Status == api.WorkFailed || work.Discarded {
 		return fmt.Errorf("%w: %s", ErrCallbackRejected, req.Token)
 	}
 	return nil

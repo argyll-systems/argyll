@@ -85,63 +85,6 @@ paths:
           description: created
 `
 
-func TestAnalyzeContractNamesAndSchemas(t *testing.T) {
-	res, err := openapi.AnalyzeContract(openapi.Args{SpecText: catalogSpec}, nil, nil)
-	if !assert.NoError(t, err) {
-		return
-	}
-	ops := map[api.StepID]openapi.Operation{}
-	for _, op := range res.Operations {
-		ops[op.ID] = op
-	}
-
-	// No operationId, so the ID comes from the method and path. Versions, by- segments, and
-	// plurals are dropped from the entity
-	byName := ops["get-v1-categories-by-name-name"]
-	assert.Equal(t, "category", byName.Entity)
-	assert.Equal(t, "https://catalog.example/api/v1/categories/by-name/{name}", byName.Endpoint)
-	assert.Equal(t, []openapi.Arg{{
-		Name:       "category",
-		Type:       "object",
-		JSONSchema: map[string]any{"type": "object"},
-		Location:   "response",
-		Confidence: "medium",
-		Path:       "$",
-	}}, byName.Outputs)
-
-	// A path id names its entity, and allOf parts merge, from a vendor JSON media type
-	address := ops["get-address"]
-	assert.Equal(t, "address", address.Entity)
-	assert.Equal(t, api.Name("address_id"), address.Inputs[0].Name)
-	assert.Equal(t, "high", address.Inputs[0].Confidence)
-	assert.Equal(t, "number", address.Inputs[0].Type)
-	assert.Equal(t, []api.Name{"account_id", "status"}, argNames(address.Outputs))
-	assert.Equal(t, "accountId", address.Outputs[0].Service)
-
-	// An action word is skipped, and an array from any media type is the plural entity
-	search := ops["search-companies"]
-	assert.Equal(t, "company", search.Entity)
-	assert.Equal(t, []api.Name{"companies"}, argNames(search.Outputs))
-	assert.Equal(t, "array", search.Outputs[0].Type)
-
-	// Request bodies keep nested schema facts, including enums and required fields
-	inventory := ops["create-inventory"]
-	assert.Equal(t, []api.Name{"notes", "shipment", "sku"}, argNames(inventory.Inputs))
-	assert.Equal(t, "any", inventory.Inputs[0].Type)
-	assert.Nil(t, inventory.Inputs[0].Schema)
-	assert.Equal(t, &openapi.SchemaFacts{
-		Type:     "object",
-		Required: []string{"carrier"},
-		Properties: map[string]openapi.SchemaFacts{
-			"carrier": {
-				Type: "string",
-				Enum: []any{"ups", "dhl"},
-			},
-		},
-	}, inventory.Inputs[1].Schema)
-	assert.True(t, inventory.Inputs[2].Required)
-}
-
 const ordersSpec = `
 openapi: 3.0.3
 info:
@@ -220,82 +163,6 @@ paths:
       responses:
         "200": {description: found}
 `
-
-func TestAnalyzeContractOperations(t *testing.T) {
-	existing := []openapi.Step{{
-		ID:       "place-order",
-		Name:     "Place Order",
-		Source:   "catalog",
-		Required: []api.Name{"callback"},
-	}}
-	res, err := openapi.AnalyzeContract(
-		openapi.Args{SpecText: ordersSpec}, existing, []string{"partial spec"},
-	)
-	if !assert.NoError(t, err) {
-		return
-	}
-	ops := map[api.StepID]openapi.Operation{}
-	for _, op := range res.Operations {
-		ops[op.ID] = op
-	}
-
-	assert.Equal(t, "https://api.orders.example", res.BaseURL)
-	assert.Equal(t, []string{"partial spec"}, res.Warnings)
-	assert.Equal(t, api.StepID("place-order"), res.ExistingSteps[0].ID)
-	assert.NotContains(t, ops, "get-health")
-
-	// Path parameters join the operation's own, query parameters join the endpoint, and the
-	// engine's webhook header is not an input
-	update := ops["update-order"]
-	assert.Equal(t, "PUT", update.Method)
-	assert.Equal(t,
-		"https://api.orders.example/orders/{orderId}?notify={notify}", update.Endpoint)
-	assert.Equal(t, []api.Name{"notify", "order_id", "status"}, argNames(update.Inputs))
-	assert.Empty(t, update.Outputs)
-	assert.Equal(t, "DELETE", ops["delete-order"].Method)
-
-	// An async operation's callback body supplies its outputs
-	place := ops["place-order"]
-	assert.Equal(t, []api.Name{"receipt_id"}, argNames(place.Outputs))
-
-	// Without an entity, names fall back to the service field and are flagged
-	lookup := ops["lookup"]
-	assert.Empty(t, lookup.Entity)
-	assert.Equal(t, "low", lookup.Inputs[0].Confidence)
-	assert.Contains(t, res.Ambiguities,
-		"could not confidently identify a canonical entity from path /v1/{code}")
-	assert.Contains(t, res.Ambiguities,
-		"low-confidence canonical input name for service field code")
-}
-
-func TestAnalyzeContractPrefersEnumArgs(t *testing.T) {
-	spec := `
-openapi: 3.0.3
-info: {title: Dupes, version: "1"}
-paths:
-  /customers:
-    get:
-      operationId: listCustomers
-      parameters:
-        - {name: customerId, in: query, schema: {}}
-        - {name: customer_id, in: query, schema: {type: string}}
-        - name: customer-id
-          in: query
-          schema:
-            type: object
-            properties:
-              kind: {type: string, enum: [person]}
-      responses:
-        "200": {description: ok}
-`
-	res, err := openapi.AnalyzeContract(openapi.Args{SpecText: spec}, nil, nil)
-	if !assert.NoError(t, err) {
-		return
-	}
-	inputs := res.Operations[0].Inputs
-	assert.Equal(t, []api.Name{"customer_id"}, argNames(inputs))
-	assert.Equal(t, "customer-id", inputs[0].Service)
-}
 
 const edgeSpec = `
 openapi: 3.0.3
@@ -379,6 +246,139 @@ paths:
       responses:
         "201": {description: created}
 `
+
+func TestAnalyzeContractNamesAndSchemas(t *testing.T) {
+	res, err := openapi.AnalyzeContract(openapi.Args{SpecText: catalogSpec}, nil, nil)
+	if !assert.NoError(t, err) {
+		return
+	}
+	ops := map[api.StepID]openapi.Operation{}
+	for _, op := range res.Operations {
+		ops[op.ID] = op
+	}
+
+	// No operationId, so the ID comes from the method and path. Versions, by- segments, and
+	// plurals are dropped from the entity
+	byName := ops["get-v1-categories-by-name-name"]
+	assert.Equal(t, "category", byName.Entity)
+	assert.Equal(t, "https://catalog.example/api/v1/categories/by-name/{name}", byName.Endpoint)
+	assert.Equal(t, []openapi.Arg{{
+		Name:       "category",
+		Type:       "object",
+		JSONSchema: map[string]any{"type": "object"},
+		Location:   "response",
+		Confidence: "medium",
+		Path:       "$",
+	}}, byName.Outputs)
+
+	// A path id names its entity, and allOf parts merge, from a vendor JSON media type
+	address := ops["get-address"]
+	assert.Equal(t, "address", address.Entity)
+	assert.Equal(t, api.Name("address_id"), address.Inputs[0].Name)
+	assert.Equal(t, "high", address.Inputs[0].Confidence)
+	assert.Equal(t, "number", address.Inputs[0].Type)
+	assert.Equal(t, []api.Name{"account_id", "status"}, argNames(address.Outputs))
+	assert.Equal(t, "accountId", address.Outputs[0].Service)
+
+	// An action word is skipped, and an array from any media type is the plural entity
+	search := ops["search-companies"]
+	assert.Equal(t, "company", search.Entity)
+	assert.Equal(t, []api.Name{"companies"}, argNames(search.Outputs))
+	assert.Equal(t, "array", search.Outputs[0].Type)
+
+	// Request bodies keep nested schema facts, including enums and required fields
+	inventory := ops["create-inventory"]
+	assert.Equal(t, []api.Name{"notes", "shipment", "sku"}, argNames(inventory.Inputs))
+	assert.Equal(t, "any", inventory.Inputs[0].Type)
+	assert.Nil(t, inventory.Inputs[0].Schema)
+	assert.Equal(t, &openapi.SchemaFacts{
+		Type:     "object",
+		Required: []string{"carrier"},
+		Properties: map[string]openapi.SchemaFacts{
+			"carrier": {
+				Type: "string",
+				Enum: []any{"ups", "dhl"},
+			},
+		},
+	}, inventory.Inputs[1].Schema)
+	assert.True(t, inventory.Inputs[2].Required)
+}
+
+func TestAnalyzeContractOperations(t *testing.T) {
+	existing := []openapi.Step{{
+		ID:       "place-order",
+		Name:     "Place Order",
+		Source:   "catalog",
+		Required: []api.Name{"callback"},
+	}}
+	res, err := openapi.AnalyzeContract(
+		openapi.Args{SpecText: ordersSpec}, existing, []string{"partial spec"},
+	)
+	if !assert.NoError(t, err) {
+		return
+	}
+	ops := map[api.StepID]openapi.Operation{}
+	for _, op := range res.Operations {
+		ops[op.ID] = op
+	}
+
+	assert.Equal(t, "https://api.orders.example", res.BaseURL)
+	assert.Equal(t, []string{"partial spec"}, res.Warnings)
+	assert.Equal(t, api.StepID("place-order"), res.ExistingSteps[0].ID)
+	assert.NotContains(t, ops, "get-health")
+
+	// Path parameters join the operation's own, query parameters join the endpoint, and the
+	// engine's webhook header is not an input
+	update := ops["update-order"]
+	assert.Equal(t, "PUT", update.Method)
+	assert.Equal(t,
+		"https://api.orders.example/orders/{orderId}?notify={notify}", update.Endpoint)
+	assert.Equal(t, []api.Name{"notify", "order_id", "status"}, argNames(update.Inputs))
+	assert.Empty(t, update.Outputs)
+	assert.Equal(t, "DELETE", ops["delete-order"].Method)
+
+	// An async operation's callback body supplies its outputs
+	place := ops["place-order"]
+	assert.Equal(t, []api.Name{"receipt_id"}, argNames(place.Outputs))
+
+	// Without an entity, names fall back to the service field and are flagged
+	lookup := ops["lookup"]
+	assert.Empty(t, lookup.Entity)
+	assert.Equal(t, "low", lookup.Inputs[0].Confidence)
+	assert.Contains(t,
+		res.Ambiguities, "could not confidently identify a canonical entity from path /v1/{code}")
+	assert.Contains(t,
+		res.Ambiguities, "low-confidence canonical input name for service field code")
+}
+
+func TestAnalyzeContractPrefersEnumArgs(t *testing.T) {
+	spec := `
+openapi: 3.0.3
+info: {title: Dupes, version: "1"}
+paths:
+  /customers:
+    get:
+      operationId: listCustomers
+      parameters:
+        - {name: customerId, in: query, schema: {}}
+        - {name: customer_id, in: query, schema: {type: string}}
+        - name: customer-id
+          in: query
+          schema:
+            type: object
+            properties:
+              kind: {type: string, enum: [person]}
+      responses:
+        "200": {description: ok}
+`
+	res, err := openapi.AnalyzeContract(openapi.Args{SpecText: spec}, nil, nil)
+	if !assert.NoError(t, err) {
+		return
+	}
+	inputs := res.Operations[0].Inputs
+	assert.Equal(t, []api.Name{"customer_id"}, argNames(inputs))
+	assert.Equal(t, "customer-id", inputs[0].Service)
+}
 
 func TestAnalyzeContractEdges(t *testing.T) {
 	res, err := openapi.AnalyzeContract(openapi.Args{SpecText: edgeSpec}, nil, nil)

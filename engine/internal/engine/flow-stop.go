@@ -90,7 +90,7 @@ func (tx *flowTx) failAbandonedWork() error {
 			if !policy.WorkClaimableForRetry(work.Status) {
 				continue
 			}
-			err := tx.raiseWorkFailed(sid, tkn, abandonedReason, nil)
+			err := tx.raiseWorkFailed(sid, tkn, "execution no longer active", nil)
 			if err != nil {
 				return err
 			}
@@ -156,11 +156,9 @@ func (tx *flowTx) releaseChildFlows() error {
 			StepID: sid,
 		}
 		for tkn := range ex.WorkItems {
-			if _, err := tx.flowTx(childFlowID(fs, tkn),
-				func(child *flowTx) error {
-					return child.maybeDeactivate()
-				},
-			); err != nil {
+			if _, err := tx.flowTx(childFlowID(fs, tkn), func(child *flowTx) error {
+				return child.maybeDeactivate()
+			}); err != nil {
 				return err
 			}
 		}

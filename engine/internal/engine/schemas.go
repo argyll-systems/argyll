@@ -223,13 +223,13 @@ func (e *Engine) checkTypedStep(compiled compiledSchemas, st *api.Step) error {
 	return e.scripts.CheckSchemas(st, compiled)
 }
 
-func (schemas compiledSchemas) forStep(st *api.Step) compiledSchemas {
-	if len(schemas) == 0 {
+func (s compiledSchemas) forStep(st *api.Step) compiledSchemas {
+	if len(s) == 0 {
 		return nil
 	}
 	res := compiledSchemas{}
 	for name := range st.Attributes {
-		if sch := schemas[name]; sch != nil {
+		if sch := s[name]; sch != nil {
 			res[name] = sch
 		}
 	}
@@ -273,8 +273,7 @@ func compileSchema(s *api.Schema) (*jsonschema.Schema, error) {
 	res, err := c.Compile(schemaURL)
 	if err != nil && loader.refused != "" {
 		return nil, fmt.Errorf("%w: %w: %s",
-			api.ErrInvalidSchema, ErrSchemaExternalRef, loader.refused,
-		)
+			api.ErrInvalidSchema, ErrSchemaExternalRef, loader.refused)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", api.ErrInvalidSchema, err)

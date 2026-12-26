@@ -27,8 +27,9 @@ func main() {
 	flag.StringVar(&cfg.Provider, "provider", "", "provider the live attempt runs on")
 	flag.StringVar(&cfg.Model, "model", "", "model the live attempt runs")
 	flag.StringVar(&cfg.Listen, "listen", "localhost:0", "address receiving the attempt's outcome")
-	flag.StringVar(&cfg.CallbackURL, "callback", "",
-		"base URL the worker reaches -listen at, when it differs")
+	flag.StringVar(
+		&cfg.CallbackURL, "callback", "", "base URL the worker reaches -listen at, when it differs",
+	)
 	flag.DurationVar(&cfg.Timeout, "timeout", time.Minute, "how long the live attempt may run")
 	flag.Parse()
 

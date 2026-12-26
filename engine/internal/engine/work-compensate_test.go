@@ -52,11 +52,12 @@ func TestCompensationSucceeds(t *testing.T) {
 		}
 		tkn := api.Token("work-a")
 		invoked := make(chan api.Metadata, 1)
-		env.MockClient.SetCompensate(st.ID,
-			func(_ *api.Step, _ api.Args, md api.Metadata) error {
+		env.MockClient.SetCompensate(
+			st.ID, func(_ *api.Step, _ api.Args, md api.Metadata) error {
 				invoked <- md
 				return nil
-			})
+			},
+		)
 
 		env.WithConsumer(func(consumer *event.Consumer) {
 			w := wait.On(t, consumer)
@@ -86,6 +87,71 @@ func TestCompensationSucceeds(t *testing.T) {
 }
 
 func TestLateSuccessCompensates(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		assert.NoError(t, env.Engine.Start())
+		st := newCompensatingStep("late-success")
+		st.WorkConfig = &api.WorkConfig{Parallelism: 2}
+		st.HTTP.Invoke.Mode = api.ActionModeAsync
+		st.HTTP.Compensate.Mode = api.ActionModeAsync
+		st.Attributes["items"] = &api.AttributeSpec{
+			Role: api.RoleRequired,
+			Required: &api.RequiredConfig{
+				ForEach: true,
+				Collect: api.InputCollectAll,
+			},
+		}
+		assert.NoError(t, env.Engine.RegisterStep(st))
+		env.MockClient.SetResponse(st.ID, api.Args{})
+		pl := &api.ExecutionPlan{
+			Goals: api.Goals{Steps: []api.StepID{st.ID}},
+			Steps: api.Steps{st.ID: st},
+			Attributes: api.AttributeGraph{
+				"items": &api.AttributeEdges{
+					Consumers: []api.StepID{st.ID},
+				},
+			},
+		}
+		assert.NoError(t,
+			env.Engine.StartPlan("late-success", pl.SetInit(api.InitArgs{
+				"items": {"fail", "late"},
+			})))
+		fl, err := env.Engine.GetFlowState("late-success")
+		assert.NoError(t, err)
+		var failed api.Token
+		var late api.Token
+		for tkn, work := range fl.Executions[st.ID].WorkItems {
+			assert.Equal(t, api.WorkActive, work.Status)
+			if work.Inputs["items"] == "fail" {
+				failed = tkn
+			} else {
+				late = tkn
+			}
+		}
+		fs := api.FlowStep{
+			FlowID: fl.ID,
+			StepID: st.ID,
+		}
+		assert.NoError(t, env.Engine.FailWork(fs, failed, errors.New("failed"), nil))
+		assert.NoError(t, env.Engine.CompleteWork(fs, late, api.Args{}, nil))
+		fl, err = env.Engine.GetFlowState(fl.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, api.FlowFailed, fl.Status)
+		assert.True(t, fl.DeactivatedAt.IsZero())
+		work := fl.Executions[st.ID].WorkItems[late]
+		if !assert.Equal(t, api.WorkCompensating, work.Status) {
+			return
+		}
+		env.WaitFor(wait.FlowDeactivated(fl.ID), func() {
+			assert.NoError(t, env.Engine.CompleteCompensation(fs, late))
+		})
+		fl, err = env.Engine.GetFlowState(fl.ID)
+		assert.NoError(t, err)
+		work = fl.Executions[st.ID].WorkItems[late]
+		assert.Equal(t, api.WorkCompensated, work.Status)
+	})
+}
+
+func TestSyncLateSuccess(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 		st := newCompensatingStep("late-success")
@@ -171,11 +237,12 @@ func TestCompensationAsyncAwaitsCallback(t *testing.T) {
 		tkn := api.Token("work-a")
 
 		invoked := make(chan api.Metadata, 1)
-		env.MockClient.SetCompensate(st.ID,
-			func(_ *api.Step, _ api.Args, md api.Metadata) error {
+		env.MockClient.SetCompensate(
+			st.ID, func(_ *api.Step, _ api.Args, md api.Metadata) error {
 				invoked <- md
 				return nil
-			})
+			},
+		)
 
 		env.WithConsumer(func(consumer *event.Consumer) {
 			w := wait.On(t, consumer)
@@ -200,8 +267,10 @@ func TestCompensationAsyncAwaitsCallback(t *testing.T) {
 		assert.Equal(t, st.ID, meta[api.MetaStepID])
 		assert.Equal(t, tkn, meta[api.MetaWorkToken])
 		webhook, _ := meta[api.MetaWebhookURL].(string)
-		secret, ok := strings.CutPrefix(webhook,
-			"http://localhost:8080/callbacks/wf-comp-async/comp-async-step/work-a/compensate/")
+		secret, ok := strings.CutPrefix(
+			webhook,
+			"http://localhost:8080/callbacks/wf-comp-async/comp-async-step/work-a/compensate/",
+		)
 		assert.True(t, ok)
 
 		fl, err := env.Engine.GetFlowState(id)
@@ -265,8 +334,8 @@ func TestCompRetryOnTransient(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
 		compCount := 0
-		env.MockClient.SetCompensate(st.ID,
-			func(*api.Step, api.Args, api.Metadata) error {
+		env.MockClient.SetCompensate(
+			st.ID, func(*api.Step, api.Args, api.Metadata) error {
 				compCount++
 				if compCount < 2 {
 					return api.ErrWorkNotCompleted
@@ -354,8 +423,8 @@ func TestActiveCompensationDoesNotRestart(t *testing.T) {
 		st := newCompensatingStep("comp-recover-step")
 		assert.NoError(t, env.Engine.RegisterStep(st))
 		invoked := make(chan struct{}, 1)
-		env.MockClient.SetCompensate(st.ID,
-			func(*api.Step, api.Args, api.Metadata) error {
+		env.MockClient.SetCompensate(
+			st.ID, func(*api.Step, api.Args, api.Metadata) error {
 				invoked <- struct{}{}
 				return nil
 			},
@@ -460,8 +529,8 @@ func TestCompRetryRunsOnHealthyPeer(t *testing.T) {
 		}()
 
 		st := newCompensatingStep("comp-deferred-step")
-		env.MockClient.SetCompensate(st.ID,
-			func(*api.Step, api.Args, api.Metadata) error {
+		env.MockClient.SetCompensate(
+			st.ID, func(*api.Step, api.Args, api.Metadata) error {
 				return nil
 			},
 		)
@@ -646,8 +715,8 @@ func TestCompRetryDeferredUntilPeerRecovers(t *testing.T) {
 
 		st := newCompensatingStep("comp-deferred-recovery-step")
 		compensated := make(chan struct{}, 1)
-		env.MockClient.SetCompensate(st.ID,
-			func(*api.Step, api.Args, api.Metadata) error {
+		env.MockClient.SetCompensate(
+			st.ID, func(*api.Step, api.Args, api.Metadata) error {
 				compensated <- struct{}{}
 				return nil
 			},
@@ -696,8 +765,8 @@ func TestLateCompCallbackSettlesPending(t *testing.T) {
 		st := newCompensatingStep("comp-late-callback-step")
 		assert.NoError(t, env.Engine.RegisterStep(st))
 		invoked := make(chan struct{}, 1)
-		env.MockClient.SetCompensate(st.ID,
-			func(*api.Step, api.Args, api.Metadata) error {
+		env.MockClient.SetCompensate(
+			st.ID, func(*api.Step, api.Args, api.Metadata) error {
 				invoked <- struct{}{}
 				return nil
 			},
@@ -745,8 +814,8 @@ func TestLateCompFailureSettlesPending(t *testing.T) {
 		st := newCompensatingStep("comp-late-fail-step")
 		assert.NoError(t, env.Engine.RegisterStep(st))
 		invoked := make(chan struct{}, 1)
-		env.MockClient.SetCompensate(st.ID,
-			func(*api.Step, api.Args, api.Metadata) error {
+		env.MockClient.SetCompensate(
+			st.ID, func(*api.Step, api.Args, api.Metadata) error {
 				invoked <- struct{}{}
 				return nil
 			},
@@ -803,8 +872,8 @@ func TestCompDispatchRecovery(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
 		compCount := 0
-		env.MockClient.SetCompensate(st.ID,
-			func(*api.Step, api.Args, api.Metadata) error {
+		env.MockClient.SetCompensate(
+			st.ID, func(*api.Step, api.Args, api.Metadata) error {
 				compCount++
 				return nil
 			},
@@ -881,8 +950,7 @@ func TestFlowCompensation(t *testing.T) {
 			assert.NoError(t, env.Engine.RegisterStep(steps.producer))
 			assert.NoError(t, env.Engine.RegisterStep(steps.consumer))
 
-			env.MockClient.SetResponse(steps.producer.ID,
-				api.Args{"value": "abc"})
+			env.MockClient.SetResponse(steps.producer.ID, api.Args{"value": "abc"})
 			env.MockClient.SetError(steps.consumer.ID, errors.New("permanent"))
 
 			id := api.FlowID("wf-flow-comp")
@@ -1399,8 +1467,7 @@ func TestFlowCompensation(t *testing.T) {
 			assert.NoError(t, env.Engine.RegisterStep(steps.producer))
 			assert.NoError(t, env.Engine.RegisterStep(steps.consumer))
 
-			env.MockClient.SetResponse(steps.producer.ID,
-				api.Args{"value": "abc"})
+			env.MockClient.SetResponse(steps.producer.ID, api.Args{"value": "abc"})
 			env.MockClient.SetError(steps.consumer.ID, errors.New("permanent"))
 
 			parent := &api.Step{
@@ -1425,8 +1492,8 @@ func TestFlowCompensation(t *testing.T) {
 			assert.NoError(t, err)
 			assert.Equal(t, api.FlowFailed, fl.Status)
 			for tkn := range fl.Executions[parent.ID].WorkItems {
-				child := helpers.WaitForFlowState(t, env.Engine,
-					helpers.FlowStateQuery{
+				child := helpers.WaitForFlowState(t,
+					env.Engine, helpers.FlowStateQuery{
 						FlowID:  api.FlowID(string(id) + ":sub:" + string(tkn)),
 						Timeout: wait.DefaultTimeout,
 						Accept: func(child api.FlowState) bool {
@@ -1454,7 +1521,9 @@ type setupPartlyUnwoundFlowArgs struct {
 }
 
 func setupPartlyUnwoundFlow(args setupPartlyUnwoundFlowArgs) {
-	first, second, id := args.first, args.second, args.id
+	first := args.first
+	second := args.second
+	id := args.id
 	downstream := api.Token("work-second")
 
 	pl := &api.ExecutionPlan{
@@ -1484,7 +1553,8 @@ func setupPartlyUnwoundFlow(args setupPartlyUnwoundFlowArgs) {
 	evs = append(evs, completedStepEvent(id, first.ID))
 	evs = append(evs, succeededWorkEvents(id, second.ID, downstream)...)
 	evs = append(evs, completedStepEvent(id, second.ID))
-	evs = append(evs,
+	evs = append(
+		evs,
 		helpers.FlowEvent{
 			Type: api.EventTypeFlowFailed,
 			Data: api.FlowFailedEvent{

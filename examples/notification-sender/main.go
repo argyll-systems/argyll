@@ -86,7 +86,7 @@ func sendNotifications(args NotificationArgs) error {
 	// Send via preferred method
 	switch user.PreferredMethod {
 	case "email":
-		msgID, err := sendEmail(user.Email, payment.OrderID, payment.Amount)
+		msgID, err := sendEmail(user.Email, payment)
 		if err != nil {
 			return sendFailed("email", err)
 		}
@@ -94,7 +94,7 @@ func sendNotifications(args NotificationArgs) error {
 		channels = append(channels, "email")
 
 	case "sms":
-		msgID, err := sendSMS(user.ID, payment.OrderID)
+		msgID, err := sendSMS(user.ID, payment)
 		if err != nil {
 			return sendFailed("SMS", err)
 		}
@@ -108,7 +108,7 @@ func sendNotifications(args NotificationArgs) error {
 			"reservation_id": args.Reservation.ReservationID,
 			"amount":         payment.Amount,
 		}
-		msgID, err := sendWebhook(user.ID, payment.OrderID, payload)
+		msgID, err := sendWebhook(user.ID, payload)
 		if err != nil {
 			return sendFailed("webhook", err)
 		}
@@ -117,7 +117,7 @@ func sendNotifications(args NotificationArgs) error {
 
 	default:
 		// Fallback to email if unknown method
-		msgID, err := sendEmail(user.Email, payment.OrderID, payment.Amount)
+		msgID, err := sendEmail(user.Email, payment)
 		if err != nil {
 			return sendFailed("fallback email", err)
 		}
@@ -127,7 +127,7 @@ func sendNotifications(args NotificationArgs) error {
 
 	// Always send a secondary confirmation email for audit trail
 	if user.PreferredMethod != "email" {
-		msgID, _ := sendEmail(user.Email, payment.OrderID, payment.Amount)
+		msgID, _ := sendEmail(user.Email, payment)
 		messageIDs = append(messageIDs, msgID)
 		channels = append(channels, "email_backup")
 	}
@@ -142,11 +142,12 @@ func sendNotifications(args NotificationArgs) error {
 }
 
 func sendFailed(channel string, err error) error {
-	return argyll.NewHTTPError(http.StatusBadGateway,
-		fmt.Sprintf("failed to send %s: %v", channel, err))
+	return argyll.NewHTTPError(
+		http.StatusBadGateway, fmt.Sprintf("failed to send %s: %v", channel, err),
+	)
 }
 
-func sendWebhook(userID, _ string, _ map[string]any) (string, error) {
+func sendWebhook(userID string, _ map[string]any) (string, error) {
 	time.Sleep(time.Duration(5+rand.Intn(5)) * time.Second)
 	messageID := fmt.Sprintf("webhook-%d", time.Now().UnixNano())
 	slog.Info("Webhook delivered",
@@ -155,14 +156,14 @@ func sendWebhook(userID, _ string, _ map[string]any) (string, error) {
 	return messageID, nil
 }
 
-func sendEmail(userEmail, _ string, _ float64) (string, error) {
+func sendEmail(userEmail string, _ PaymentResult) (string, error) {
 	time.Sleep(time.Duration(5+rand.Intn(5)) * time.Second)
 	messageID := fmt.Sprintf("email-%d", time.Now().UnixNano())
 	slog.Info("Email sent", slog.String("to", userEmail), slog.String("message_id", messageID))
 	return messageID, nil
 }
 
-func sendSMS(userID, _ string) (string, error) {
+func sendSMS(userID string, _ PaymentResult) (string, error) {
 	time.Sleep(time.Duration(5+rand.Intn(5)) * time.Second)
 	messageID := fmt.Sprintf("sms-%d", time.Now().UnixNano())
 	slog.Info("SMS sent", slog.String("to_user", userID), slog.String("message_id", messageID))

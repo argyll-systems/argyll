@@ -259,14 +259,12 @@ func nodeConverter() convert.Converter[node] {
 	var impl convert.Converter[node]
 	res := convert.Ref(&impl)
 	impl = convert.Struct(
-		convert.Field("name", convert.Text[string](),
-			func(v *node) *string {
-				return &v.Name
-			}),
-		convert.Field("children", convert.Slice(res),
-			func(v *node) *[]node {
-				return &v.Children
-			}),
+		convert.Field("name", convert.Text[string](), func(v *node) *string {
+			return &v.Name
+		}),
+		convert.Field("children", convert.Slice(res), func(v *node) *[]node {
+			return &v.Children
+		}),
 	)
 	return res
 }
@@ -275,19 +273,15 @@ func graphConverter() convert.Converter[graph] {
 	var impl convert.Converter[graph]
 	res := convert.Ref(&impl)
 	impl = convert.Struct(
-		convert.Field("left", convert.Optional(res),
-			func(v *graph) **graph {
-				return &v.Left
-			}),
-		convert.Field("right", convert.Optional(res),
-			func(v *graph) **graph {
-				return &v.Right
-			}),
-		convert.Field("children",
-			convert.Slice(convert.Optional(res)),
-			func(v *graph) *[]*graph {
-				return &v.Children
-			}),
+		convert.Field("left", convert.Optional(res), func(v *graph) **graph {
+			return &v.Left
+		}),
+		convert.Field("right", convert.Optional(res), func(v *graph) **graph {
+			return &v.Right
+		}),
+		convert.Field("children", convert.Slice(convert.Optional(res)), func(v *graph) *[]*graph {
+			return &v.Children
+		}),
 		convert.Field("named",
 			convert.Map(convert.Optional(res)),
 			func(v *graph) *map[string]*graph {
@@ -299,28 +293,24 @@ func graphConverter() convert.Converter[graph] {
 
 func personConverter() convert.Converter[person] {
 	return convert.Struct(
-		convert.Field("name", convert.Text[string](),
-			func(v *person) *string {
-				return &v.Name
-			}),
+		convert.Field("name", convert.Text[string](), func(v *person) *string {
+			return &v.Name
+		}),
 		convert.Field("age", convert.Number[int](), func(v *person) *int {
 			return &v.Age
 		}),
-		convert.Field("tags", convert.Slice(convert.Text[string]()),
-			func(v *person) *[]string {
-				return &v.Tags
-			}),
-		convert.Field("nick", convert.Optional(convert.Text[string]()),
-			func(v *person) **string {
-				return &v.Nick
-			}),
+		convert.Field("tags", convert.Slice(convert.Text[string]()), func(v *person) *[]string {
+			return &v.Tags
+		}),
+		convert.Field("nick", convert.Optional(convert.Text[string]()), func(v *person) **string {
+			return &v.Nick
+		}),
 		convert.Field("ratings", convert.Map(convert.Number[float64]()),
 			func(v *person) *map[string]float64 {
 				return &v.Ratings
 			}),
-		convert.Field("active", convert.Boolean[bool](),
-			func(v *person) *bool {
-				return &v.Active
-			}),
+		convert.Field("active", convert.Boolean[bool](), func(v *person) *bool {
+			return &v.Active
+		}),
 	)
 }

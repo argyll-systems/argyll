@@ -144,6 +144,7 @@ func (w *Worker) invoke(rw http.ResponseWriter, r *http.Request) {
 	w.attempts.Add(1)
 	w.attemptMu.Unlock()
 
+	token := api.Token(r.Header.Get(api.HeaderWorkToken))
 	rw.WriteHeader(http.StatusAccepted)
 	go func() {
 		defer w.attempts.Done()
@@ -157,7 +158,7 @@ func (w *Worker) invoke(rw http.ResponseWriter, r *http.Request) {
 		} else {
 			slog.Info("Agent attempt completed", stepAttrs(&req), usage)
 		}
-		w.report(webhook, out)
+		w.report(webhook, token, out)
 	}()
 }
 
@@ -176,14 +177,14 @@ func (w *Worker) offers(req *api.AgentRequest) error {
 }
 
 // report posts an outcome to the webhook URL, retrying transport errors and 5xx responses
-func (w *Worker) report(webhook string, out api.AgentOutcome) {
+func (w *Worker) report(webhook string, token api.Token, out api.AgentOutcome) {
 	for i := 0; ; i++ {
 		err := w.post(webhook, out)
 		if err == nil {
 			slog.Info("Outcome reported", slog.String("webhook", api.RedactCallback(webhook)))
 			return
 		}
-		slog.Warn("Outcome report failed", log.Error(err))
+		slog.Warn("Outcome report failed", log.Token(token), log.Error(err))
 		if errors.Is(err, ErrReportRejected) {
 			return
 		}
@@ -212,7 +213,10 @@ func (w *Worker) post(webhook string, out api.AgentOutcome) error {
 	if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
 		return nil
 	}
-	p := api.ReadHTTPProblem(resp)
+	p, err := api.ReadHTTPProblemWithError(resp)
+	if err != nil {
+		return errors.Join(ErrReportFailed, api.WithoutURL(err))
+	}
 	if resp.StatusCode >= http.StatusInternalServerError ||
 		resp.StatusCode == http.StatusRequestTimeout ||
 		resp.StatusCode == http.StatusTooManyRequests {

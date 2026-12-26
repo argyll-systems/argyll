@@ -41,6 +41,7 @@ type (
 )
 
 const (
+	// DefaultStepPort is the port a step server listens on when STEP_PORT is unset
 	DefaultStepPort = 8081
 
 	routeSteps   = "/engine/steps"

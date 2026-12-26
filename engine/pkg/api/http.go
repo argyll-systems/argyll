@@ -196,11 +196,17 @@ func WriteProblem(w http.ResponseWriter, p *ProblemDetails) {
 
 // ReadHTTPProblem preserves a bounded response body and its actual HTTP status
 func ReadHTTPProblem(res *http.Response) *ProblemDetails {
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxProblemBody))
-	p := NewProblem(res.StatusCode, strings.TrimSpace(string(body)))
+	p, err := ReadHTTPProblemWithError(res)
 	if err != nil {
 		p.Detail = fmt.Sprintf("%s: %s", p.Detail, err)
 	}
+	return p
+}
+
+// ReadHTTPProblemWithError reports interrupted reads separately from the HTTP problem
+func ReadHTTPProblemWithError(res *http.Response) (*ProblemDetails, error) {
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxProblemBody))
+	p := NewProblem(res.StatusCode, strings.TrimSpace(string(body)))
 	var remote ProblemDetails
 	if err == nil && json.Unmarshal(body, &remote) == nil && remote.Error() != "" {
 		p = &remote
@@ -214,7 +220,7 @@ func ReadHTTPProblem(res *http.Response) *ProblemDetails {
 			Path:   u.Path,
 		}).String()
 	}
-	return p
+	return p, err
 }
 
 // IsProblemJSON reports whether the content type is Problem Details JSON
