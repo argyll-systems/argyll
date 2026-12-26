@@ -1238,7 +1238,8 @@ paths:
 
         Start a new flow that executes the supplied execution plan exactly as
         given. The plan may come from Argyll's planner, another planner, or
-        be written by hand. Its `init` holds the flow's initial values.
+        be written by hand. Its `init` holds the flow's initial values, and
+        the engine uses every part of the plan as supplied.
 
         Before starting the Flow, the engine checks the entire plan tree.
         Goals must be planned or excluded. Edges and Feed sources must
@@ -2588,8 +2589,8 @@ components:
             are `GET`, `POST`, `PUT`, and `DELETE`. Defaults to `POST` when
             omitted.
 
-            Invocation `GET` requests and compensation `GET` and `DELETE`
-            requests use an empty body. Other requests carry JSON.
+            `GET` and `DELETE` requests use an empty body. Other requests
+            carry JSON.
           enum:
             - GET
             - POST

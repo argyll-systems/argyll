@@ -723,7 +723,7 @@ STEP_METRICS(step, outcome):
         bind {step: step ID, value: result}, omitting the attribute on error
 ```
 
-Folds are permanent. A Feed folds accepted outputs independently of downstream use. Standard and memoized steps fold outputs at completion. Compensated steps fold outputs at deactivation for work that remains in effect, including work whose compensation failed. A failed fold preserves the current value and the flow continues. Contributions apply in commit order, which can differ from step completion order, so a fold suits Feeds best when its result is independent of that order.
+Folds are permanent. A Feed folds accepted outputs independently of downstream use. Standard and memoized steps fold outputs at completion. Completed steps with compensated handling fold outputs at deactivation for work that remains in effect, including work whose compensation failed. A failed fold preserves the current value and the flow continues. Contributions apply in commit order, which can differ from step completion order, so a fold suits Feeds best when its result is independent of that order.
 
 A metric attribute is a producer like an output, and its selector is an Argyll Expression. Outputs come from completed steps, while metrics come from completed steps, steps whose work failed, and steps a predicate or match gate skipped at runtime. A step can therefore handle another's failure or skip by reading its metrics. A nested-flow step folds its metrics after its children deactivate, since a child can still report usage after the step settles.
 
