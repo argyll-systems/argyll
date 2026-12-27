@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -52,6 +53,16 @@ type (
 	// RegisterFunc registers a client with the caller
 	RegisterFunc func(*Client)
 
+	responseUnwrapper interface {
+		Unwrap() http.ResponseWriter
+	}
+
+	upgradeWriter struct {
+		gin.ResponseWriter
+		raw    http.ResponseWriter
+		status int
+	}
+
 	clientMessage struct {
 		Type string          `json:"type"`
 		Data json.RawMessage `json:"data"`
@@ -73,6 +84,7 @@ const (
 	pongWait           = 60 * time.Second
 	pingPeriod         = (pongWait * 9) / 10
 	maxMessageSize     = 64 * 1024
+	wsVersion          = "13"
 	wsBufferSize       = 1024
 	incomingBufferSize = 16
 )
@@ -84,12 +96,14 @@ var (
 	ErrMissingSubscriptionID = errors.New("missing sub_id")
 	ErrTooManyAggregateIDs   = errors.New("too many aggregate ids")
 	ErrTokenExpired          = errors.New("token expired")
+	ErrWebSocketUpgrade      = errors.New("websocket upgrade failed")
 )
 
 var (
 	upgrader = websocket.Upgrader{
 		ReadBufferSize:  wsBufferSize,
 		WriteBufferSize: wsBufferSize,
+		Error:           writeUpgradeProblem,
 		// Browsers that send a token subprotocol need one the server selects
 		Subprotocols: []string{api.WebSocketProtocol},
 		CheckOrigin: func(r *http.Request) bool {
@@ -143,10 +157,25 @@ func (c *Client) Close() {
 	})
 }
 
+// WriteHeader uses the underlying writer when Gin marked a failed hijack as written
+func (u *upgradeWriter) WriteHeader(status int) {
+	u.status = status
+	if u.Written() {
+		u.raw.WriteHeader(status)
+		return
+	}
+	u.ResponseWriter.WriteHeader(status)
+}
+
+// Status reports the upgrade response to Gin's access logger
+func (u *upgradeWriter) Status() int {
+	return cmp.Or(u.status, u.ResponseWriter.Status())
+}
+
 func (s *Server) handleWebSocket(c *gin.Context) {
 	HandleWebSocket(&WebSocketRequest{
 		Hub:     s.eventHub,
-		Writer:  c.Writer,
+		Writer:  prepareUpgradeWriter(c),
 		Request: c.Request,
 		State:   s.lookupSubscriptionState,
 		Register: func(c *Client) {
@@ -422,6 +451,36 @@ func (c *Client) sendPing() bool {
 func (s *clientSubscription) close() {
 	s.active.Store(false)
 	s.consumer.Close()
+}
+
+func writeUpgradeProblem(w http.ResponseWriter, _ *http.Request, status int, err error) {
+	w.Header().Set("Sec-WebSocket-Version", wsVersion)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	switch status {
+	case http.StatusBadRequest:
+		api.WriteProblem(w, api.NewTypedProblem(api.ProblemInvalid, err))
+	case http.StatusInternalServerError:
+		api.WriteProblem(w, api.NewTypedProblem(api.ProblemInternalError, ErrWebSocketUpgrade))
+	default:
+		api.WriteProblem(w, api.NewProblem(status, err.Error()))
+	}
+}
+
+func prepareUpgradeWriter(c *gin.Context) http.ResponseWriter {
+	u, ok := c.Writer.(responseUnwrapper)
+	if !ok {
+		return c.Writer
+	}
+	raw := u.Unwrap()
+	// Gin advertises Hijack even when the underlying writer lacks it
+	if _, ok := raw.(http.Hijacker); !ok {
+		return struct{ http.ResponseWriter }{ResponseWriter: c.Writer}
+	}
+	c.Writer = &upgradeWriter{
+		ResponseWriter: c.Writer,
+		raw:            raw,
+	}
+	return c.Writer
 }
 
 func newClientSubscription(

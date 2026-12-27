@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -28,6 +29,11 @@ type Server struct {
 	mu            sync.Mutex
 }
 
+var (
+	ErrHandlerPanic  = errors.New("internal server error")
+	ErrRouteNotFound = errors.New("route not found")
+)
+
 // NewServer creates a new HTTP API server
 func NewServer(eng *engine.Engine, hub *event.Hub, status ...StatusProvider) *Server {
 	s := &Server{
@@ -51,7 +57,10 @@ func (s *Server) SetupRoutes() *gin.Engine {
 	// Gin's request dump leaves callback paths and WebSocket credentials intact
 	router.Use(gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, _ any) {
 		slog.Error("HTTP handler panic", slog.String("stack", string(debug.Stack())))
-		c.AbortWithStatus(http.StatusInternalServerError)
+		c.Abort()
+		if !c.Writer.Written() {
+			writeProblem(c, api.ProblemInternalError, ErrHandlerPanic)
+		}
 	}))
 	router.Use(glog.SetLogger(
 		glog.WithLogger(func(c *gin.Context, l *slog.Logger) *slog.Logger {
@@ -62,6 +71,10 @@ func (s *Server) SetupRoutes() *gin.Engine {
 			return strings.HasPrefix(c.Request.URL.Path, "/callbacks/")
 		}),
 	))
+
+	router.NoRoute(func(c *gin.Context) {
+		api.WriteProblem(c.Writer, api.NewProblem(http.StatusNotFound, ErrRouteNotFound.Error()))
+	})
 
 	router.GET("/health", s.handleHealth)
 	router.GET("/ready", s.handleReady)

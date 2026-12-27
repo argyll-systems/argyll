@@ -1,8 +1,10 @@
 package server_test
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -38,12 +40,17 @@ type (
 	expiringAuth struct {
 		expires time.Time
 	}
+
+	failedHijacker struct {
+		http.ResponseWriter
+	}
 )
 
 const (
 	wsReadTimeout  = 500 * time.Millisecond
 	wsCloseTimeout = 200 * time.Millisecond
 	wsStateTimeout = 500 * time.Millisecond
+	wsVersion      = "13"
 )
 
 func TestSocket(t *testing.T) {
@@ -53,6 +60,67 @@ func TestSocket(t *testing.T) {
 	_ = env.Conn.SetReadDeadline(scheduler.Now().Add(100 * time.Millisecond))
 	_, _, err := env.Conn.ReadMessage()
 	assert.Error(t, err)
+}
+
+func TestUpgradeFailure(t *testing.T) {
+	router := server.NewServer(nil, nil).SetupRoutes()
+	for _, tc := range []struct {
+		name        string
+		method      string
+		status      int
+		problemType api.ProblemType
+		hijacker    bool
+	}{
+		{
+			name:        "unsupported method on the standalone handler",
+			method:      http.MethodPost,
+			status:      http.StatusMethodNotAllowed,
+			problemType: "about:blank",
+		},
+		{
+			name:        "writer lacks hijack support",
+			method:      http.MethodGet,
+			status:      http.StatusInternalServerError,
+			problemType: api.ProblemInternalError,
+		},
+		{
+			name:        "hijack returns an error",
+			method:      http.MethodGet,
+			status:      http.StatusInternalServerError,
+			problemType: api.ProblemInternalError,
+			hijacker:    true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, "/engine/ws", nil)
+			req.Header.Set("Connection", "Upgrade")
+			req.Header.Set("Upgrade", "websocket")
+			req.Header.Set("Sec-WebSocket-Version", wsVersion)
+			req.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+			w := httptest.NewRecorder()
+			switch {
+			case tc.method == http.MethodPost:
+				server.HandleWebSocket(&server.WebSocketRequest{
+					Writer:  w,
+					Request: req,
+				})
+			case tc.hijacker:
+				router.ServeHTTP(failedHijacker{ResponseWriter: w}, req)
+			default:
+				router.ServeHTTP(w, req)
+			}
+
+			assert.Equal(t, tc.status, w.Code)
+			assert.Equal(t, api.ProblemJSONContentType, w.Header().Get("Content-Type"))
+			p := problemOf(t, w)
+			assert.Equal(t, tc.problemType, p.Type)
+			assert.Equal(t, tc.status, p.Status)
+			assert.NotEmpty(t, p.Detail)
+			if tc.status == http.StatusInternalServerError {
+				assert.Equal(t, server.ErrWebSocketUpgrade.Error(), p.Detail)
+			}
+		})
+	}
 }
 
 func TestMalformedSubscription(t *testing.T) {
@@ -855,6 +923,11 @@ func (e *serverWebSocketEnv) Cleanup() {
 	if e.Server != nil {
 		e.Server.Close()
 	}
+}
+
+// Hijack simulates a connection that fails during the upgrade
+func (failedHijacker) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return nil, nil, http.ErrNotSupported
 }
 
 // Authenticate grants reader access until the configured expiry

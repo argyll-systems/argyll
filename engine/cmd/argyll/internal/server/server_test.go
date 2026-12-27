@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/argyll-systems/timebox/raft"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/argyll-systems/argyll/engine/cmd/argyll/internal/server"
@@ -179,6 +180,69 @@ func TestRaftReadiness(t *testing.T) {
 
 			assert.Equal(t, tc.status, w.Code)
 			assert.Equal(t, "follower", w.Header().Get("X-Argyll-Raft-State"))
+			if tc.status == http.StatusServiceUnavailable {
+				assert.Equal(t, api.ProblemJSONContentType, w.Header().Get("Content-Type"))
+				p := problemOf(t, w)
+				assert.Equal(t, api.ProblemUnavailable, p.Type)
+				assert.Equal(t, tc.status, p.Status)
+				assert.Equal(t, "waiting for persistence", p.Detail)
+			}
+		})
+	}
+}
+
+func TestHandlerPanic(t *testing.T) {
+	t.Run("reports an internal error", func(t *testing.T) {
+		srv := server.NewServer(nil, nil, func() map[string]any {
+			panic("private detail")
+		})
+		w := httptest.NewRecorder()
+		srv.SetupRoutes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
+
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+		assert.Equal(t, api.ProblemJSONContentType, w.Header().Get("Content-Type"))
+		var problem api.ProblemDetails
+		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
+		assert.Equal(t, api.ProblemInternalError, problem.Type)
+		assert.Equal(t, server.ErrHandlerPanic.Error(), problem.Detail)
+	})
+
+	t.Run("leaves a started response alone", func(t *testing.T) {
+		router := server.NewServer(nil, nil).SetupRoutes()
+		router.GET("/partial", func(c *gin.Context) {
+			c.String(http.StatusOK, "partial")
+			panic("late")
+		})
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/partial", nil))
+
+		assert.Equal(t, http.StatusOK, w.Code)
+		assert.Equal(t, "partial", w.Body.String())
+	})
+}
+
+func TestUnknownRoute(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		method string
+		path   string
+	}{
+		{name: "unknown path", method: http.MethodGet, path: "/engine/missing"},
+		{name: "unsupported method", method: http.MethodDelete, path: "/health"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			server.NewServer(nil, nil).SetupRoutes().ServeHTTP(
+				w, httptest.NewRequest(tc.method, tc.path, nil),
+			)
+
+			assert.Equal(t, http.StatusNotFound, w.Code)
+			assert.Equal(t, api.ProblemJSONContentType, w.Header().Get("Content-Type"))
+			var problem api.ProblemDetails
+			assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
+			assert.Equal(t, api.ProblemType("about:blank"), problem.Type)
+			assert.Equal(t, http.StatusNotFound, problem.Status)
+			assert.Equal(t, server.ErrRouteNotFound.Error(), problem.Detail)
 		})
 	}
 }
@@ -1881,6 +1945,12 @@ func TestSocketEndpoint(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Equal(t, wsVersion, w.Header().Get("Sec-WebSocket-Version"))
+		assert.Equal(t, api.ProblemJSONContentType, w.Header().Get("Content-Type"))
+		p := problemOf(t, w)
+		assert.Equal(t, api.ProblemInvalid, p.Type)
+		assert.Equal(t, w.Code, p.Status)
+		assert.NotEmpty(t, p.Detail)
 	})
 }
 

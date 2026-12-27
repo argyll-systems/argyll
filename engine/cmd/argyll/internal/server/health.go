@@ -34,7 +34,8 @@ const (
 )
 
 var (
-	ErrGetStepHealth = errors.New("failed to get step health")
+	ErrGetStepHealth       = errors.New("failed to get step health")
+	ErrAwaitingPersistence = errors.New("waiting for persistence")
 )
 
 // NewHealthChecker creates a health checker that periodically monitors HTTP Step service and agent
@@ -179,7 +180,7 @@ func (s *Server) handleReady(c *gin.Context) {
 	c.Header("X-Argyll-Raft-State", raftState(backend))
 	leader, _ := backend["leader_id"].(raft.ServerID)
 	if leader == "" {
-		c.Status(http.StatusServiceUnavailable)
+		writeProblem(c, api.ProblemUnavailable, ErrAwaitingPersistence)
 		return
 	}
 	c.Status(http.StatusOK)

@@ -117,6 +117,10 @@ paths:
               schema:
                 type: string
                 enum: [leader, candidate, follower, unknown]
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
 
   /engine:
     get:
@@ -1884,6 +1888,23 @@ paths:
       responses:
         "101":
           description: WebSocket connection established (protocol upgrade)
+        "400":
+          description: Invalid WebSocket handshake
+          headers:
+            Sec-WebSocket-Version:
+              schema:
+                type: string
+                example: "13"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "500":
+          description: The engine failed to upgrade the connection
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
 
 components:
   securitySchemes:
@@ -3713,6 +3734,8 @@ components:
         | `urn:argyll:problem:too-large` | 413 | The body exceeds the size limit |
         | `urn:argyll:problem:unavailable` | 503 | Retry the request shortly |
         | `urn:argyll:problem:internal-error` | 500 | The engine failed to serve the request |
+
+        A request that matches no route receives 404 with type `about:blank`.
       properties:
         type:
           type: string
