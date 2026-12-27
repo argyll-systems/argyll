@@ -142,6 +142,10 @@ func TestGoLiteralRejects(t *testing.T) {
 			value: make(chan int),
 			want:  generator.ErrUnsupportedGo,
 		},
+		"unsupported value inside a struct": {
+			value: api.AgentRequest{Inputs: api.Args{"bad": make(chan int)}},
+			want:  generator.ErrUnsupportedGo,
+		},
 		"function": {
 			value: func() {},
 			want:  generator.ErrUnsupportedGo,

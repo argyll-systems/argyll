@@ -18,23 +18,28 @@ type (
 
 	// Step defines a Step with its configuration, Attributes, and execution details
 	Step struct {
-		Script      *ScriptConfig  `json:"script,omitempty"`
-		Tags        Tags           `json:"tags,omitempty"`
-		Attributes  AttributeSpecs `json:"attributes"`
-		Predicate   *ScriptConfig  `json:"predicate,omitempty"`
-		WorkConfig  *WorkConfig    `json:"work_config,omitempty"`
-		HTTP        *HTTPConfig    `json:"http,omitempty"`
-		Flow        *FlowConfig    `json:"flow,omitempty"`
-		Agent       *AgentConfig   `json:"agent,omitempty"`
-		Type        StepType       `json:"type"`
-		ID          StepID         `json:"id"`
-		Name        Name           `json:"name"`
-		Description string         `json:"description,omitempty"`
-		Handling    Handling       `json:"handling,omitempty"`
+		StepBehavior
+		Tags        Tags   `json:"tags,omitempty"`
+		ID          StepID `json:"id"`
+		Name        Name   `json:"name"`
+		Description string `json:"description,omitempty"`
 
 		hashErr  error
 		hashVal  string
 		hashOnce sync.Once
+	}
+
+	// StepBehavior holds the fields that determine how a Step runs and what it memoizes
+	StepBehavior struct {
+		Flow       *FlowConfig    `json:"flow,omitempty"`
+		HTTP       *HTTPConfig    `json:"http,omitempty"`
+		Script     *ScriptConfig  `json:"script,omitempty"`
+		Agent      *AgentConfig   `json:"agent,omitempty"`
+		Predicate  *ScriptConfig  `json:"predicate,omitempty"`
+		WorkConfig *WorkConfig    `json:"work_config,omitempty"`
+		Type       StepType       `json:"type"`
+		Attributes AttributeSpecs `json:"attributes"`
+		Handling   Handling       `json:"handling,omitempty"`
 	}
 
 	// HTTPConfig configures HTTP-based Step execution
@@ -88,23 +93,6 @@ type (
 
 	// Tags holds optional Step metadata for discovery and grouping as a set of opaque strings
 	Tags Slice[string]
-
-	stepHash struct {
-		Flow       *FlowConfig   `json:"flow,omitempty"`
-		HTTP       *HTTPConfig   `json:"http,omitempty"`
-		Script     *ScriptConfig `json:"script,omitempty"`
-		Agent      *AgentConfig  `json:"agent,omitempty"`
-		Predicate  *ScriptConfig `json:"predicate,omitempty"`
-		WorkConfig *WorkConfig   `json:"work_config,omitempty"`
-		Type       StepType      `json:"type"`
-		Attributes []attrPair    `json:"attributes"`
-		Handling   Handling      `json:"handling"`
-	}
-
-	attrPair struct {
-		V *AttributeSpec `json:"v"`
-		K Name           `json:"k"`
-	}
 )
 
 const (
@@ -231,19 +219,11 @@ func (s *Step) ValidateStructure() error {
 // Copy returns a shallow copy of the Step without copying internal cache state
 func (s *Step) Copy() *Step {
 	return &Step{
-		Predicate:   s.Predicate,
-		HTTP:        s.HTTP,
-		Flow:        s.Flow,
-		Script:      s.Script,
-		Agent:       s.Agent,
-		WorkConfig:  s.WorkConfig,
-		Tags:        s.Tags,
-		ID:          s.ID,
-		Name:        s.Name,
-		Description: s.Description,
-		Type:        s.Type,
-		Handling:    s.Handling,
-		Attributes:  s.Attributes,
+		StepBehavior: s.StepBehavior,
+		Tags:         s.Tags,
+		ID:           s.ID,
+		Name:         s.Name,
+		Description:  s.Description,
 	}
 }
 
@@ -389,8 +369,7 @@ func (s *Step) Equal(other *Step) bool {
 	return sameIdentity && sameAction && sameWork && sameContent
 }
 
-// HashKey computes a deterministic SHA256 hash key of the functional parts of the Step definition.
-// Excludes ID, Name, and Tags (non-functional metadata)
+// HashKey returns the SHA-256 digest of the Step's behavior with defaults applied
 func (s *Step) HashKey() (string, error) {
 	s.hashOnce.Do(func() {
 		s.hashVal, s.hashErr = s.computeHashKey()
@@ -792,49 +771,37 @@ func (s *Step) filterAttributes(predicate func(*AttributeSpec) bool) []Name {
 }
 
 func (s *Step) computeHashKey() (string, error) {
-	names := make([]Name, 0, len(s.Attributes))
-	for n := range s.Attributes {
-		names = append(names, n)
+	h := s.StepBehavior
+	h.Handling = s.DefaultedHandling()
+	if len(h.Attributes) == 0 {
+		h.Attributes = nil
 	}
-	slices.Sort(names)
+	h.HTTP = s.HTTP.normalizeMethods()
 
-	attrs := make([]attrPair, len(names))
-	for i, n := range names {
-		attrs[i] = attrPair{
-			K: n,
-			V: s.Attributes[n],
-		}
-	}
-
-	var httpCfg *HTTPConfig
-	if s.HTTP != nil {
-		httpCfg = util.MutableCopy(s.HTTP)
-		httpCfg.Invoke.Method = s.HTTP.Invoke.DefaultedMethod()
-		if s.HTTP.Compensate != nil {
-			comp := util.MutableCopy(s.HTTP.Compensate)
-			comp.Method = s.HTTP.Compensate.DefaultedMethod()
-			httpCfg.Compensate = comp
-		}
-	}
-
-	h := stepHash{
-		Type:       s.Type,
-		Handling:   s.DefaultedHandling(),
-		Attributes: attrs,
-		HTTP:       httpCfg,
-		Script:     s.Script,
-		Agent:      s.Agent,
-		Flow:       s.Flow,
-		Predicate:  s.Predicate,
-		WorkConfig: s.WorkConfig,
-	}
-
-	data, err := json.Marshal(h)
+	data, err := json.Marshal(&h)
 	if err != nil {
 		return "", errors.Join(ErrMarshalStep, err)
 	}
 
-	return sha256Hex(string(data)), nil
+	return sha256Hex(data), nil
+}
+
+func (h *HTTPConfig) normalizeMethods() *HTTPConfig {
+	if h == nil {
+		return nil
+	}
+	needsCompMethod := h.Compensate != nil && h.Compensate.Method == ""
+	if h.Invoke.Method != "" && !needsCompMethod {
+		return h
+	}
+
+	cfg := util.MutableCopy(h)
+	cfg.Invoke.Method = h.Invoke.DefaultedMethod()
+	if needsCompMethod {
+		cfg.Compensate = util.MutableCopy(h.Compensate)
+		cfg.Compensate.Method = DefaultHTTPMethod
+	}
+	return cfg
 }
 
 func validateAction(act *HTTPAction) error {

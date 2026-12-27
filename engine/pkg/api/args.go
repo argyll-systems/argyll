@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"slices"
 )
 
 type (
@@ -17,11 +16,6 @@ type (
 
 	// Name is a string identifier for arguments and Attributes
 	Name string
-
-	argPair struct {
-		V any    `json:"v"`
-		K string `json:"k"`
-	}
 )
 
 var (
@@ -80,37 +74,19 @@ func (a Args) Apply(other Args) Args {
 	return Apply(a, other)
 }
 
-// HashKey computes a deterministic SHA256 hash key of the Args. Keys are sorted alphabetically to
-// ensure consistent hashing regardless of map iteration order. Returns hex string (64 chars) for
-// use as memo key
+// HashKey returns the SHA-256 digest of Args with JSON object keys in sorted order
 func (a Args) HashKey() (string, error) {
 	if len(a) == 0 {
-		return sha256Hex(""), nil
+		return sha256Hex(nil), nil
 	}
-
-	keys := make([]Name, 0, len(a))
-	for k := range a {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-
-	pairs := make([]argPair, len(keys))
-	for i, k := range keys {
-		pairs[i] = argPair{
-			K: string(k),
-			V: a[k],
-		}
-	}
-
-	data, err := json.Marshal(pairs)
+	data, err := json.Marshal(a)
 	if err != nil {
 		return "", errors.Join(ErrMarshalArgs, err)
 	}
-
-	return sha256Hex(string(data)), nil
+	return sha256Hex(data), nil
 }
 
-func sha256Hex(s string) string {
-	hash := sha256.Sum256([]byte(s))
+func sha256Hex(data []byte) string {
+	hash := sha256.Sum256(data)
 	return hex.EncodeToString(hash[:])
 }

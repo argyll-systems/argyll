@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
 
@@ -1280,6 +1281,18 @@ func TestStepWithDefaults(t *testing.T) {
 	})
 }
 
+// TestStepJSON checks that embedding StepBehavior keeps the Step JSON flat
+func TestStepJSON(t *testing.T) {
+	as := assert.New(t)
+	raw := `{"id":"a","name":"A","type":"service","attributes":{}}`
+	var st api.Step
+	as.NoError(json.Unmarshal([]byte(raw), &st))
+	as.Equal(api.StepTypeService, st.Type)
+	data, err := json.Marshal(&st)
+	as.NoError(err)
+	as.JSONEq(raw, string(data))
+}
+
 func TestStepCopy(t *testing.T) {
 	as := assert.New(t)
 
@@ -1627,6 +1640,61 @@ func TestStepHashKey(t *testing.T) {
 		as.NotEqual(h1, h2)
 	})
 
+	t.Run("cyclic_goals", func(t *testing.T) {
+		as := assert.New(t)
+		st := &api.Step{
+			Type: api.StepTypeFlow,
+			Flow: &api.FlowConfig{},
+		}
+		st.Flow.Goals.Else = &st.Flow.Goals
+		_, err := st.HashKey()
+		as.ErrorIs(err, api.ErrMarshalStep)
+	})
+
+	t.Run("default_http_methods", func(t *testing.T) {
+		st := &api.Step{
+			Type:     api.StepTypeService,
+			Handling: api.HandlingCompensated,
+			HTTP: &api.HTTPConfig{
+				Invoke:     api.HTTPAction{Method: api.DefaultHTTPMethod},
+				Compensate: &api.HTTPAction{Method: api.DefaultHTTPMethod},
+			},
+		}
+		want, err := st.HashKey()
+		assert.New(t).NoError(err)
+
+		for _, tc := range []struct {
+			name       string
+			invoke     string
+			compensate string
+			different  bool
+		}{
+			{name: "both_omitted"},
+			{name: "invoke_omitted", compensate: api.DefaultHTTPMethod},
+			{name: "compensate_omitted", invoke: api.DefaultHTTPMethod},
+			{name: "different_invoke", invoke: "PUT", different: true},
+			{name: "different_compensate", compensate: "DELETE", different: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				as := assert.New(t)
+				step := st.Copy()
+				step.HTTP = &api.HTTPConfig{
+					Invoke:     api.HTTPAction{Method: tc.invoke},
+					Compensate: &api.HTTPAction{Method: tc.compensate},
+				}
+				got, err := step.HashKey()
+				as.NoError(err)
+				as.Equal(tc.invoke, step.HTTP.Invoke.Method)
+				as.Equal(tc.compensate, step.HTTP.Compensate.Method)
+				if tc.different {
+					as.NotEqual(want, got)
+					return
+				}
+				as.Equal(want, got)
+			})
+		}
+	})
+
 	t.Run("different_http_configs", func(t *testing.T) {
 		s1 := &api.Step{
 			Type: api.StepTypeService,
@@ -1709,6 +1777,45 @@ func TestStepHashKey(t *testing.T) {
 		as.NoError(err)
 		as.NotEqual(h1, h2)
 	})
+
+	for _, tc := range []struct {
+		name  string
+		left  api.AttributeSpecs
+		right api.AttributeSpecs
+	}{
+		{
+			name:  "nil_and_empty_attributes",
+			right: api.AttributeSpecs{},
+		},
+		{
+			name: "attribute_order",
+			left: api.AttributeSpecs{
+				"in":  {Role: api.RoleRequired},
+				"out": {Role: api.RoleOutput},
+			},
+			right: api.AttributeSpecs{
+				"out": {Role: api.RoleOutput},
+				"in":  {Role: api.RoleRequired},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			as := assert.New(t)
+			left := &api.Step{
+				Type:       api.StepTypeService,
+				Attributes: tc.left,
+			}
+			right := &api.Step{
+				Type:       api.StepTypeService,
+				Attributes: tc.right,
+			}
+			h1, err := left.HashKey()
+			as.NoError(err)
+			h2, err := right.HashKey()
+			as.NoError(err)
+			as.Equal(h1, h2)
+		})
+	}
 
 	t.Run("includes_attributes", func(t *testing.T) {
 		s1 := &api.Step{

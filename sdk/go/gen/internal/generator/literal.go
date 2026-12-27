@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
 var (
@@ -98,6 +100,14 @@ func structParts(v reflect.Value) ([]string, error) {
 	for i := range v.NumField() {
 		f := v.Type().Field(i)
 		if !f.IsExported() || v.Field(i).IsZero() {
+			continue
+		}
+		if f.Anonymous && f.Type == reflect.TypeFor[api.StepBehavior]() {
+			promoted, err := structParts(v.Field(i))
+			if err != nil {
+				return nil, err
+			}
+			fields = append(fields, promoted...)
 			continue
 		}
 		val, err := literalOf(v.Field(i))

@@ -101,7 +101,7 @@ func (f *Feed) Version() string {
 		Attributes: slices.Sorted(slices.Values(f.Attributes)),
 		SpaceID:    f.SpaceID,
 	})
-	return sha256Hex(string(data))
+	return sha256Hex(data)
 }
 
 // SeedValue returns the parsed Seed

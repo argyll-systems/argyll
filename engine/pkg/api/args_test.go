@@ -1,6 +1,8 @@
 package api_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -186,10 +188,17 @@ func TestChaining(t *testing.T) {
 
 func TestHashKey(t *testing.T) {
 	t.Run("empty_args", func(t *testing.T) {
-		a := api.Args{}
-		h, err := a.HashKey()
-		assert.NoError(t, err)
-		assert.NotEmpty(t, h)
+		want := sha256.Sum256(nil)
+		for _, a := range []api.Args{nil, {}} {
+			got, err := a.HashKey()
+			assert.NoError(t, err)
+			assert.Equal(t, hex.EncodeToString(want[:]), got)
+		}
+	})
+
+	t.Run("unsupported_value", func(t *testing.T) {
+		_, err := api.Args{"bad": make(chan int)}.HashKey()
+		assert.ErrorIs(t, err, api.ErrMarshalArgs)
 	})
 
 	t.Run("single_arg", func(t *testing.T) {
@@ -248,15 +257,16 @@ func TestHashKey(t *testing.T) {
 		assert.NotEqual(t, h1, h2)
 	})
 
-	t.Run("nested_maps", func(t *testing.T) {
+	t.Run("sorted_keys_at_every_level", func(t *testing.T) {
 		a := api.Args{
-			"nested": map[string]any{
-				"inner": "value",
-			},
+			"z": 3,
+			"a": map[string]any{"y": 2, "b": 1},
 		}
-		h, err := a.HashKey()
+		want := sha256.Sum256([]byte(`{"a":{"b":1,"y":2},"z":3}`))
+
+		got, err := a.HashKey()
 		assert.NoError(t, err)
-		assert.NotEmpty(t, h)
+		assert.Equal(t, hex.EncodeToString(want[:]), got)
 	})
 }
 
