@@ -29,7 +29,7 @@ type (
 )
 
 func (s *Server) diffProposedSteps(
-	ctx context.Context, args diffProposedStepsArgs,
+	ctx context.Context, args diffProposedStepsInput,
 ) (any, error) {
 	steps, err := proposedSteps(args.Steps)
 	if err != nil {
@@ -57,7 +57,7 @@ func (s *Server) diffProposedSteps(
 }
 
 func (s *Server) applyProposedSteps(
-	ctx context.Context, args applyProposedStepsArgs,
+	ctx context.Context, args applyProposedStepsInput,
 ) (any, error) {
 	steps, err := proposedSteps(args.Steps)
 	if err != nil {

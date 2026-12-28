@@ -71,7 +71,7 @@ func (tx *flowTx) startContinuedWork(sid api.StepID, st *api.Step, started api.W
 	}
 	tx.OnSuccess(func(fl api.FlowState, _ []*timebox.Event) {
 		ex := fl.Executions[sid]
-		tx.executeStartedWork(st, ex.Inputs, fl.Metadata, started)
+		tx.newExecContext(st, ex.Inputs, fl.Metadata).executeWorkItems(started)
 	})
 	return nil
 }
@@ -125,7 +125,7 @@ func (tx *flowTx) handleRetry(sid api.StepID, tkn api.Token) error {
 	}
 
 	tx.OnSuccess(func(api.FlowState, []*timebox.Event) {
-		tx.executeStartedWork(st, inputs, meta, started)
+		tx.newExecContext(st, inputs, meta).executeWorkItems(started)
 	})
 	return nil
 }

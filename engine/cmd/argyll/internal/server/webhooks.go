@@ -35,7 +35,7 @@ func (s *Server) handleWebhook(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 	req, err := callbackRequest(c)
 	if err == nil {
-		err = builtins.Callback(s.engine, &req)
+		err = builtins.Callback(s.engine, req)
 	}
 	if err == nil {
 		c.Status(http.StatusOK)
@@ -63,8 +63,8 @@ func (s *Server) lookupIsFinal() bool {
 	return state == string(raft.StateLeader) || state == roleUnknown
 }
 
-func callbackRequest(c *gin.Context) (builtins.CallbackRequest, error) {
-	req := builtins.CallbackRequest{
+func callbackRequest(c *gin.Context) (*builtins.CallbackRequest, error) {
+	req := &builtins.CallbackRequest{
 		FlowStep: api.FlowStep{
 			FlowID: api.FlowID(c.Param(api.ParamFlowID)),
 			StepID: api.StepID(c.Param(api.ParamStepID)),
@@ -78,8 +78,7 @@ func callbackRequest(c *gin.Context) (builtins.CallbackRequest, error) {
 		return req, invalidCallback(err)
 	}
 	if req.Action == api.ActionAgent {
-		err := decodeAgentCallback(&req, body)
-		return req, err
+		return req, decodeAgentCallback(req, body)
 	}
 	if api.IsProblemJSON(c.GetHeader("Content-Type")) {
 		var problem api.ProblemDetails
@@ -106,9 +105,7 @@ func decodeAgentCallback(req *builtins.CallbackRequest, body []byte) error {
 	if (out.Outputs == nil) == (out.Problem == nil) {
 		return ErrInvalidAgentOutcome
 	}
-	req.Outputs = out.Outputs
-	req.Problem = out.Problem
-	req.Usage = out.Usage
+	req.AgentOutcome = out
 	return nil
 }
 

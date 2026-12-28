@@ -112,7 +112,12 @@ func TestAnalyzeServiceLandscape(t *testing.T) {
 
 	missing := payload["missing_attributes"].([]any)
 	assert.NotEmpty(t, missing)
-
+	for _, item := range missing {
+		attr := item.(map[string]any)
+		assert.NotEmpty(t, attr["service"])
+		assert.NotEmpty(t, attr["step_id"])
+		assert.NotEmpty(t, attr["attribute"])
+	}
 }
 
 func TestGenerateStepImplScript(t *testing.T) {
@@ -138,6 +143,8 @@ func TestGenerateStepImplScript(t *testing.T) {
 	err := json.Unmarshal([]byte(text), &payload)
 	assert.NoError(t, err)
 	assert.Equal(t, "script", payload["step_type"])
+	assert.Equal(t, []any{"customer_age"}, payload["inputs"])
+	assert.Equal(t, []any{"target_customer_age"}, payload["outputs"])
 
 	code := payload["code"].(string)
 	assert.Contains(t, code, "json.Unmarshal")
@@ -145,7 +152,7 @@ func TestGenerateStepImplScript(t *testing.T) {
 	assert.Contains(t, code, "Register")
 }
 
-func TestGenerateStepImplHTTPConfiguredStepPreservesType(t *testing.T) {
+func TestGenerateStepImplService(t *testing.T) {
 	c := newClient(t, mcp.NewServer("http://example", nil))
 	text := callToolText(t, c, "generate_step_impl", map[string]any{
 		"language": "go",
@@ -177,14 +184,12 @@ func TestGenerateStepImplHTTPConfiguredStepPreservesType(t *testing.T) {
 	assert.Contains(t, code, "Register")
 }
 
-func TestAnalyzeServiceLandscapeWithRegisteredSteps(t *testing.T) {
+func TestRegisteredServiceLandscape(t *testing.T) {
 	hc := &http.Client{
 		Transport: roundTripperFunc(
 			func(r *http.Request) (*http.Response, error) {
 				if r.URL.Path != "/engine/steps" || r.Method != http.MethodGet {
-					return jsonResponse(
-						http.StatusNotFound, []byte(`{"error":"not found"}`),
-					), nil
+					return jsonResponse(http.StatusNotFound, []byte(`{"error":"not found"}`)), nil
 				}
 				return jsonResponse(http.StatusOK, []byte(`{
 					"steps": [
@@ -214,7 +219,15 @@ func TestAnalyzeServiceLandscapeWithRegisteredSteps(t *testing.T) {
 	var payload map[string]any
 	err := json.Unmarshal([]byte(text), &payload)
 	assert.NoError(t, err)
-	assert.NotEmpty(t, payload["registered_steps"])
+	assert.Equal(t, []any{
+		map[string]any{
+			"id":       "lookup-customer-by-email",
+			"name":     "Lookup Customer By Email",
+			"source":   "existing",
+			"required": []any{"customer_email"},
+			"outputs":  []any{"customer_id"},
+		},
+	}, payload["registered_steps"])
 }
 
 func TestServiceAnalysisRejects(t *testing.T) {
@@ -236,7 +249,7 @@ func TestServiceAnalysisRejects(t *testing.T) {
 	}))
 }
 
-func TestAnalyzeServiceLandscapeNamesUntitledService(t *testing.T) {
+func TestUntitledServiceLandscape(t *testing.T) {
 	c := newClient(t, mcp.NewServer("http://example", nil))
 	text := callToolText(t, c, "analyze_service_landscape", map[string]any{
 		"services": []map[string]any{{
@@ -277,7 +290,7 @@ func TestGenerateStepImplPythonScript(t *testing.T) {
 	assert.Equal(t, "argyll", registration["script"].(map[string]any)["language"])
 }
 
-func TestGenerateStepImplRequiresScriptLanguage(t *testing.T) {
+func TestGenerateStepImplLanguage(t *testing.T) {
 	c := newClient(t, mcp.NewServer("http://example", nil))
 	text := callToolErrorText(t, c, "generate_step_impl", map[string]any{
 		"language": "python",

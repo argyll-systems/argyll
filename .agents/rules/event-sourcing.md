@@ -113,7 +113,7 @@ func (tx *flowTx) startContinuedWork(
     tx.OnSuccess(func(fl api.FlowState, _ []*timebox.Event) {
         // Execute work AFTER commit succeeds
         ex := fl.Executions[sid]
-        tx.executeStartedWork(st, ex.Inputs, fl.Metadata, started)
+        tx.newExecContext(st, ex.Inputs, fl.Metadata).executeWorkItems(started)
     })
     return nil
 }

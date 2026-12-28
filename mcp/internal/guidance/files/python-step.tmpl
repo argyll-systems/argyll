@@ -1,15 +1,15 @@
 import os
 
 from argyll import Client, StepContext
-{{ if .IsAsync }}from argyll import AsyncContext
+{{ if .Async }}from argyll import AsyncContext
 import threading
-{{ end }}{{ if .IsScript }}from argyll import ScriptConfig, ScriptLanguage
+{{ end }}{{ if .Script }}from argyll import ScriptConfig, ScriptLanguage
 {{ end }}
 client = Client(os.environ["ARGYLL_URL"])
-{{ if and (not .IsExternal) (not .IsScript) }}
+{{ if and (not .External) (not .Script) }}
 
 def invoke_step(ctx: StepContext, args: dict) -> dict:
-{{ if .IsAsync }}    async_ctx = AsyncContext(
+{{ if .Async }}    async_ctx = AsyncContext(
         context=ctx,
         webhook_url=ctx.metadata["webhook_url"],
     )
@@ -27,13 +27,13 @@ step = (
     client.new_step()
     .with_name({{ quoteName .StepName }}){{ range .Inputs }}
     .required({{ quoteName . }}){{ end }}{{ range .Outputs }}
-    .output({{ quoteName . }}){{ end }}{{ if .IsAsync }}
-    .with_async_invoke(){{ end }}{{ if .IsExternal }}
-{{ if .HasNonPostMethod }}    .with_method({{ quote .Method }}){{ end }}
-    .with_endpoint("https://step.example.com/step"){{ end }}{{ if .IsScript }}
+    .output({{ quoteName . }}){{ end }}{{ if .Async }}
+    .with_async_invoke(){{ end }}{{ if .External }}
+{{ if .NonPostMethod }}    .with_method({{ quote .Method }}){{ end }}
+    .with_endpoint("https://step.example.com/step"){{ end }}{{ if .Script }}
     .with_script(ScriptConfig(
         language=ScriptLanguage({{ quote .ScriptLanguage }}),
         source={{ quote .ScriptBody }},
     )){{ end }}
 )
-{{ if or .IsExternal .IsScript }}step.register(){{ else }}step.start(invoke_step){{ end }}
+{{ if or .External .Script }}step.register(){{ else }}step.start(invoke_step){{ end }}

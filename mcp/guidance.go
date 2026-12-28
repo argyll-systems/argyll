@@ -25,16 +25,10 @@ type (
 	}
 
 	stepTemplateData struct {
-		StepName         api.Name
-		Method           string
-		ScriptLanguage   string
-		ScriptBody       string
-		Inputs           []api.Name
-		Outputs          []api.Name
-		IsAsync          bool
-		IsExternal       bool
-		IsScript         bool
-		HasNonPostMethod bool
+		*sdkStepTemplateInput
+		Async         bool
+		Script        bool
+		NonPostMethod bool
 	}
 )
 
@@ -81,7 +75,7 @@ func (*Server) registerGuidance(reg *toolRegistry) {
 		Name:        "sdk_step_template",
 		Description: "Return a minimal Go or Python Argyll SDK Step implementation template",
 	}, func(_ context.Context, args sdkStepTemplateInput) (any, error) {
-		code, err := sdkStepTemplate(args)
+		code, err := sdkStepTemplate(&args)
 		if err != nil {
 			return nil, err
 		}
@@ -134,11 +128,7 @@ func addPrompt(srv *mcp.Server, p *mcp.Prompt, file string, argNames ...string) 
 	srv.AddPrompt(p, read)
 }
 
-func sdkStepTemplate(args sdkStepTemplateInput) (string, error) {
-	return renderStepTemplate(args, args.External)
-}
-
-func renderStepTemplate(args sdkStepTemplateInput, isExternal bool) (string, error) {
+func sdkStepTemplate(args *sdkStepTemplateInput) (string, error) {
 	lang := strings.ToLower(strings.TrimSpace(args.Language))
 	if lang != "go" && lang != "python" {
 		return "", errInvalidParams("language must be go or python")
@@ -179,7 +169,7 @@ func renderStepTemplate(args sdkStepTemplateInput, isExternal bool) (string, err
 		return "", errInvalidParams("method must be GET, POST, PUT, or DELETE")
 	}
 	if stepType == "script" {
-		if isExternal {
+		if args.External {
 			return "", errInvalidParams("external is only valid for service steps")
 		}
 		if args.ActionMode != nil {
@@ -190,20 +180,15 @@ func renderStepTemplate(args sdkStepTemplateInput, isExternal bool) (string, err
 		}
 		method = ""
 	}
-	if !isExternal && stepType != "script" && method != "POST" {
+	if !args.External && stepType != "script" && method != "POST" {
 		return "", errInvalidParams("SDK-hosted service templates require method POST")
 	}
+	args.Method = method
 	data := stepTemplateData{
-		StepName:         args.StepName,
-		ScriptLanguage:   args.ScriptLanguage,
-		ScriptBody:       args.ScriptBody,
-		Method:           method,
-		Inputs:           args.Inputs,
-		Outputs:          args.Outputs,
-		IsAsync:          actionMode == "async",
-		IsExternal:       isExternal,
-		IsScript:         stepType == "script",
-		HasNonPostMethod: method != "POST" && isExternal,
+		sdkStepTemplateInput: args,
+		Async:                actionMode == "async",
+		Script:               stepType == "script",
+		NonPostMethod:        method != "POST" && args.External,
 	}
 	if lang == "go" {
 		return guidance.RenderTemplate("go-step.tmpl", data)

@@ -26,8 +26,8 @@ import (
 
 type (
 	testServerEnv struct {
-		Server *server.Server
 		*helpers.TestEngineEnv
+		Server *server.Server
 	}
 
 	routeRole auth.Role
@@ -2167,6 +2167,7 @@ func TestStartFlowTooManyTags(t *testing.T) {
 	})
 }
 
+// Authenticate grants the role under test to the request
 func (r routeRole) Authenticate(*http.Request) (*auth.Principal, error) {
 	return &auth.Principal{Roles: []auth.Role{auth.Role(r)}}, nil
 }
@@ -2175,8 +2176,8 @@ func withTestServerEnv(t *testing.T, fn func(*testServerEnv)) {
 	t.Helper()
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		fn(&testServerEnv{
-			Server:        server.NewServer(env.Engine, env.EventHub),
 			TestEngineEnv: env,
+			Server:        server.NewServer(env.Engine, env.EventHub),
 		})
 	})
 }
@@ -2199,8 +2200,8 @@ func withServerEnvConfig(
 		next.Config = cfg
 		next.EventHub = eng.GetEventHub()
 		fn(&testServerEnv{
-			Server:        server.NewServer(eng, next.EventHub),
 			TestEngineEnv: next,
+			Server:        server.NewServer(eng, next.EventHub),
 		})
 	})
 }

@@ -1,11 +1,11 @@
 package main
 
 import (
-{{ if or .IsExternal .IsScript }}	"context"
+{{ if or .External .Script }}	"context"
 {{ end }}	"log"
 	"time"
 
-{{ if not .IsExternal }}	"github.com/argyll-systems/argyll/engine/pkg/api"
+{{ if not .External }}	"github.com/argyll-systems/argyll/engine/pkg/api"
 {{ end }}	"github.com/argyll-systems/argyll/sdk/go"
 )
 
@@ -14,9 +14,9 @@ func main() {
 		Name:    "ARGYLL_URL",
 		Default: argyll.DefaultURL,
 	}), 30*time.Second)
-{{ if and (not .IsExternal) (not .IsScript) }}
+{{ if and (not .External) (not .Script) }}
 	handler := func(ctx argyll.StepContext, args api.Args) (api.Args, error) {
-{{ if .IsAsync }}		asyncCtx, err := argyll.NewAsyncContext(ctx)
+{{ if .Async }}		asyncCtx, err := argyll.NewAsyncContext(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -34,15 +34,15 @@ func main() {
 {{ end }}	step := client.NewStep().
 		WithName({{ quoteName .StepName }}){{ range .Inputs }}.
 		Required({{ quoteName . }}){{ end }}{{ range .Outputs }}.
-		Output({{ quoteName . }}){{ end }}{{ if .IsAsync }}.
-		WithAsyncInvoke(){{ end }}{{ if .IsExternal }}.
-{{ if .HasNonPostMethod }}		WithMethod({{ quote .Method }}).
-{{ end }}		WithEndpoint("https://step.example.com/step"){{ end }}{{ if .IsScript }}.
+		Output({{ quoteName . }}){{ end }}{{ if .Async }}.
+		WithAsyncInvoke(){{ end }}{{ if .External }}.
+{{ if .NonPostMethod }}		WithMethod({{ quote .Method }}).
+{{ end }}		WithEndpoint("https://step.example.com/step"){{ end }}{{ if .Script }}.
 		WithScript(api.ScriptConfig{
 			Language: {{ quote .ScriptLanguage }},
 			Source:   {{ quote .ScriptBody }},
 		}){{ end }}
-{{ if or .IsExternal .IsScript }}	if err := step.Register(
+{{ if or .External .Script }}	if err := step.Register(
 		context.Background(),
 	); err != nil {
 {{ else }}	if err := step.Start(handler); err != nil {

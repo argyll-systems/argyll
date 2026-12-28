@@ -131,9 +131,9 @@ type (
 
 	// HealthResponse provides service health information
 	HealthResponse struct {
+		HealthState
 		Service string         `json:"service"`
 		Details map[string]any `json:"details,omitempty"`
-		HealthState
 	}
 
 	// MessageResponse contains a simple message string

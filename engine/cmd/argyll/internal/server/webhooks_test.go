@@ -23,7 +23,7 @@ import (
 
 const chargeAmount = 37
 
-func TestCompensationCallbackIsPhaseSpecific(t *testing.T) {
+func TestCompensationCallbackPhase(t *testing.T) {
 	withTestServerEnv(t, func(env *testServerEnv) {
 		fs, tkn := seedCompensatingWebhook(t, env, "comp-fail")
 		router := env.Server.SetupRoutes()
@@ -56,7 +56,7 @@ func TestCompensationCallbackIsPhaseSpecific(t *testing.T) {
 	})
 }
 
-func TestCompensationCallbackSucceedsWithoutBody(t *testing.T) {
+func TestCompensationCallbackNoBody(t *testing.T) {
 	withTestServerEnv(t, func(env *testServerEnv) {
 		fs, tkn := seedCompensatingWebhook(t, env, "comp-ok")
 		path := api.CallbackPath(fs, tkn, api.ActionCompensate, helpers.CallbackSecret)
@@ -172,8 +172,8 @@ func TestCallbackOrder(t *testing.T) {
 			})
 			defer e.Cleanup()
 			env := &testServerEnv{
-				Server:        server.NewServer(e.Engine, e.EventHub),
 				TestEngineEnv: e,
+				Server:        server.NewServer(e.Engine, e.EventHub),
 			}
 			charge := helpers.NewStepWithOutputs("charge", "amount")
 			charge.HTTP.Invoke.Mode = api.ActionModeAsync
@@ -386,10 +386,10 @@ func TestFollowerCallbackMiss(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		withState := func(state raft.State) *testServerEnv {
 			return &testServerEnv{
+				TestEngineEnv: env,
 				Server: server.NewServer(env.Engine, env.EventHub, func() map[string]any {
 					return map[string]any{"backend": map[string]any{"state": state}}
 				}),
-				TestEngineEnv: env,
 			}
 		}
 		follower := withState(raft.StateFollower)

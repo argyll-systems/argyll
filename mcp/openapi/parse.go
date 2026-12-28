@@ -16,28 +16,9 @@ import (
 )
 
 type (
-	opSpec struct {
-		ID          api.StepID
-		Method      string
-		Path        string
-		Endpoint    string
-		Summary     string
-		Description string
-		Entity      entityName
-		Inputs      []argSpec
-		Outputs     []argSpec
-	}
-
 	argSpec struct {
-		Name       api.Name
-		Service    string
-		Type       string
-		Location   string
-		Path       string
-		Schema     *SchemaFacts
-		Source     *openapi.SchemaRef
-		Confidence string
-		Required   bool
+		Arg
+		Source *openapi.SchemaRef
 	}
 
 	opPair struct {
@@ -55,8 +36,8 @@ var (
 	ErrInvalidParams = errors.New("invalid params")
 )
 
-func parseDoc(args Args) (*openapi.T, error) {
-	data, err := specBytes(args)
+func parseDoc(src Document) (*openapi.T, error) {
+	data, err := specBytes(src)
 	if err != nil {
 		return nil, err
 	}
@@ -73,26 +54,30 @@ func parseDoc(args Args) (*openapi.T, error) {
 	return doc, nil
 }
 
-func specBytes(args Args) ([]byte, error) {
-	if args.Spec != nil {
-		data, err := json.Marshal(args.Spec)
+func specBytes(src Document) ([]byte, error) {
+	if src.Spec != nil {
+		data, err := json.Marshal(src.Spec)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrInvalidParams, err)
 		}
 		return data, nil
 	}
-	if strings.TrimSpace(args.SpecText) == "" {
+	if strings.TrimSpace(src.SpecText) == "" {
 		return nil, fmt.Errorf("%w: spec_text or spec is required", ErrInvalidParams)
 	}
-	return []byte(args.SpecText), nil
+	return []byte(src.SpecText), nil
 }
 
-func collectOperations(doc *openapi.T) []opSpec {
+func collectOperations(doc *openapi.T) []Operation {
+	ops := []Operation{}
 	if doc.Paths == nil {
-		return nil
+		return ops
 	}
 
-	var ops []opSpec
+	var components openapi.Schemas
+	if doc.Components != nil {
+		components = doc.Components.Schemas
+	}
 	baseURL := resolveBaseURL(doc)
 	for path, item := range doc.Paths.Map() {
 		if item == nil {
@@ -115,21 +100,24 @@ func collectOperations(doc *openapi.T) []opSpec {
 			if summary == "" {
 				summary = humanizeID(id)
 			}
-			ops = append(ops, opSpec{
+			op := Operation{
 				ID:          id,
 				Method:      pair.Method,
 				Path:        path,
 				Endpoint:    baseURL + pathWithQueryArgs(path, inputs),
 				Summary:     summary,
 				Description: pair.Op.Description,
-				Entity:      entity,
-				Inputs:      dedupeArgs(inputs),
-				Outputs:     dedupeArgs(outputs),
-			})
+				Entity:      string(entity),
+				Inputs:      payloadArgs(dedupeArgs(inputs), components),
+				Outputs:     payloadArgs(dedupeArgs(outputs), components),
+			}
+			op.Rationale = opRationale(&op)
+			op.Ambiguities = opAmbiguities(&op)
+			ops = append(ops, op)
 		}
 	}
 
-	slices.SortFunc(ops, func(a, b opSpec) int {
+	slices.SortFunc(ops, func(a, b Operation) int {
 		if cmp := strings.Compare(a.Path, b.Path); cmp != 0 {
 			return cmp
 		}
@@ -154,7 +142,7 @@ func pathWithQueryArgs(path string, inputs []argSpec) string {
 		if i != 0 {
 			b.WriteByte('&')
 		}
-		name := serviceNameForArg(arg)
+		name := serviceNameForArg(&arg)
 		b.WriteString(url.QueryEscape(name))
 		b.WriteString("={")
 		b.WriteString(name)
@@ -171,12 +159,12 @@ func queryArgs(inputs []argSpec) []argSpec {
 		}
 	}
 	slices.SortFunc(res, func(a, b argSpec) int {
-		return strings.Compare(serviceNameForArg(a), serviceNameForArg(b))
+		return strings.Compare(serviceNameForArg(&a), serviceNameForArg(&b))
 	})
 	return res
 }
 
-func serviceNameForArg(arg argSpec) string {
+func serviceNameForArg(arg *argSpec) string {
 	if arg.Service != "" {
 		return arg.Service
 	}

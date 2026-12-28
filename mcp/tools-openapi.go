@@ -12,9 +12,9 @@ import (
 )
 
 func (s *Server) analyzeOpenAPIContract(
-	ctx context.Context, args openapi.Args,
+	ctx context.Context, args openapi.ContractInput,
 ) (any, error) {
-	existing, warnings := s.collectExistingSteps(ctx, args)
+	existing, warnings := s.collectExistingSteps(ctx, args.StepSelection)
 	payload, err := openapi.AnalyzeContract(args, existing, warnings)
 	if err != nil {
 		return nil, err
@@ -23,7 +23,7 @@ func (s *Server) analyzeOpenAPIContract(
 }
 
 func (s *Server) collectExistingSteps(
-	ctx context.Context, args openapi.Args,
+	ctx context.Context, args openapi.StepSelection,
 ) ([]openapi.Step, []string) {
 	res := normalizeExisting(args.ExistingSteps)
 	if args.IncludeRegistered != nil && !*args.IncludeRegistered {

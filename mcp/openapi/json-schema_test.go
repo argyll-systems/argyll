@@ -48,7 +48,7 @@ components:
 `
 
 func TestJSONSchema(t *testing.T) {
-	res, err := openapi.AnalyzeContract(openapi.Args{SpecText: catalogSpec}, nil, nil)
+	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: catalogSpec}, nil, nil)
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -77,7 +77,7 @@ func TestJSONSchema(t *testing.T) {
 }
 
 func TestJSONSchemaConversion(t *testing.T) {
-	res, err := openapi.AnalyzeContract(openapi.Args{SpecText: nodesSpec}, nil, nil)
+	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: nodesSpec}, nil, nil)
 	if !assert.NoError(t, err) || !assert.Len(t, res.Operations, 1) {
 		return
 	}

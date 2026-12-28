@@ -25,13 +25,18 @@ type (
 	// Feed folds settled values of its output Attributes from every Flow into one Catalog-wide
 	// value that Steps read as an input
 	Feed struct {
-		Fold        *ScriptConfig `json:"fold"`
-		ID          FeedID        `json:"id"`
-		Name        Name          `json:"name"`
-		Description string        `json:"description,omitempty"`
-		Seed        string        `json:"seed"`
-		Attributes  Slice[Name]   `json:"attributes"`
-		SpaceID     SpaceID       `json:"space_id,omitempty"`
+		FeedBehavior
+		ID          FeedID  `json:"id"`
+		Name        Name    `json:"name"`
+		Description string  `json:"description,omitempty"`
+		SpaceID     SpaceID `json:"space_id,omitempty"`
+	}
+
+	// FeedBehavior defines how a Feed computes its value within its Space
+	FeedBehavior struct {
+		Fold       *ScriptConfig `json:"fold"`
+		Seed       string        `json:"seed"`
+		Attributes Slice[Name]   `json:"attributes"`
 	}
 
 	// FeedValues holds Feed values captured when a plan is created
@@ -40,11 +45,10 @@ type (
 	// FeedID uniquely identifies a Feed
 	FeedID string
 
-	feedHash struct {
-		Fold       *ScriptConfig `json:"fold"`
-		Seed       string        `json:"seed"`
-		Attributes []Name        `json:"attributes"`
-		SpaceID    SpaceID       `json:"space_id"`
+	// Persisted versions include space_id even when the public JSON omits it
+	feedVersionKey struct {
+		FeedBehavior
+		SpaceID SpaceID `json:"space_id"`
 	}
 )
 
@@ -94,13 +98,12 @@ func (f *Feed) Equal(other *Feed) bool {
 // Version hashes the Seed, Fold, Attributes, and Space of a definition. The Attributes are sorted,
 // so their order never starts a new value
 func (f *Feed) Version() string {
-	// The hash holds only strings, which always marshal
-	data, _ := json.Marshal(feedHash{
-		Seed:       f.Seed,
-		Fold:       f.Fold,
-		Attributes: slices.Sorted(slices.Values(f.Attributes)),
-		SpaceID:    f.SpaceID,
-	})
+	key := feedVersionKey{
+		FeedBehavior: f.FeedBehavior,
+		SpaceID:      f.SpaceID,
+	}
+	key.Attributes = slices.Sorted(slices.Values(key.Attributes))
+	data, _ := json.Marshal(&key)
 	return sha256Hex(data)
 }
 

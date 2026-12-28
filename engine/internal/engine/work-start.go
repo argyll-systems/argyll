@@ -17,14 +17,13 @@ import (
 type (
 	// ExecContext holds the context for a single Step execution
 	ExecContext struct {
-		engine  *Engine
-		step    *api.Step
-		inputs  api.Args
-		meta    api.Metadata
-		schemas api.Schemas
-		secrets map[api.Token]string
-		flowID  api.FlowID
-		stepID  api.StepID
+		engine   *Engine
+		step     *api.Step
+		inputs   api.Args
+		meta     api.Metadata
+		schemas  api.Schemas
+		secrets  map[api.Token]string
+		flowStep api.FlowStep
 	}
 
 	// MultiArgs maps Attribute names to value arrays for parallel execution
@@ -42,12 +41,12 @@ var (
 
 // FlowID returns the ID of the Flow the Step runs in
 func (e *ExecContext) FlowID() api.FlowID {
-	return e.flowID
+	return e.flowStep.FlowID
 }
 
 // StepID returns the ID of the executing Step
 func (e *ExecContext) StepID() api.StepID {
-	return e.stepID
+	return e.flowStep.StepID
 }
 
 // Metadata returns the metadata sent with each invocation
@@ -62,7 +61,7 @@ func (e *ExecContext) Schemas() api.Schemas {
 
 // UpdateHealth records the Step's health along with what caused it
 func (e *ExecContext) UpdateHealth(s api.HealthStatus, cause error) error {
-	return e.engine.UpdateStepHealth(e.stepID, s, errorText(cause))
+	return e.engine.UpdateStepHealth(e.flowStep.StepID, s, errorText(cause))
 }
 
 // CallbackSecret returns the secret that authorizes callbacks for a Work Item
@@ -70,20 +69,19 @@ func (e *ExecContext) CallbackSecret(tkn api.Token) string {
 	return e.secrets[tkn]
 }
 
-func (tx *flowTx) executeStartedWork(
-	st *api.Step, inputs api.Args, meta api.Metadata, items api.WorkItems,
-) {
-	execCtx := &ExecContext{
-		engine:  tx.Engine,
-		flowID:  tx.flowID,
-		stepID:  st.ID,
+func (tx *flowTx) newExecContext(st *api.Step, inputs api.Args, meta api.Metadata) *ExecContext {
+	return &ExecContext{
+		engine: tx.Engine,
+		flowStep: api.FlowStep{
+			FlowID: tx.flowID,
+			StepID: st.ID,
+		},
 		step:    st,
 		inputs:  inputs,
 		meta:    meta,
 		schemas: tx.Value().Plan.Schemas,
 		secrets: tx.secrets,
 	}
-	execCtx.executeWorkItems(items)
 }
 
 func (e *ExecContext) executeWorkItems(items api.WorkItems) {
@@ -92,21 +90,14 @@ func (e *ExecContext) executeWorkItems(items api.WorkItems) {
 			continue
 		}
 
-		go e.performWorkItem(tkn, work)
+		go e.performWorkItem(tkn, &work)
 	}
 }
 
-func (e *ExecContext) performWorkItem(tkn api.Token, work api.WorkState) {
+func (e *ExecContext) performWorkItem(tkn api.Token, work *api.WorkState) {
 	inputs := e.inputs.Apply(work.Inputs)
 	if err := e.performWork(inputs, tkn); err != nil {
 		settleFailure(workRuntime{e}, tkn, err)
-	}
-}
-
-func (e *ExecContext) flowStep() api.FlowStep {
-	return api.FlowStep{
-		FlowID: e.flowID,
-		StepID: e.stepID,
 	}
 }
 

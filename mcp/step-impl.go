@@ -13,28 +13,25 @@ import (
 
 type (
 	stepImplResult struct {
+		stepAttributeNames
 		StepName            api.Name       `json:"step_name"`
 		StepType            api.StepType   `json:"step_type"`
 		ActionMode          api.ActionMode `json:"action_mode,omitempty"`
 		Method              string         `json:"method"`
 		Code                string         `json:"code"`
-		Inputs              []api.Name     `json:"inputs"`
-		Outputs             []api.Name     `json:"outputs"`
 		ImplementationNotes []string       `json:"implementation_notes"`
 		Registration        *api.Step      `json:"registration"`
 	}
 
-	stepNames struct {
-		inputs  []api.Name
-		outputs []api.Name
+	stepAttributeNames struct {
+		Inputs  []api.Name `json:"inputs"`
+		Outputs []api.Name `json:"outputs"`
 	}
 )
 
 const registrationLiteralWidth = 90
 
-func (*Server) generateStepImpl(
-	_ context.Context, args generateStepImplArgs,
-) (any, error) {
+func (*Server) generateStepImpl(_ context.Context, args generateStepImplInput) (any, error) {
 	if len(args.Step) == 0 {
 		return nil, errInvalidParams("step is required")
 	}
@@ -78,30 +75,29 @@ func (*Server) generateStepImpl(
 	}
 
 	return stepImplResult{
+		stepAttributeNames:  names,
 		StepName:            st.Name,
 		StepType:            st.Type,
 		ActionMode:          actionMode,
 		Method:              method,
-		Inputs:              names.inputs,
-		Outputs:             names.outputs,
 		ImplementationNotes: stepImplNotes(st.HTTP != nil, method, names),
 		Code:                code,
 		Registration:        &st,
 	}, nil
 }
 
-func stepIO(st *api.Step) stepNames {
-	var res stepNames
+func stepIO(st *api.Step) stepAttributeNames {
+	var res stepAttributeNames
 	for name, attr := range st.Attributes {
 		switch attr.Role {
 		case api.RoleRequired, api.RoleOptional:
-			res.inputs = append(res.inputs, name)
+			res.Inputs = append(res.Inputs, name)
 		case api.RoleOutput:
-			res.outputs = append(res.outputs, name)
+			res.Outputs = append(res.Outputs, name)
 		}
 	}
-	slices.Sort(res.inputs)
-	slices.Sort(res.outputs)
+	slices.Sort(res.Inputs)
+	slices.Sort(res.Outputs)
 	return res
 }
 
@@ -120,7 +116,7 @@ func registrationChunks(raw string) []string {
 	return append(chunks, chunk)
 }
 
-func stepImplNotes(isExternal bool, method string, names stepNames) []string {
+func stepImplNotes(external bool, method string, names stepAttributeNames) []string {
 	res := []string{
 		"This is registration code preserving the supplied Step, not a service implementation. " +
 			"Implement and deploy the configured endpoints before registering service Steps. " +
@@ -128,7 +124,7 @@ func stepImplNotes(isExternal bool, method string, names stepNames) []string {
 		"The registration is unchanged, including omitted fields; the engine validates it. " +
 			"Go SDK registration can update an existing Step; Python sends a create request",
 	}
-	if isExternal {
+	if external {
 		res = append(
 			res,
 			"Use the service contract already embedded in the proposed Step instead of inventing "+
@@ -142,10 +138,10 @@ func stepImplNotes(isExternal bool, method string, names stepNames) []string {
 				"carefully.",
 		)
 	}
-	if len(names.inputs) == 0 {
+	if len(names.Inputs) == 0 {
 		res = append(res, "This draft has no inputs; verify that.")
 	}
-	if len(names.outputs) == 0 {
+	if len(names.Outputs) == 0 {
 		res = append(res, "This draft has no outputs; verify that.")
 	}
 	return res

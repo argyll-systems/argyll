@@ -1,31 +1,34 @@
 package openapi
 
 import (
-	openapi "github.com/getkin/kin-openapi/openapi3"
-
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/mcp/openapi/argyll"
+	"github.com/argyll-systems/argyll/mcp/openapi/handoff"
 )
 
 type (
-	// Args supplies an OpenAPI document and the Steps to compare it with
-	Args struct {
-		Spec              map[string]any `json:"spec,omitempty" jsonschema:"OpenAPI object"`
+	// ContractInput supplies an OpenAPI document and the Steps to compare it with
+	ContractInput struct {
+		Document
+		StepSelection
+	}
+
+	// Document supplies an OpenAPI document as an object or text
+	Document struct {
+		Spec     map[string]any `json:"spec,omitempty" jsonschema:"OpenAPI object"`
+		SpecText string         `json:"spec_text,omitempty" jsonschema:"OpenAPI text"`
+	}
+
+	// StepSelection identifies the Steps to compare with an OpenAPI document
+	StepSelection struct {
 		ExistingSteps     map[string]any `json:"existing_steps,omitempty" jsonschema:"Steps by ID"`
 		IncludeRegistered *bool          `json:"include_registered,omitempty"`
-		SpecText          string         `json:"spec_text,omitempty" jsonschema:"OpenAPI text"`
 	}
 
 	// Step summarizes an existing Step for the analysis
 	Step struct {
-		ID       api.StepID
-		Name     api.Name
-		Source   string
-		Method   string
-		Path     string
-		Required []api.Name
-		Optional []api.Name
-		Outputs  []api.Name
+		RegisteredStep
+		Method string
 	}
 
 	// Info identifies the analyzed API
@@ -96,55 +99,45 @@ type (
 
 	// Result holds the facts extracted from an OpenAPI document
 	Result struct {
+		handoffInput
+		Mode        string   `json:"mode,omitempty"`
+		BaseURL     string   `json:"base_url,omitempty"`
+		LLMHandoff  string   `json:"llm_handoff_prompt,omitempty"`
+		Ambiguities []string `json:"ambiguities,omitempty"`
+		Warnings    []string `json:"warnings,omitempty"`
+	}
+
+	handoffInput struct {
 		Info          Info             `json:"info"`
-		Mode          string           `json:"mode,omitempty"`
-		BaseURL       string           `json:"base_url,omitempty"`
-		LLMHandoff    string           `json:"llm_handoff_prompt,omitempty"`
 		ExistingSteps []RegisteredStep `json:"existing_steps,omitempty"`
 		Operations    []Operation      `json:"operations,omitempty"`
-		Ambiguities   []string         `json:"ambiguities,omitempty"`
-		Warnings      []string         `json:"warnings,omitempty"`
 		Capabilities  Capabilities     `json:"argyll_capabilities"`
 	}
 )
 
 // AnalyzeContract extracts neutral contract facts from an OpenAPI document
-func AnalyzeContract(args Args, existing []Step, warnings []string) (Result, error) {
-	doc, err := parseDoc(args)
+func AnalyzeContract(in ContractInput, existing []Step, warnings []string) (Result, error) {
+	doc, err := parseDoc(in.Document)
 	if err != nil {
 		return Result{}, err
 	}
 
-	ops := collectOperations(doc)
-	var ambiguities []string
-	for _, op := range ops {
-		ambiguities = append(ambiguities, opAmbiguities(op)...)
-	}
-	info := infoPayload(doc)
-	existingPayload := existingStepsPayload(existing)
-	var components openapi.Schemas
-	if doc.Components != nil {
-		components = doc.Components.Schemas
-	}
-	operations := operationsPayload(ops, components)
-	capabilities := argyll.Defaults()
-
-	return Result{
-		Capabilities:  capabilities,
+	res := Result{
 		Mode:          "contract",
-		Info:          info,
+		Info:          infoPayload(doc),
 		BaseURL:       resolveBaseURL(doc),
 		Warnings:      warnings,
-		Ambiguities:   uniqueStrings(ambiguities),
-		Operations:    operations,
-		ExistingSteps: existingPayload,
-		LLMHandoff: llmHandoffPrompt(handoffInput{
-			Info:          info,
-			Capabilities:  capabilities,
-			Operations:    operations,
-			ExistingSteps: existingPayload,
-		}),
-	}, nil
+		Operations:    collectOperations(doc),
+		ExistingSteps: existingStepsPayload(existing),
+		Capabilities:  argyll.Defaults(),
+	}
+	var ambiguities []string
+	for _, op := range res.Operations {
+		ambiguities = append(ambiguities, op.Ambiguities...)
+	}
+	res.Ambiguities = uniqueStrings(ambiguities)
+	res.LLMHandoff = handoff.Prompt(&res.handoffInput)
+	return res, nil
 }
 
 func coalesceType(s string) string {

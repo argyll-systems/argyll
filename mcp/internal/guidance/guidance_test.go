@@ -23,16 +23,16 @@ func TestRead(t *testing.T) {
 
 func TestRenderTemplate(t *testing.T) {
 	code, err := guidance.RenderTemplate("go-step.tmpl", struct {
-		StepName         api.Name
-		Method           string
-		ScriptLanguage   string
-		ScriptBody       string
-		Inputs           []api.Name
-		Outputs          []api.Name
-		IsAsync          bool
-		IsExternal       bool
-		IsScript         bool
-		HasNonPostMethod bool
+		StepName       api.Name
+		Method         string
+		ScriptLanguage string
+		ScriptBody     string
+		Inputs         []api.Name
+		Outputs        []api.Name
+		Async          bool
+		External       bool
+		Script         bool
+		NonPostMethod  bool
 	}{
 		StepName: "example-step",
 		Method:   "POST",

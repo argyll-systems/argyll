@@ -11,13 +11,9 @@ import (
 
 type (
 	serviceNode struct {
+		openapi.RegisteredStep
 		Types   map[api.Name]string
 		Service string
-		ID      api.StepID
-		Name    api.Name
-		Source  string
-		Inputs  []api.Name
-		Outputs []api.Name
 	}
 
 	catalogStep struct {
@@ -40,34 +36,24 @@ type (
 	}
 
 	missingAttr struct {
-		Service    string     `json:"service"`
-		StepID     api.StepID `json:"step_id"`
-		StepName   api.Name   `json:"step_name"`
-		Attribute  api.Name   `json:"attribute"`
-		Type       string     `json:"type,omitempty"`
-		Kind       string     `json:"kind"`
-		Confidence string     `json:"confidence"`
+		missingAttrKey
+		StepName   api.Name `json:"step_name"`
+		Type       string   `json:"type,omitempty"`
+		Kind       string   `json:"kind"`
+		Confidence string   `json:"confidence"`
 	}
 
 	missingAttrKey struct {
-		Service   string
-		StepID    api.StepID
-		Attribute api.Name
+		Service   string     `json:"service"`
+		StepID    api.StepID `json:"step_id"`
+		Attribute api.Name   `json:"attribute"`
 	}
 )
 
 func existingCatalogPayload(steps []openapi.Step) []catalogStep {
 	res := make([]catalogStep, 0, len(steps))
 	for _, st := range steps {
-		res = append(res, catalogStep{
-			ID:       st.ID,
-			Name:     st.Name,
-			Source:   st.Source,
-			Path:     st.Path,
-			Required: st.Required,
-			Optional: st.Optional,
-			Outputs:  st.Outputs,
-		})
+		res = append(res, catalogStep(st.RegisteredStep))
 	}
 	return res
 }
@@ -76,62 +62,34 @@ func landscapeNodes(existing []openapi.Step) []serviceNode {
 	nodes := make([]serviceNode, 0, len(existing))
 	for _, st := range existing {
 		nodes = append(nodes, serviceNode{
-			Service: "registered",
-			ID:      st.ID,
-			Name:    st.Name,
-			Source:  st.Source,
-			Inputs:  slices.Clone(st.Required),
-			Outputs: slices.Clone(st.Outputs),
+			RegisteredStep: st.RegisteredStep,
+			Service:        "registered",
 		})
 	}
 	return nodes
 }
 
-func serviceNodes(name string, spec openapi.Result) []serviceNode {
-	nodes := make([]serviceNode, 0, len(spec.Operations))
-	for _, op := range spec.Operations {
-		io := operationIO(op)
-		nodes = append(nodes, serviceNode{
-			Service: name,
-			ID:      op.ID,
-			Name:    api.Name(op.Summary),
-			Source:  "contract",
-			Inputs:  io.inputs,
-			Outputs: io.outputs,
-			Types:   io.types,
-		})
+func operationNode(service string, op *openapi.Operation) serviceNode {
+	node := serviceNode{
+		Service: service,
+		ID:      op.ID,
+		Name:    api.Name(op.Summary),
+		Source:  "contract",
+		Types:   map[api.Name]string{},
 	}
-	return nodes
-}
-
-type operationIORes struct {
-	inputs  []api.Name
-	outputs []api.Name
-	types   map[api.Name]string
-}
-
-func operationIO(op openapi.Operation) operationIORes {
-	res := map[api.Name]string{}
-	var inputs []api.Name
-	var outputs []api.Name
 	for _, arg := range op.Inputs {
-		if !arg.Required {
-			continue
+		if arg.Required {
+			node.Required = append(node.Required, arg.Name)
+			node.Types[arg.Name] = coalesceType(arg.Type)
 		}
-		inputs = append(inputs, arg.Name)
-		res[arg.Name] = coalesceType(arg.Type)
 	}
 	for _, arg := range op.Outputs {
-		outputs = append(outputs, arg.Name)
-		res[arg.Name] = coalesceType(arg.Type)
+		node.Outputs = append(node.Outputs, arg.Name)
+		node.Types[arg.Name] = coalesceType(arg.Type)
 	}
-	slices.Sort(inputs)
-	slices.Sort(outputs)
-	return operationIORes{
-		inputs:  inputs,
-		outputs: outputs,
-		types:   res,
-	}
+	slices.Sort(node.Required)
+	slices.Sort(node.Outputs)
+	return node
 }
 
 func relationships(nodes []serviceNode) []relationship {
@@ -141,7 +99,7 @@ func relationships(nodes []serviceNode) []relationship {
 			if src.ID == dst.ID || src.Service == dst.Service {
 				continue
 			}
-			attrs := sharedStrings(src.Outputs, dst.Inputs)
+			attrs := sharedStrings(src.Outputs, dst.Required)
 			if len(attrs) == 0 {
 				continue
 			}
@@ -172,7 +130,7 @@ func missingAttributes(nodes []serviceNode) []missingAttr {
 	seen := util.Set[missingAttrKey]{}
 	var res []missingAttr
 	for _, node := range nodes {
-		for _, in := range node.Inputs {
+		for _, in := range node.Required {
 			if _, ok := provided[in]; ok {
 				continue
 			}
@@ -186,13 +144,11 @@ func missingAttributes(nodes []serviceNode) []missingAttr {
 			}
 			seen.Add(key)
 			res = append(res, missingAttr{
-				Service:    node.Service,
-				StepID:     node.ID,
-				StepName:   node.Name,
-				Attribute:  in,
-				Type:       node.Types[in],
-				Kind:       "unprovided_required_input",
-				Confidence: "high",
+				missingAttrKey: key,
+				StepName:       node.Name,
+				Type:           node.Types[in],
+				Kind:           "unprovided_required_input",
+				Confidence:     "high",
 			})
 		}
 	}

@@ -132,7 +132,7 @@ func (tx *flowTx) settleStep(sid api.StepID) error {
 	fl := tx.Value()
 	ex := fl.Executions[sid]
 	if policy.StepFailed(ex.Status) {
-		err := tx.startPendingCompensations(fl.Plan.Steps[sid], ex)
+		err := tx.startPendingCompensations(fl.Plan.Steps[sid], &ex)
 		if err != nil {
 			return err
 		}

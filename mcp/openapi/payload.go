@@ -8,79 +8,35 @@ import (
 	openapi "github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
-	"github.com/argyll-systems/argyll/mcp/openapi/handoff"
 )
 
-type (
-	handoffInput struct {
-		Info          Info
-		ExistingSteps []RegisteredStep
-		Operations    []Operation
-		Capabilities  Capabilities
-	}
+type argKey struct {
+	Name     api.Name
+	Location string
+}
 
-	argKey struct {
-		Name     api.Name
-		Location string
-	}
-)
-
-func (a argSpec) preferredOver(prev argSpec) bool {
+func (a *argSpec) preferredOver(prev *argSpec) bool {
 	if !prev.Required && a.Required {
 		return true
 	}
 	return !schemaHasEnum(prev.Schema) && schemaHasEnum(a.Schema)
 }
 
-func operationsPayload(ops []opSpec, components openapi.Schemas) []Operation {
-	res := make([]Operation, 0, len(ops))
-	for _, op := range ops {
-		res = append(res, Operation{
-			ID:          op.ID,
-			Method:      op.Method,
-			Path:        op.Path,
-			Endpoint:    op.Endpoint,
-			Summary:     op.Summary,
-			Description: op.Description,
-			Entity:      string(op.Entity),
-			Inputs:      payloadArgs(op.Inputs, components),
-			Outputs:     payloadArgs(op.Outputs, components),
-			Rationale:   opRationale(op),
-			Ambiguities: opAmbiguities(op),
-		})
-	}
-	return res
-}
-
 func payloadArgs(args []argSpec, components openapi.Schemas) []Arg {
 	res := make([]Arg, 0, len(args))
 	for _, arg := range args {
-		item := Arg{
-			Name:       arg.Name,
-			Type:       coalesceType(arg.Type),
-			Required:   arg.Required,
-			Location:   arg.Location,
-			Confidence: arg.Confidence,
-		}
-		if arg.Service != "" {
-			item.Service = arg.Service
-		}
-		if arg.Path != "" {
-			item.Path = arg.Path
-		}
-		if arg.Schema != nil {
-			item.Schema = arg.Schema
-		}
+		item := arg.Arg
+		item.Type = coalesceType(arg.Type)
 		item.JSONSchema = jsonSchema(arg.Source, components)
 		res = append(res, item)
 	}
 	return res
 }
 
-func opRationale(op opSpec) []string {
+func opRationale(op *Operation) []string {
 	var res []string
 	if op.Entity != "" {
-		res = append(res, "canonicalized operation around entity "+string(op.Entity))
+		res = append(res, "canonicalized operation around entity "+op.Entity)
 	}
 	if len(op.Inputs) != 0 {
 		res = append(res, fmt.Sprintf("declares %d extracted inputs", len(op.Inputs)))
@@ -91,7 +47,7 @@ func opRationale(op opSpec) []string {
 	return res
 }
 
-func opAmbiguities(op opSpec) []string {
+func opAmbiguities(op *Operation) []string {
 	var res []string
 	if op.Entity == "" {
 		res = append(res, "could not confidently identify a canonical entity from path "+op.Path)
@@ -107,15 +63,7 @@ func opAmbiguities(op opSpec) []string {
 func existingStepsPayload(steps []Step) []RegisteredStep {
 	res := make([]RegisteredStep, 0, len(steps))
 	for _, st := range steps {
-		res = append(res, RegisteredStep{
-			ID:       st.ID,
-			Name:     st.Name,
-			Source:   st.Source,
-			Path:     st.Path,
-			Required: st.Required,
-			Optional: st.Optional,
-			Outputs:  st.Outputs,
-		})
+		res = append(res, st.RegisteredStep)
 	}
 	return res
 }
@@ -153,7 +101,7 @@ func dedupeArgs(args []argSpec) []argSpec {
 			Location: arg.Location,
 		}
 		prev, ok := seen[key]
-		if !ok || arg.preferredOver(prev) {
+		if !ok || arg.preferredOver(&prev) {
 			seen[key] = arg
 		}
 	}
@@ -179,18 +127,4 @@ func humanizeID(id api.StepID) string {
 		parts[i] = strings.ToUpper(part[:1]) + part[1:]
 	}
 	return strings.Join(parts, " ")
-}
-
-func llmHandoffPrompt(h handoffInput) string {
-	return handoff.Prompt(struct {
-		Info          Info             `json:"info"`
-		ExistingSteps []RegisteredStep `json:"existing_steps,omitempty"`
-		Operations    []Operation      `json:"operations,omitempty"`
-		Capabilities  Capabilities     `json:"argyll_capabilities"`
-	}{
-		Info:          h.Info,
-		Capabilities:  h.Capabilities,
-		ExistingSteps: h.ExistingSteps,
-		Operations:    h.Operations,
-	})
 }

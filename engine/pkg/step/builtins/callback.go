@@ -25,13 +25,11 @@ type (
 	// CallbackRequest carries the outcome an async Step reported for one of its Work Items: its
 	// outputs, or the problem that ended it, with the usage the attempt consumed
 	CallbackRequest struct {
+		api.AgentOutcome
 		FlowStep api.FlowStep
 		Token    api.Token
 		Action   api.CallbackAction
 		Secret   string
-		Outputs  api.Args
-		Problem  *api.ProblemDetails
-		Usage    api.Usage
 	}
 )
 

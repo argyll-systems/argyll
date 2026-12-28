@@ -248,7 +248,7 @@ paths:
 `
 
 func TestAnalyzeContractNamesAndSchemas(t *testing.T) {
-	res, err := openapi.AnalyzeContract(openapi.Args{SpecText: catalogSpec}, nil, nil)
+	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: catalogSpec}, nil, nil)
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -312,7 +312,7 @@ func TestAnalyzeContractOperations(t *testing.T) {
 		Required: []api.Name{"callback"},
 	}}
 	res, err := openapi.AnalyzeContract(
-		openapi.Args{SpecText: ordersSpec}, existing, []string{"partial spec"},
+		openapi.ContractInput{SpecText: ordersSpec}, existing, []string{"partial spec"},
 	)
 	if !assert.NoError(t, err) {
 		return
@@ -325,6 +325,10 @@ func TestAnalyzeContractOperations(t *testing.T) {
 	assert.Equal(t, "https://api.orders.example", res.BaseURL)
 	assert.Equal(t, []string{"partial spec"}, res.Warnings)
 	assert.Equal(t, api.StepID("place-order"), res.ExistingSteps[0].ID)
+	assert.Contains(t, res.LLMHandoff, `"existing_steps":[`)
+	assert.Contains(t, res.LLMHandoff, `"operations":[`)
+	assert.Contains(t, res.LLMHandoff, `"argyll_capabilities":`)
+	assert.NotContains(t, res.LLMHandoff, "partial spec")
 	assert.NotContains(t, ops, "get-health")
 
 	// Path parameters join the operation's own, query parameters join the endpoint, and the
@@ -371,7 +375,7 @@ paths:
       responses:
         "200": {description: ok}
 `
-	res, err := openapi.AnalyzeContract(openapi.Args{SpecText: spec}, nil, nil)
+	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: spec}, nil, nil)
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -381,7 +385,7 @@ paths:
 }
 
 func TestAnalyzeContractEdges(t *testing.T) {
-	res, err := openapi.AnalyzeContract(openapi.Args{SpecText: edgeSpec}, nil, nil)
+	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: edgeSpec}, nil, nil)
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -413,7 +417,7 @@ func TestAnalyzeContractSpecMap(t *testing.T) {
 		},
 		"paths": map[string]any{},
 	}
-	res, err := openapi.AnalyzeContract(openapi.Args{Spec: spec}, nil, nil)
+	res, err := openapi.AnalyzeContract(openapi.ContractInput{Spec: spec}, nil, nil)
 	assert.NoError(t, err)
 	assert.Equal(t, "Mapped", res.Info.Title)
 	assert.Empty(t, res.BaseURL)
@@ -425,12 +429,12 @@ func TestAnalyzeContractRejects(t *testing.T) {
 		"openapi: [",
 		"openapi: 3.0.3\npaths: {}\n",
 	} {
-		_, err := openapi.AnalyzeContract(openapi.Args{SpecText: spec}, nil, nil)
+		_, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: spec}, nil, nil)
 		assert.ErrorIs(t, err, openapi.ErrInvalidParams)
 	}
 
 	spec := map[string]any{"openapi": math.Inf(1)}
-	_, err := openapi.AnalyzeContract(openapi.Args{Spec: spec}, nil, nil)
+	_, err := openapi.AnalyzeContract(openapi.ContractInput{Spec: spec}, nil, nil)
 	assert.ErrorIs(t, err, openapi.ErrInvalidParams)
 }
 

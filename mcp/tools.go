@@ -13,12 +13,12 @@ import (
 )
 
 type (
-	listFlowsArgs struct {
+	listFlowsInput struct {
 		Limit  int    `json:"limit,omitempty" jsonschema:"Maximum Flows to return"`
 		Cursor string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous page"`
 	}
 
-	queryFlowsArgs struct {
+	queryFlowsInput struct {
 		Tags     api.Tags         `json:"tags,omitempty" jsonschema:"Tags a Flow must all carry"`
 		IDPrefix string           `json:"id_prefix,omitempty" jsonschema:"Flow ID prefix"`
 		Cursor   string           `json:"cursor,omitempty" jsonschema:"Previous page's next_cursor"`
@@ -30,16 +30,16 @@ type (
 		Step stepBody `json:"step" jsonschema:"Step registration"`
 	}
 
-	updateStepArgs struct {
+	updateStepInput struct {
 		Step stepBody   `json:"step" jsonschema:"Whole Step registration"`
 		ID   api.StepID `json:"id" jsonschema:"Step ID"`
 	}
 
-	diffProposedStepsArgs struct {
+	diffProposedStepsInput struct {
 		Steps []map[string]any `json:"steps,omitempty" jsonschema:"Proposed Steps"`
 	}
 
-	applyProposedStepsArgs struct {
+	applyProposedStepsInput struct {
 		Steps       []map[string]any `json:"steps,omitempty" jsonschema:"Proposed Steps"`
 		SkipUpdates bool             `json:"skip_updates,omitempty" jsonschema:"Skip changed Steps"`
 	}
@@ -51,11 +51,9 @@ type (
 	}
 
 	startFlowInput struct {
-		Init    api.InitArgs `json:"init,omitempty" jsonschema:"Initial Attribute values"`
-		Tags    api.Tags     `json:"tags,omitempty" jsonschema:"Tags to find the Flow by"`
-		SpaceID api.SpaceID  `json:"space_id,omitempty" jsonschema:"Omit to plan with all Steps"`
-		Goals   api.Goals    `json:"goals" jsonschema:"Goal sets to reach"`
-		ID      api.FlowID   `json:"id,omitempty" jsonschema:"Leave out for a fresh ID"`
+		previewPlanInput
+		Tags api.Tags   `json:"tags,omitempty" jsonschema:"Tags to find the Flow by"`
+		ID   api.FlowID `json:"id,omitempty" jsonschema:"Leave out for a fresh ID"`
 	}
 
 	startPlanInput struct {
@@ -163,7 +161,7 @@ func (s *Server) registerStepTools(reg *toolRegistry) {
 		Name: "update_step",
 		Description: "Replace an existing Step registration. Fetch it with get_step, change it, " +
 			"and send the whole Step. " + stepShape,
-	}, func(ctx context.Context, args updateStepArgs) (any, error) {
+	}, func(ctx context.Context, args updateStepInput) (any, error) {
 		if args.ID == "" || len(args.Step) == 0 {
 			return nil, errInvalidParams("id and step body are required")
 		}
@@ -190,7 +188,7 @@ func (s *Server) registerFlowReadTools(reg *toolRegistry) {
 		Name: "list_flows",
 		Description: "List one page of Flows, newest first. Pass next_cursor as cursor for the " +
 			"next page",
-	}, func(ctx context.Context, args listFlowsArgs) (any, error) {
+	}, func(ctx context.Context, args listFlowsInput) (any, error) {
 		q := url.Values{}
 		if args.Limit != 0 {
 			q.Set("limit", strconv.Itoa(args.Limit))
@@ -219,7 +217,7 @@ func (s *Server) registerFlowReadTools(reg *toolRegistry) {
 	addTool(reg, &mcp.Tool{
 		Name:        "query_flows",
 		Description: "Query Flows by status, ID prefix, and tags, newest first",
-	}, func(ctx context.Context, args queryFlowsArgs) (any, error) {
+	}, func(ctx context.Context, args queryFlowsInput) (any, error) {
 		return s.httpPost(ctx, "/engine/flows/query", api.QueryFlowsRequest(args))
 	})
 }
@@ -239,15 +237,10 @@ func (s *Server) registerFlowWriteTools(reg *toolRegistry) {
 		if id == "" {
 			id = s.newFlowID(args.Goals)
 		}
-		if args.Init == nil {
-			args.Init = api.InitArgs{}
-		}
-		return s.httpPost(ctx, "/engine/flows", api.CreateFlowRequest{
-			Init:    args.Init,
-			SpaceID: args.SpaceID,
-			Goals:   args.Goals,
-			ID:      id,
-			Tags:    args.Tags,
+		return s.httpPost(ctx, "/engine/flows", &api.CreateFlowRequest{
+			ExecutionPlanRequest: args.planRequest(),
+			ID:                   id,
+			Tags:                 args.Tags,
 		})
 	})
 	addTool(reg, &mcp.Tool{
@@ -288,16 +281,15 @@ func (s *Server) registerFlowWriteTools(reg *toolRegistry) {
 		if !args.Goals.Valid() {
 			return nil, errInvalidParams("goals requires at least one non-empty goal set")
 		}
-		init := args.Init
-		if init == nil {
-			init = api.InitArgs{}
-		}
-		return s.httpPost(ctx, "/engine/plan", api.ExecutionPlanRequest{
-			Goals:   args.Goals,
-			Init:    init,
-			SpaceID: args.SpaceID,
-		})
+		return s.httpPost(ctx, "/engine/plan", args.planRequest())
 	})
+}
+
+func (p previewPlanInput) planRequest() api.ExecutionPlanRequest {
+	if p.Init == nil {
+		p.Init = api.InitArgs{}
+	}
+	return api.ExecutionPlanRequest(p)
 }
 
 func (s *Server) registerHealthTools(reg *toolRegistry) {

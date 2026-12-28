@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -110,6 +111,36 @@ func TestFeedVersion(t *testing.T) {
 	vb := b.Version()
 	assert.True(t, b.Equal(newFeed()))
 
+	for _, tc := range []struct {
+		name    string
+		space   api.SpaceID
+		version string
+	}{
+		{
+			name:    "global",
+			version: "a12056b3859b85a38da1a681ff089bdec1a968d33a46894b8b6d777ef3485d1c",
+		},
+		{
+			name:    "scoped",
+			space:   "risk",
+			version: "00dbe2ab5f1ddeb49c4365fa0fa429277fa63822de1438a41c9c1a465d4ea1fe",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFeed()
+			f.SpaceID = tc.space
+			assert.Equal(t, tc.version, f.Version())
+			data, err := json.Marshal(f)
+			assert.NoError(t, err)
+			if tc.space == api.NoSpace {
+				assert.NotContains(t, string(data), `"space_id"`)
+			}
+			var decoded api.Feed
+			assert.NoError(t, json.Unmarshal(data, &decoded))
+			assert.True(t, f.Equal(&decoded))
+		})
+	}
+
 	t.Run("name and description keep the version", func(t *testing.T) {
 		c := newFeed()
 		c.Name = "Renamed"
@@ -124,6 +155,7 @@ func TestFeedVersion(t *testing.T) {
 		ba := newFeed()
 		ba.Attributes = api.Slice[api.Name]{"b", "a"}
 		assert.Equal(t, ab.Version(), ba.Version())
+		assert.Equal(t, api.Slice[api.Name]{"b", "a"}, ba.Attributes)
 	})
 
 	t.Run("seed, fold, attributes, and space change it", func(t *testing.T) {
