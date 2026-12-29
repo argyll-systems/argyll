@@ -178,7 +178,9 @@ describe("LiveDiagramView", () => {
     const opts = calls[0][0];
     expect(opts.visibleSteps).toEqual([baseStep]);
     expect(opts.flowData).toBe(flowData);
-    expect(opts.executions).toBe(executions);
+    expect(opts.live.executionsByStep.get(executions[0].step_id)).toBe(
+      executions[0]
+    );
     expect(opts.resolvedAttributes).toBe(resolvedAttributes);
     expect(opts.diagramContainerRef).toHaveProperty("current");
   });
@@ -189,18 +191,34 @@ describe("LiveDiagramView", () => {
       { id: "out-of-scope", data: { isOutsideGoalScope: true } },
     ]);
 
+    const execution: ExecutionResult = {
+      step_id: "a",
+      flow_id: "wf-1",
+      status: "completed",
+      inputs: {},
+      started_at: "",
+    };
     render(
       <LiveDiagramView
         steps={[baseStep]}
-        flowData={makeFlowData()}
-        executions={[]}
+        flowData={makeFlowData({ state: { value: [{ value: 1, step: "a" }] } })}
+        executions={[execution]}
         resolvedAttributes={[]}
       />
     );
 
     expect(mockUseEdgeCalculation).toHaveBeenCalledWith(
       [baseStep],
-      new Set(["in-scope"])
+      new Set(["in-scope"]),
+      null,
+      {
+        executionsByStep: new Map([["a", execution]]),
+        compensationByStep: new Map(),
+        provenance: new Map([["value", new Set(["a"])]]),
+      }
+    );
+    expect(mockUseNodeCalculation.mock.calls[0][0].live).toBe(
+      mockUseEdgeCalculation.mock.calls[0][3]
     );
   });
 

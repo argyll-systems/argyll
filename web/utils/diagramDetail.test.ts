@@ -1,4 +1,5 @@
 import { Edge } from "@xyflow/react";
+import { ANIMATED_EDGE_CLASS } from "@/constants/layout";
 import {
   diagramDetailForZoom,
   edgesForDiagramDetail,
@@ -49,7 +50,7 @@ describe("diagramDetail", () => {
     };
     const focused = {
       ...edge("focused", "three", "four"),
-      className: "edge-focused-animated",
+      className: ANIMATED_EDGE_CLASS,
     };
 
     expect(

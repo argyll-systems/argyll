@@ -3,6 +3,7 @@ import {
   activeGoalSet,
   addGoal,
   currentGoalScope,
+  currentGoalSet,
   formatGoals,
   nonEmptyGoalSets,
   toggleGoal,
@@ -65,39 +66,39 @@ describe("goalSets", () => {
 
   test("scopes to the first Goal set that has not failed", () => {
     const sets = [[NOTIFICATION_SENDER], [ELIGIBILITY_CHECKER]];
-    const exec = (status: StepStatus, error_message?: string) =>
-      ({ step_id: NOTIFICATION_SENDER, status, error_message }) as any;
+    const scope = (status: StepStatus, error_message?: string) => {
+      const step_id = NOTIFICATION_SENDER;
+      const exec = { step_id, status, error_message } as any;
+      const current = currentGoalSet(sets, new Map([[step_id, exec]]));
+      return currentGoalScope(goalSetSteps, current);
+    };
 
-    expect(currentGoalScope(goalSetSteps, sets, [])).toEqual(
+    expect(currentGoalScope(goalSetSteps, currentGoalSet(sets))).toEqual(
       new Set([NOTIFICATION_SENDER, STOCK_RESERVATION])
     );
-    expect(currentGoalScope(goalSetSteps, sets, [exec("completed")])).toEqual(
+    expect(scope("completed")).toEqual(
       new Set([NOTIFICATION_SENDER, STOCK_RESERVATION])
     );
-    expect(currentGoalScope(goalSetSteps, sets, [exec("failed")])).toEqual(
+    expect(scope("failed")).toEqual(new Set([ELIGIBILITY_CHECKER]));
+    expect(scope("skipped", "required match did not match")).toEqual(
       new Set([ELIGIBILITY_CHECKER])
     );
-    expect(
-      currentGoalScope(goalSetSteps, sets, [
-        exec("skipped", "required match did not match"),
-      ])
-    ).toEqual(new Set([ELIGIBILITY_CHECKER]));
-    expect(
-      currentGoalScope(goalSetSteps, sets, [exec("skipped", "predicate")])
-    ).toEqual(new Set([NOTIFICATION_SENDER, STOCK_RESERVATION]));
+    expect(scope("skipped", "predicate")).toEqual(
+      new Set([NOTIFICATION_SENDER, STOCK_RESERVATION])
+    );
   });
 
   test("scopes to every Step once all Goal sets fail", () => {
     const execs = [NOTIFICATION_SENDER, ELIGIBILITY_CHECKER].map(
       (step_id) => ({ step_id, status: "failed" }) as any
     );
-    expect(
-      currentGoalScope(
-        goalSetSteps,
-        [[NOTIFICATION_SENDER], [ELIGIBILITY_CHECKER]],
-        execs
-      )
-    ).toEqual(new Set(goalSetSteps.map((step) => step.id)));
+    const current = currentGoalSet(
+      [[NOTIFICATION_SENDER], [ELIGIBILITY_CHECKER]],
+      new Map(execs.map((exec) => [exec.step_id, exec]))
+    );
+    expect(currentGoalScope(goalSetSteps, current)).toEqual(
+      new Set(goalSetSteps.map((step) => step.id))
+    );
   });
 
   test("toggles goals in a set", () => {

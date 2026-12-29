@@ -1,8 +1,21 @@
 import { renderHook } from "@testing-library/react";
 import { useEdgeCalculation } from "./useEdgeCalculation";
-import type { Step } from "@/app/api";
+import { useLiveState } from "./useLiveState";
+import type {
+  ExecutionResult,
+  FlowContext,
+  InputSource,
+  Step,
+  StepStatus,
+  WorkStatus,
+} from "@/app/api";
 import { AttributeRole } from "@/app/api";
-import { STEP_LAYOUT } from "@/constants/layout";
+import * as graph from "@/utils/stepDependencyGraph";
+import {
+  ANIMATED_EDGE_CLASS,
+  EDGE_COLORS,
+  STEP_LAYOUT,
+} from "@/constants/layout";
 
 describe("useEdgeCalculation", () => {
   const createStep = (
@@ -33,10 +46,6 @@ describe("useEdgeCalculation", () => {
       name: `Step ${id}`,
       type: "service",
       attributes,
-      http: {
-        endpoint: "http://test",
-        timeout: 5000,
-      },
     };
   };
 
@@ -62,7 +71,7 @@ describe("useEdgeCalculation", () => {
       type: "smoothstep",
     });
     expect(result.current[0].markerEnd).toMatchObject({
-      strokeWidth: 1.5,
+      strokeWidth: STEP_LAYOUT.EDGE_MARKER_WIDTH,
     });
   });
 
@@ -125,7 +134,9 @@ describe("useEdgeCalculation", () => {
 
     const { result } = renderHook(() => useEdgeCalculation([step1, step2]));
 
-    expect(result.current[0].style?.strokeDasharray).toBeDefined();
+    expect(result.current[0].style?.strokeDasharray).toBe(
+      "var(--edge-dash-pattern)"
+    );
   });
 
   test("does not apply dashed style to required dependencies", () => {
@@ -166,7 +177,9 @@ describe("useEdgeCalculation", () => {
       useEdgeCalculation([step1, step2], previewStepIds)
     );
 
-    expect(result.current[0].zIndex).toBe(STEP_LAYOUT.EDGE_FOCUSED_Z_INDEX + 1);
+    expect(result.current[0].zIndex).toBe(
+      STEP_LAYOUT.EDGE_FOCUSED_Z_INDEX + STEP_LAYOUT.REQUIRED_EDGE_Z_OFFSET
+    );
   });
 
   test("sets default zIndex for edges not in preview plan", () => {
@@ -179,10 +192,12 @@ describe("useEdgeCalculation", () => {
       useEdgeCalculation([step1, step2], previewStepIds)
     );
 
-    expect(result.current[0].zIndex).toBe(STEP_LAYOUT.EDGE_Z_INDEX + 1);
+    expect(result.current[0].zIndex).toBe(
+      STEP_LAYOUT.EDGE_Z_INDEX + STEP_LAYOUT.REQUIRED_EDGE_Z_OFFSET
+    );
   });
 
-  test("does not animate focused edges that are outside the preview plan", () => {
+  test("keeps focused edges outside the preview still", () => {
     const step1 = createStep("step1", [], [], ["shared"]);
     const step2 = createStep("step2", ["shared"], [], []);
     const step3 = createStep("step3", [], [], ["other"]);
@@ -208,7 +223,7 @@ describe("useEdgeCalculation", () => {
     );
 
     expect(result.current).toHaveLength(1);
-    expect(result.current[0].className).toBe("edge-focused-animated");
+    expect(result.current[0].className).toBe(ANIMATED_EDGE_CLASS);
   });
 
   test("keeps required edges above optional edges", () => {
@@ -271,7 +286,7 @@ describe("useEdgeCalculation", () => {
     ).toBe(true);
   });
 
-  test("highlights focused attribute edges while keeping others visible", () => {
+  test("highlights focused edges without hiding others", () => {
     const step1 = createStep("step1", [], [], ["shared", "other"]);
     const step2 = createStep("step2", ["shared", "other"], [], []);
 
@@ -285,13 +300,13 @@ describe("useEdgeCalculation", () => {
     const dimmedEdge = result.current.find((e) => e.id === "step1-step2-other");
 
     expect(focusedEdge?.style?.stroke).toBe("var(--color-edge-required)");
-    expect(focusedEdge?.style?.strokeWidth).toBe(2);
+    expect(focusedEdge?.style?.strokeWidth).toBe(STEP_LAYOUT.EDGE_WIDTH);
     expect(focusedEdge?.style?.strokeDasharray).toBeUndefined();
-    expect(focusedEdge?.className).toBe("edge-focused-animated");
+    expect(focusedEdge?.className).toBe(ANIMATED_EDGE_CLASS);
     expect(dimmedEdge?.style?.stroke).toBe("var(--color-edge-required)");
   });
 
-  test("keeps normal edge styling when focused attribute has no matching edges", () => {
+  test("keeps normal styling when no edge matches", () => {
     const step1 = createStep("step1", [], [], ["shared"]);
     const step2 = createStep("step2", ["shared"], [], []);
 
@@ -301,5 +316,264 @@ describe("useEdgeCalculation", () => {
 
     expect(result.current).toHaveLength(1);
     expect(result.current[0].style?.stroke).toBe("var(--color-edge-required)");
+  });
+
+  describe("live edges", () => {
+    const producer = createStep("step1", [], [], ["value"]);
+    const consumer = createStep("step2", [], ["value"], []);
+    const used: InputSource = { type: "step", steps: ["step1"] };
+    const supplied = { value: [{ value: 1, step: "step1" }] };
+    const FAILED = "var(--color-edge-optional-failed)";
+    const UNSUPPLIED = "var(--color-edge-optional-unsupplied)";
+
+    const execute = (
+      step_id: string,
+      status: StepStatus,
+      extra: Partial<ExecutionResult> = {}
+    ): ExecutionResult => ({
+      step_id,
+      flow_id: "flow",
+      status,
+      inputs: {},
+      started_at: "",
+      ...extra,
+    });
+
+    const withWork = (status: WorkStatus): Partial<ExecutionResult> => ({
+      work_items: {
+        item: { token: "item", status, inputs: {}, retry_count: 0 },
+      },
+    });
+
+    const renderEdges = (
+      steps: Step[],
+      executions: ExecutionResult[],
+      opts: { flowState?: FlowContext["state"]; scope?: Set<string> } = {}
+    ) =>
+      renderHook(() => {
+        const live = useLiveState(executions, opts.flowState);
+        return useEdgeCalculation(steps, opts.scope, null, live);
+      }).result.current;
+
+    test.each([
+      ["succeeded", "used"],
+      ["compensating", "compensated"],
+      ["compensated", "compensated"],
+      ["compensate_failed", "failed"],
+    ] as const)("tints edges from a source with %s work", (work, tint) => {
+      const required = createStep("step3", ["value"], [], []);
+      const sources = { value: used };
+      const executions = [
+        execute("step1", "completed", withWork(work)),
+        execute("step2", "active", { sources }),
+        execute("step3", "active", { sources }),
+      ];
+      const edges = renderEdges([producer, consumer, required], executions);
+
+      ["optional", "required"].forEach((kind, idx) => {
+        const edge = edges[idx];
+        const color = `var(--color-edge-${kind}-${tint})`;
+        expect(edge.style?.stroke).toBe(color);
+        expect(edge.markerEnd).toMatchObject({ color });
+        expect(edge.className).toBeUndefined();
+      });
+    });
+
+    test.each([
+      ["active", ANIMATED_EDGE_CLASS],
+      ["pending", undefined],
+    ] as const)(
+      "keeps normal colors while a %s producer is unsettled",
+      (from, className) => {
+        const required = createStep("step3", ["value"], [], []);
+        const executions = [
+          execute("step1", from),
+          execute("step2", "pending"),
+          execute("step3", "pending"),
+        ];
+        const edges = renderEdges([producer, consumer, required], executions);
+
+        [EDGE_COLORS.OPTIONAL, EDGE_COLORS.REQUIRED].forEach((color, idx) => {
+          expect(edges[idx].style?.stroke).toBe(color);
+          expect(edges[idx].className).toBe(className);
+        });
+      }
+    );
+
+    test.each([
+      ["completed", "pending", undefined, UNSUPPLIED],
+      ["skipped", "pending", undefined, UNSUPPLIED],
+      ["completed", "completed", "default", UNSUPPLIED],
+      ["failed", "pending", undefined, FAILED],
+      ["failed", "failed", undefined, FAILED],
+      ["failed", "completed", undefined, FAILED],
+      ["failed", "completed", "default", EDGE_COLORS.GRAYED],
+      ["failed", "failed", "default", EDGE_COLORS.GRAYED],
+      ["active", "active", "init", EDGE_COLORS.GRAYED],
+    ] as const)(
+      "colors a %s producer and %s consumer with source %s",
+      (from, to, type, expected) => {
+        const sources = type && { value: { type } };
+        const executions = [
+          execute("step1", from),
+          execute("step2", to, { sources }),
+        ];
+        const [edge] = renderEdges([producer, consumer], executions);
+
+        expect(edge.style?.stroke).toBe(expected);
+        expect(edge.className).toBeUndefined();
+      }
+    );
+
+    test.each(["completed", "skipped", "failed"] as const)(
+      "tints a value supplied by a %s producer",
+      (from) => {
+        const executions = [
+          execute("step1", from),
+          execute("step2", "pending"),
+        ];
+        const [edge] = renderEdges([producer, consumer], executions, {
+          flowState: supplied,
+        });
+
+        expect(edge.style?.stroke).toBe("var(--color-edge-optional-used)");
+        expect(edge.className).toBeUndefined();
+      }
+    );
+
+    test.each([
+      ["completed", "pending", undefined],
+      ["failed", "pending", undefined],
+      ["completed", "completed", "default"],
+    ] as const)(
+      "marks a compensated %s producer and %s consumer with source %s",
+      (from, to, type) => {
+        const sources = type && { value: { type } };
+        const executions = [
+          execute("step1", from, withWork("compensated")),
+          execute("step2", to, { sources }),
+        ];
+        const [edge] = renderEdges([producer, consumer], executions, {
+          flowState: supplied,
+        });
+
+        expect(edge.style?.stroke).toBe(
+          "var(--color-edge-optional-compensated)"
+        );
+        expect(edge.className).toBeUndefined();
+      }
+    );
+
+    test.each([
+      ["unused", ["step1", "step3"], EDGE_COLORS.GRAYED],
+      ["unsupplied", ["step1"], UNSUPPLIED],
+    ] as const)("keeps the source above %s edges", (_, suppliers, expected) => {
+      const flowState = {
+        value: suppliers.map((step) => ({ value: 1, step })),
+      };
+      const other = createStep("step3", [], [], ["value"]);
+      const scope = new Set(["step1", "step2", "step3"]);
+      const executions = [
+        execute("step1", "completed"),
+        execute("step2", "active", { sources: { value: used } }),
+        execute("step3", "completed"),
+      ];
+      const [source, idle] = renderEdges(
+        [producer, consumer, other],
+        executions,
+        { flowState, scope }
+      );
+
+      expect(idle.style?.stroke).toBe(expected);
+      expect(source.zIndex).toBeGreaterThan(idle.zIndex ?? 0);
+    });
+
+    test.each(["compensating", "compensate_pending"] as const)(
+      "shows failed compensation while another item is %s",
+      (status) => {
+        const item = { inputs: {}, retry_count: 0 };
+        const [edge] = renderEdges(
+          [producer, consumer],
+          [
+            execute("step1", "completed", {
+              work_items: {
+                a: { ...item, token: "a", status: "compensate_failed" },
+                b: { ...item, token: "b", status },
+              },
+            }),
+            execute("step2", "completed", { sources: { value: used } }),
+          ]
+        );
+        expect(edge.style?.stroke).toBe(FAILED);
+      }
+    );
+
+    test("keeps a used optional edge above an unused required edge", () => {
+      const steps = [
+        createStep("step1", [], [], ["value", "weight"]),
+        createStep("step2", ["weight"], ["value"], []),
+        createStep("step3", [], [], ["weight"]),
+      ];
+      const executions = [
+        execute("step1", "completed"),
+        execute("step2", "active", {
+          sources: { value: used, weight: { type: "step", steps: ["step3"] } },
+        }),
+        execute("step3", "completed"),
+      ];
+      const [optional, required] = renderEdges(steps, executions, {
+        scope: new Set(steps.map((step) => step.id)),
+        flowState: {
+          ...supplied,
+          weight: [
+            { step: "step3", value: 2 },
+            { step: "step1", value: 1 },
+          ],
+        },
+      });
+
+      expect(optional.style?.stroke).toBe("var(--color-edge-optional-used)");
+      expect(required.style?.stroke).toBe(EDGE_COLORS.GRAYED);
+      expect(optional.zIndex).toBeGreaterThan(required.zIndex!);
+    });
+
+    test("reuses connections until the Steps change", () => {
+      const build = jest.spyOn(graph, "buildOutputProducerMap");
+      const steps = [producer, consumer];
+      try {
+        const { result, rerender } = renderHook(
+          ({ steps, executions }) => {
+            const live = useLiveState(executions);
+            return useEdgeCalculation(steps, null, null, live);
+          },
+          { initialProps: { steps, executions: [execute("step1", "active")] } }
+        );
+        expect(result.current[0].className).toBe(ANIMATED_EDGE_CLASS);
+        build.mockClear();
+
+        const executions = [execute("step1", "failed")];
+        rerender({ steps, executions });
+        expect(result.current[0].style?.stroke).toBe(FAILED);
+        expect(build).not.toHaveBeenCalled();
+
+        rerender({ steps: [producer], executions });
+        expect(result.current).toEqual([]);
+      } finally {
+        build.mockRestore();
+      }
+    });
+
+    test("grays active edges outside the Goal scope", () => {
+      const executions = [
+        execute("step1", "active"),
+        execute("step2", "pending"),
+      ];
+      const [edge] = renderEdges([producer, consumer], executions, {
+        scope: new Set(["step1"]),
+      });
+
+      expect(edge.style?.stroke).toBe(EDGE_COLORS.GRAYED);
+      expect(edge.className).toBeUndefined();
+    });
   });
 });

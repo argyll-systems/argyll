@@ -1,5 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { useNodeCalculation } from "./useNodeCalculation";
+import type { LiveState } from "@/app/hooks/useLiveState";
 import { AttributeRole, FlowContext, Step } from "@/app/api";
 import { STEP_LAYOUT } from "@/constants/layout";
 import { loadNodePositions } from "@/utils/nodePositioning";
@@ -8,10 +9,14 @@ jest.mock("@/utils/nodePositioning", () => ({
   loadNodePositions: jest.fn(),
 }));
 
+const mockGetInternalNode = jest.fn();
+
+jest.mock("@xyflow/react", () => ({
+  useReactFlow: () => ({ getInternalNode: mockGetInternalNode }),
+}));
+
 describe("useNodeCalculation", () => {
   const loadNodePositionsMock = loadNodePositions as jest.Mock;
-  const savedPositionX = 10;
-  const savedPositionY = 20;
   const flowData: FlowContext = {
     id: "flow-1",
     status: "active",
@@ -25,6 +30,11 @@ describe("useNodeCalculation", () => {
     },
   };
   const executions = [{ step_id: "step-1" }] as any[];
+  const live: LiveState = {
+    executionsByStep: new Map([["step-1", executions[0]]]),
+    compensationByStep: new Map(),
+    provenance: new Map(),
+  };
   const resolvedAttributes = ["data"];
   const diagramContainerRef = { current: null };
 
@@ -35,11 +45,12 @@ describe("useNodeCalculation", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetInternalNode.mockReset();
     loadNodePositionsMock.mockReturnValue({});
   });
 
   test("uses saved positions when available", () => {
-    const savedPosition = { x: savedPositionX, y: savedPositionY };
+    const savedPosition = { x: 10, y: 20 };
     const steps: Step[] = [
       { id: "step-1", name: "Step 1", type: "service", attributes: {} },
     ];
@@ -109,7 +120,7 @@ describe("useNodeCalculation", () => {
       useNodeCalculation({
         visibleSteps: steps,
         flowData,
-        executions,
+        live,
         resolvedAttributes,
         diagramContainerRef,
       })
@@ -127,7 +138,10 @@ describe("useNodeCalculation", () => {
     expect(second.data.isGoalStep).toBe(true);
     expect(first.data.execution).toBe(executions[0]);
     expect(second.data.execution).toBeUndefined();
-    expect(second.data.compensationByStep).toBe(first.data.compensationByStep);
+    [first, second].forEach(({ data }) => {
+      expect(data.compensationByStep).toBe(live.compensationByStep);
+      expect(data.provenance).toBe(live.provenance);
+    });
     expect(second.data.resolvedAttributes).toBe(resolvedAttributes);
     expect(second.data.diagramContainerRef).toBe(diagramContainerRef);
 
@@ -164,90 +178,58 @@ describe("useNodeCalculation", () => {
         goals: { steps: ["step-2"], else: { steps: ["step-3"] } },
       },
     };
-    const outside = (execs: any[]) => {
-      const { result } = renderHook(() =>
+    const { result, rerender } = renderHook(
+      (live: LiveState) =>
         useNodeCalculation({
           visibleSteps: steps,
           flowData: fallbackFlow,
-          executions: execs,
-        })
-      );
-      return result.current.map((node) => node.data.isOutsideGoalScope);
-    };
+          live,
+        }),
+      { initialProps: live }
+    );
+    const outside = () =>
+      result.current.map((node) => node.data.isOutsideGoalScope);
+    const position = result.current[0].position;
+    expect(outside()).toEqual([false, false, true]);
+    loadNodePositionsMock.mockClear();
 
-    expect(outside([])).toEqual([false, false, true]);
-    expect(outside([{ step_id: "step-2", status: "failed" }])).toEqual([
-      true,
-      true,
-      false,
-    ]);
+    const failed = { ...executions[0], step_id: "step-2", status: "failed" };
+    rerender({ ...live, executionsByStep: new Map([["step-2", failed]]) });
+    expect(outside()).toEqual([true, true, false]);
+    expect(result.current[0].position).toBe(position);
+    expect(loadNodePositionsMock).not.toHaveBeenCalled();
   });
 
-  test("shares all Producers across nodes and refreshes when Flow state changes", () => {
-    const visibleSteps: Step[] = ["a", "b"].map((id) => ({
-      id,
-      name: id,
-      type: "service",
-      attributes: { stock: { role: AttributeRole.Output } },
-    }));
-    const initialState = {
-      stock: [
-        { step: "a", value: 1 },
-        { step: "b", value: 2 },
-      ],
-    };
+  test("uses the latest node size after a resize", () => {
+    const visibleSteps: Step[] = [
+      { id: "step-1", name: "Step 1", type: "service", attributes: {} },
+    ];
     const { result, rerender } = renderHook(
       (state: FlowContext["state"]) =>
         useNodeCalculation({ visibleSteps, flowData: { ...flowData, state } }),
-      { initialProps: initialState }
+      { initialProps: {} }
     );
-    const provenance = result.current[0].data.provenance;
-    expect(provenance).toEqual(new Map([["stock", new Set(["a", "b"])]]));
-    expect(result.current[1].data.provenance).toBe(provenance);
-    rerender(initialState);
-    expect(result.current[0].data.provenance).toBe(provenance);
-    rerender({});
-    expect(result.current[0].data.provenance).toEqual(new Map());
-  });
+    expect(result.current[0].measured).toBeUndefined();
+    const position = result.current[0].position;
 
-  test("shares compensation status until executions change", () => {
-    const visibleSteps: Step[] = ["stock", "notify"].map((id) => ({
-      id,
-      name: id,
-      type: "service",
-      attributes: {},
-    }));
-    const stock = {
-      step_id: "stock",
-      flow_id: "flow-1",
-      inputs: {},
-      started_at: "",
-      status: "completed" as const,
-      work_items: {
-        w: {
-          token: "w",
-          inputs: {},
-          retry_count: 0,
-          status: "compensated" as const,
-        },
-      },
-    };
-    const { result, rerender } = renderHook(
-      (items) =>
-        useNodeCalculation({ visibleSteps, executions: items, flowData }),
-      { initialProps: [stock] }
+    const measured = { width: 256, height: 100 };
+    mockGetInternalNode.mockImplementation(
+      (id) => id === "step-1" && { measured }
     );
-    const statuses = result.current[0].data.compensationByStep;
-    expect(statuses).toEqual(new Map([["stock", "compensated"]]));
-    expect(result.current[1].data.compensationByStep).toBe(statuses);
-    rerender([]);
-    expect(result.current[0].data.compensationByStep).toEqual(new Map());
+    rerender({ value: [{ step: "step-1", value: 1 }] });
+    expect(result.current[0].measured).toBe(measured);
+
+    const resized = { width: 180, height: 64 };
+    mockGetInternalNode.mockReturnValue({ measured: resized });
+    rerender({ value: [{ step: "step-1", value: 2 }] });
+    expect(result.current[0].measured).toBe(resized);
+    expect(result.current[0].position).toBe(position);
   });
 
   test("stacks nodes within the same level", () => {
-    const requiredCount = 1;
-    const outputCount = 2;
-    const half = 0.5;
+    const REQUIRED_COUNT = 1;
+    const OUTPUT_COUNT = 2;
+    const HALF = 0.5;
     const steps: Step[] = [
       {
         id: "step-1",
@@ -271,12 +253,12 @@ describe("useNodeCalculation", () => {
     );
 
     const firstHeight =
-      STEP_LAYOUT.WIDGET_BASE_HEIGHT + sectionHeightFor(requiredCount);
+      STEP_LAYOUT.WIDGET_BASE_HEIGHT + sectionHeightFor(REQUIRED_COUNT);
     const secondHeight =
-      STEP_LAYOUT.WIDGET_BASE_HEIGHT + sectionHeightFor(outputCount);
-    const rowOffset = (STEP_LAYOUT.VERTICAL_SPACING + firstHeight) * half;
+      STEP_LAYOUT.WIDGET_BASE_HEIGHT + sectionHeightFor(OUTPUT_COUNT);
+    const rowOffset = (STEP_LAYOUT.VERTICAL_SPACING + firstHeight) * HALF;
     const rowOffsetSecond =
-      (STEP_LAYOUT.VERTICAL_SPACING + secondHeight) * half;
+      (STEP_LAYOUT.VERTICAL_SPACING + secondHeight) * HALF;
 
     expect(result.current[0].position).toEqual({
       x: 0,

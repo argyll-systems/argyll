@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
-import { Node } from "@xyflow/react";
-import { toGoalSets, Step, FlowContext, ExecutionResult } from "@/app/api";
+import { Node, useReactFlow } from "@xyflow/react";
+import { toGoalSets, Step, FlowContext } from "@/app/api";
 import { STEP_LAYOUT } from "@/constants/layout";
 import { loadNodePositions, NodePositions } from "@/utils/nodePositioning";
 import {
@@ -9,17 +9,13 @@ import {
   calculateStepLevels,
 } from "@/utils/stepDependencyGraph";
 import { calculateWidgetHeightFromAttributes } from "@/utils/stepLayout";
-import {
-  getCompensationStatus,
-  type CompensationStatus,
-} from "@/app/hooks/useStepProgress";
-import { buildProvenanceMap } from "@/utils/stepNodeUtils";
-import { currentGoalScope } from "@/utils/goalSets";
+import type { LiveState } from "@/app/hooks/useLiveState";
+import { currentGoalScope, currentGoalSet } from "@/utils/goalSets";
 
 export interface NodeCalculationOptions {
   visibleSteps: Step[];
   flowData?: FlowContext | null;
-  executions?: ExecutionResult[];
+  live?: LiveState;
   resolvedAttributes?: string[];
   diagramContainerRef?: React.RefObject<HTMLDivElement | null>;
   spaceId?: string | null;
@@ -28,51 +24,28 @@ export interface NodeCalculationOptions {
 export const useNodeCalculation = ({
   visibleSteps,
   flowData,
-  executions,
+  live,
   resolvedAttributes,
   diagramContainerRef,
   spaceId,
 }: NodeCalculationOptions) => {
-  const provenance = useMemo(
-    () => buildProvenanceMap(flowData?.state),
-    [flowData?.state]
+  const { getInternalNode } = useReactFlow();
+
+  const flowId = flowData?.id;
+  const goals = flowData?.plan?.goals;
+  const goalSets = useMemo(() => toGoalSets(goals), [goals]);
+  const current = currentGoalSet(goalSets, live?.executionsByStep);
+  const goalScope = useMemo(
+    () => currentGoalScope(visibleSteps, current),
+    [visibleSteps, current]
   );
-  const { executionsByStep, compensationByStep } = useMemo(() => {
-    const executionsByStep = new Map<string, ExecutionResult>();
-    const compensationByStep = new Map<string, CompensationStatus>();
-    for (const execution of executions ?? []) {
-      executionsByStep.set(execution.step_id, execution);
-      const status = getCompensationStatus(execution);
-      if (status) compensationByStep.set(execution.step_id, status);
-    }
-    return { executionsByStep, compensationByStep };
-  }, [executions]);
 
-  return useMemo(() => {
-    const savedPositions = flowData?.id
-      ? flowPositions(flowData.id, spaceId)
-      : {};
-    const activeStepIDs = new Set(visibleSteps.map((step) => step.id));
+  const layout = useMemo(() => {
+    const savedPositions = flowId ? flowPositions(flowId, spaceId) : {};
+    const goalIds = new Set(goalSets.flat());
     const producerMap = buildOutputProducerMap(visibleSteps);
-    const { dependencies, stepsWithDependencies } = buildStepGraph(
-      visibleSteps,
-      producerMap,
-      activeStepIDs
-    );
+    const { dependencies } = buildStepGraph(visibleSteps, producerMap);
     const levels = calculateStepLevels(visibleSteps, dependencies);
-    const goalSets = toGoalSets(flowData?.plan?.goals);
-    const goalScope = currentGoalScope(
-      visibleSteps,
-      goalSets,
-      executions ?? []
-    );
-    const startingPoints = new Set<string>();
-
-    activeStepIDs.forEach((stepID) => {
-      if (!stepsWithDependencies.has(stepID)) {
-        startingPoints.add(stepID);
-      }
-    });
 
     const levelGroups = new Map<number, string[]>();
     levels.forEach((level, stepID) => {
@@ -104,38 +77,46 @@ export const useNodeCalculation = ({
         };
       }
 
-      const node: Node = {
+      return {
+        step,
+        position,
+        isStartingPoint: !dependencies.get(step.id)?.length,
+        isGoalStep: goalIds.has(step.id),
+      };
+    });
+  }, [visibleSteps, flowId, spaceId, goalSets]);
+
+  return useMemo(
+    () =>
+      layout.map(({ step, position, isStartingPoint, isGoalStep }): Node => ({
         id: step.id,
         position,
         data: {
           step,
           selected: false,
           flowData,
-          execution: executionsByStep.get(step.id),
-          compensationByStep,
-          provenance,
+          execution: live?.executionsByStep.get(step.id),
+          compensationByStep: live?.compensationByStep,
+          provenance: live?.provenance,
           resolvedAttributes,
-          isGoalStep: goalSets.flat().includes(step.id),
-          isStartingPoint: startingPoints.has(step.id),
+          isGoalStep,
+          isStartingPoint,
           isOutsideGoalScope: !goalScope.has(step.id),
           diagramContainerRef,
         },
         type: "stepNode",
-      };
-
-      return node;
-    });
-  }, [
-    visibleSteps,
-    flowData,
-    executions,
-    executionsByStep,
-    compensationByStep,
-    provenance,
-    resolvedAttributes,
-    diagramContainerRef,
-    spaceId,
-  ]);
+        measured: getInternalNode(step.id)?.measured,
+      })),
+    [
+      layout,
+      goalScope,
+      flowData,
+      live,
+      resolvedAttributes,
+      diagramContainerRef,
+      getInternalNode,
+    ]
+  );
 };
 
 // A Flow started outside the UI has no positions of its own, so each Step falls

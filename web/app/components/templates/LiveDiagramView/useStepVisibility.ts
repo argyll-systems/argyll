@@ -19,14 +19,10 @@ export function useStepVisibility(
     lastFlowIdRef.current = flowId;
   }
 
-  const planSteps = useMemo(() => {
-    if (flowData?.plan?.steps && Object.keys(flowData.plan.steps).length > 0) {
-      return getStepsFromPlan(flowData.plan);
-    }
-    return null;
-  }, [flowData]);
+  const plan = flowData?.plan;
+  const planSteps = useMemo(() => getStepsFromPlan(plan), [plan]);
 
-  if (planSteps) {
+  if (planSteps.length) {
     planStepsRef.current = planSteps;
   }
 

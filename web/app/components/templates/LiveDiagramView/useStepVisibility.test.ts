@@ -17,6 +17,11 @@ describe("useStepVisibility", () => {
     },
   });
 
+  test("starts empty before the Flow loads", () => {
+    const { result } = renderHook(() => useStepVisibility());
+    expect(result.current.visibleSteps).toEqual([]);
+  });
+
   test("returns flow plan steps when available", () => {
     const step1 = createStep("step1");
     const step2 = createStep("step2");
@@ -102,6 +107,10 @@ describe("useStepVisibility", () => {
     );
 
     expect(result.current.visibleSteps).toEqual([step1]);
+
+    const planned = result.current.visibleSteps;
+    rerender({ flowData: { ...initialFlow, state: { out: [{ value: 1 }] } } });
+    expect(result.current.visibleSteps).toBe(planned);
 
     rerender({ flowData: updatedFlow });
 

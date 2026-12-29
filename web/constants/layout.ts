@@ -7,12 +7,15 @@ export const STEP_LAYOUT = {
   VERTICAL_OFFSET: 400,
 
   EDGE_WIDTH: 2,
-  DASH_PATTERN: "8,4",
-  EDGE_Z_INDEX: -3,
+  EDGE_MARKER_WIDTH: 1.5,
+  REQUIRED_EDGE_Z_OFFSET: 1,
+  EDGE_Z_INDEX: -4,
   EDGE_FOCUSED_Z_INDEX: -2,
 
   FIT_VIEW_PADDING: 0.1,
 } as const;
+
+export const ANIMATED_EDGE_CLASS = "edge-animated";
 
 export const EDGE_COLORS = {
   REQUIRED: "var(--color-edge-required)" as const,

@@ -91,6 +91,48 @@
   --color-edge-required: #6b7280;
   --color-edge-optional: #f59e0b;
   --color-edge-grayed: #e5e7eb;
+  --edge-tint: 25%;
+  --edge-fade: 50%;
+  --color-edge-required-used: color-mix(
+    in srgb,
+    var(--color-success) var(--edge-tint),
+    var(--color-edge-required)
+  );
+  --color-edge-required-compensated: color-mix(
+    in srgb,
+    var(--color-warning) var(--edge-tint),
+    var(--color-edge-required)
+  );
+  --color-edge-required-failed: color-mix(
+    in srgb,
+    var(--color-error) var(--edge-tint),
+    var(--color-edge-required)
+  );
+  --color-edge-required-unsupplied: color-mix(
+    in srgb,
+    var(--color-edge-grayed) var(--edge-fade),
+    var(--color-edge-required)
+  );
+  --color-edge-optional-used: color-mix(
+    in srgb,
+    var(--color-success) var(--edge-tint),
+    var(--color-edge-optional)
+  );
+  --color-edge-optional-compensated: color-mix(
+    in srgb,
+    var(--color-warning-dark) var(--edge-tint),
+    var(--color-edge-optional)
+  );
+  --color-edge-optional-failed: color-mix(
+    in srgb,
+    var(--color-error) var(--edge-tint),
+    var(--color-edge-optional)
+  );
+  --color-edge-optional-unsupplied: color-mix(
+    in srgb,
+    var(--color-edge-grayed) var(--edge-fade),
+    var(--color-edge-optional)
+  );
 
   /* React Flow Controls */
   --glass-chrome-border-color: color-mix(

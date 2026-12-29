@@ -19,7 +19,7 @@ const isPrunedByMatch = (exec?: ExecutionResult): boolean =>
 
 const isGoalSetFailed = (
   set: string[],
-  execs: Map<string, ExecutionResult>
+  execs: ReadonlyMap<string, ExecutionResult>
 ): boolean =>
   set.some((id) => execs.get(id)?.status === "failed") ||
   set.every((id) => isPrunedByMatch(execs.get(id)));
@@ -66,15 +66,16 @@ export function upstreamSteps(steps: Step[], goals: string[]): Set<string> {
   return res;
 }
 
-// currentGoalScope returns the Steps the first unfailed Goal set can use, or
-// every Step once all sets have failed
+export const currentGoalSet = (
+  sets: GoalSets,
+  execs: ReadonlyMap<string, ExecutionResult> = new Map()
+): string[] | undefined => sets.find((set) => !isGoalSetFailed(set, execs));
+
+// Show every Step once all Goal sets have failed
 export const currentGoalScope = (
   steps: Step[],
-  sets: GoalSets,
-  executions: ExecutionResult[]
+  current: string[] | undefined
 ): Set<string> => {
-  const execs = new Map(executions.map((exec) => [exec.step_id, exec]));
-  const current = sets.find((set) => !isGoalSetFailed(set, execs));
   if (!current) return new Set(steps.map((step) => step.id));
   return new Set([...current, ...upstreamSteps(steps, current)]);
 };

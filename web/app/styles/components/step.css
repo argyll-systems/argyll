@@ -1,10 +1,12 @@
 /* Shared Step Widget Patterns */
 
 :root {
-  --focused-edge-dash-length: 8;
-  --focused-edge-gap-length: 4;
-  --focused-edge-dash-offset: -24;
-  --focused-edge-animation-duration: 0.9s;
+  --edge-dash-length: 8;
+  --edge-gap-length: 4;
+  --edge-dash-pattern: var(--edge-dash-length) var(--edge-gap-length);
+  --edge-dash-period: calc(var(--edge-dash-length) + var(--edge-gap-length));
+  --edge-flow-duration: 0.45s;
+  --edge-settle-duration: 0.5s;
 }
 
 /* Base Step Widget - Used across multiple components */
@@ -42,19 +44,60 @@
   opacity: 0.3;
 }
 
-.react-flow__edge.edge-focused-animated .react-flow__edge-path {
-  stroke-dasharray: var(--focused-edge-dash-length)
-    var(--focused-edge-gap-length);
-  animation: edgeFocusedFlow var(--focused-edge-animation-duration) linear
-    infinite;
+/* Without @property, var() selects the direct dash offset animation. */
+@property --edge-animation {
+  syntax: "<custom-ident>";
+  inherits: false;
+  initial-value: edgeFlow;
 }
 
-@keyframes edgeFocusedFlow {
+@property --edge-flow {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --edge-glide {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.react-flow__edge-path {
+  --edge-glide: calc(-1 * var(--edge-dash-period));
+  stroke-dasharray: var(--edge-dash-period) 0;
+  stroke-dashoffset: calc(var(--edge-flow) + var(--edge-glide));
+  animation: var(--edge-animation, edgeDashOffset) var(--edge-flow-duration)
+    linear infinite paused;
+  transition:
+    stroke var(--edge-settle-duration) ease-in-out,
+    stroke-dasharray var(--edge-settle-duration) ease-in-out,
+    --edge-glide var(--edge-settle-duration) linear;
+}
+
+.react-flow__arrowhead polyline {
+  stroke: context-stroke !important;
+}
+
+.react-flow__edge.edge-animated .react-flow__edge-path {
+  --edge-glide: 0;
+  stroke-dasharray: var(--edge-dash-pattern);
+  animation-play-state: running;
+  transition-property: stroke, stroke-dasharray;
+}
+
+@keyframes edgeDashOffset {
   from {
     stroke-dashoffset: 0;
   }
   to {
-    stroke-dashoffset: var(--focused-edge-dash-offset);
+    stroke-dashoffset: calc(-1 * var(--edge-dash-period));
+  }
+}
+
+@keyframes edgeFlow {
+  to {
+    --edge-flow: calc(-1 * var(--edge-dash-period));
   }
 }
 

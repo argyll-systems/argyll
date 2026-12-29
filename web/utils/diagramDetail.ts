@@ -1,4 +1,5 @@
 import { Edge } from "@xyflow/react";
+import { ANIMATED_EDGE_CLASS } from "@/constants/layout";
 
 export type DiagramDetail = "full" | "overview";
 
@@ -31,7 +32,7 @@ export const edgesForDiagramDetail = (
       const shouldShowEdge =
         zoom >= CONNECTIONS_MIN_ZOOM ||
         edge.data?.isInPlan === true ||
-        edge.className === "edge-focused-animated";
+        edge.className === ANIMATED_EDGE_CLASS;
       return shouldShowEdge;
     })
     .map((edge) => ({

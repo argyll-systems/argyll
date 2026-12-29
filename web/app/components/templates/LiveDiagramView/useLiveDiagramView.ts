@@ -3,6 +3,7 @@ import { FlowContext, ExecutionResult, Step } from "@/app/api";
 import { useEdgeCalculation } from "@/app/hooks/useEdgeCalculation";
 import { useUI } from "@/app/contexts/UIContext";
 import { useDiagramDetail } from "@/app/hooks/useDiagramDetail";
+import { useLiveState } from "@/app/hooks/useLiveState";
 import { useViewportRestore } from "@/app/hooks/useViewportRestore";
 import { hideTooltips } from "@/utils/tooltips";
 import { useNodeCalculation } from "./useNodeCalculation";
@@ -30,10 +31,11 @@ export const useLiveDiagramView = ({
   const stepsToRender = hasPlan ? visibleSteps : [];
   const isLoadingPlan = !flowData || !hasPlan;
 
+  const live = useLiveState(executions, flowData?.state);
   const nodes = useNodeCalculation({
     visibleSteps: stepsToRender,
     flowData,
-    executions,
+    live,
     resolvedAttributes,
     diagramContainerRef,
     spaceId,
@@ -48,7 +50,7 @@ export const useLiveDiagramView = ({
       ),
     [nodes]
   );
-  const edges = useEdgeCalculation(stepsToRender, goalScopeIds);
+  const edges = useEdgeCalculation(stepsToRender, goalScopeIds, null, live);
   const { diagramDetail, visibleEdges } = useDiagramDetail(edges);
   const handleViewportChange = useViewportRestore(viewportKey, nodes);
 

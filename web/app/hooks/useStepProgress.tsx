@@ -49,8 +49,8 @@ const compensationStatus = (
   progress: WorkItemProgress | undefined
 ): CompensationStatus | undefined => {
   if (!progress) return undefined;
-  if (progress.compensating > 0) return "compensating";
   if (progress.compensationFailed > 0) return "compensate_failed";
+  if (progress.compensating > 0) return "compensating";
   if (progress.compensated > 0) return "compensated";
   return undefined;
 };
@@ -69,11 +69,7 @@ const findEffectiveExecution = (
   execution: ExecutionResult | undefined
 ): ExecutionResult | undefined => {
   const { stepId, flowId } = key;
-  if (
-    execution &&
-    execution.flow_id === flowId &&
-    execution.step_id === stepId
-  ) {
+  if (execution?.step_id === stepId && execution.flow_id === flowId) {
     return execution;
   }
   if (!flowId) return undefined;
