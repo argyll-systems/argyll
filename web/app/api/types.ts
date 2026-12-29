@@ -330,16 +330,20 @@ export interface WorkState {
   next_retry_at?: string;
 }
 
+export interface InputSource {
+  type: "step" | "init" | "default" | "const" | "feed";
+  steps?: string[];
+}
+
 export interface ExecutionResult {
   step_id: string;
   flow_id: string;
   status: StepStatus;
   inputs: Record<string, any>;
+  sources?: Record<string, InputSource>;
   outputs?: Record<string, any>;
   unsatisfied?: string[];
   error_message?: string;
-  start_seq?: number;
-  completion_seq?: number;
   started_at: string;
   completed_at?: string;
   duration_ms?: number;

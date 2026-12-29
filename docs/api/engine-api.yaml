@@ -3571,6 +3571,28 @@ components:
           format: int64
           description: Sequence of the event within the Flow
 
+    InputSource:
+      type: object
+      description: Where a Step input's value came from
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [step, init, default, const, feed]
+          description: |
+            - `step`: output of the Steps listed in `steps`
+            - `init`: the Flow's initial state
+            - `default`: the optional input's configured default
+            - `const`: the input's constant value
+            - `feed`: the Feed value the plan captured
+        steps:
+          type: array
+          items:
+            type: string
+          description: |
+            IDs of the Steps that produced the values used (present when type
+            is step)
+
     ExecutionState:
       type: object
       required:
@@ -3596,6 +3618,14 @@ components:
           type: object
           description: Input arguments provided to the Step
           additionalProperties: true
+        sources:
+          type: object
+          description: Map of Attribute name to where its input came from
+          additionalProperties:
+            $ref: "#/components/schemas/InputSource"
+          example:
+            order: { type: "step", steps: ["fetch-order"] }
+            region: { type: "default" }
         outputs:
           type: object
           description: |

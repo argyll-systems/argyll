@@ -56,10 +56,11 @@ func (tx *flowTx) checkStepCompletion(sid api.StepID) (bool, error) {
 func (tx *flowTx) failFinishedStep(st *api.Step, ex *api.ExecutionState, reason string) error {
 	if err := events.Raise(tx.FlowAggregator, api.EventTypeStepFailed,
 		api.StepFailedEvent{
-			FlowID: tx.flowID,
-			StepID: st.ID,
-			Error:  reason,
-			Inputs: ex.Inputs,
+			FlowID:  tx.flowID,
+			StepID:  st.ID,
+			Error:   reason,
+			Inputs:  ex.Inputs,
+			Sources: ex.Sources,
 		},
 	); err != nil {
 		return err

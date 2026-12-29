@@ -349,6 +349,16 @@ func TestSetInputs(t *testing.T) {
 	assert.Len(t, original.Inputs, 1)
 }
 
+func TestSetSources(t *testing.T) {
+	original := &api.ExecutionState{}
+
+	sources := api.InputSources{"input": {Type: api.InputSourceInit}}
+	result := original.SetSources(sources)
+
+	assert.Equal(t, sources, result.Sources)
+	assert.Nil(t, original.Sources)
+}
+
 func TestSetOutputs(t *testing.T) {
 	original := &api.ExecutionState{
 		Outputs: api.Args{"existing": "value"},

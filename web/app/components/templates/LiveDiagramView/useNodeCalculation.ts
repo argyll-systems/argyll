@@ -112,7 +112,6 @@ export const useNodeCalculation = ({
           selected: false,
           flowData,
           execution: executionsByStep.get(step.id),
-          executionsByStep,
           compensationByStep,
           provenance,
           resolvedAttributes,

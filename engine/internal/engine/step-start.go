@@ -31,6 +31,11 @@ type (
 		ready    bool
 		fallback bool
 	}
+
+	stepInputs struct {
+		args    api.Args
+		sources api.InputSources
+	}
 )
 
 var (
@@ -73,23 +78,23 @@ func (tx *flowTx) prepareStep(sid api.StepID) error {
 	st := fl.Plan.Steps[sid]
 	gate, err := tx.matchGate(st, &fl)
 	if err != nil {
-		return tx.failUnstartedStep(sid, ex.Inputs, err)
+		return tx.failUnstartedStep(sid, stepInputs{}, err)
 	}
 	inputs, err := tx.collectStepInputs(st, &fl)
 	if err != nil {
-		return tx.failUnstartedStep(sid, ex.Inputs, err)
+		return tx.failUnstartedStep(sid, inputs, err)
 	}
 	if policy.MatchAllowsStepSkip(gate.Status) {
 		return tx.performSkip(sid, policy.RequiredMatchSkipReason, inputs, gate.Unmatched)
 	}
 
-	items, err := computeWorkItems(st, inputs)
+	items, err := computeWorkItems(st, inputs.args)
 	if err != nil {
 		return tx.failUnstartedStep(sid, inputs, err)
 	}
 	work := map[api.Token]api.Args{}
 	for _, args := range items {
-		run, err := tx.evaluateStepPredicate(st, inputs.Apply(args))
+		run, err := tx.evaluateStepPredicate(st, inputs.args.Apply(args))
 		if err != nil {
 			return tx.failUnstartedStep(sid, inputs, err)
 		}
@@ -107,7 +112,8 @@ func (tx *flowTx) prepareStep(sid api.StepID) error {
 		api.StepStartedEvent{
 			FlowID:    tx.flowID,
 			StepID:    sid,
-			Inputs:    inputs,
+			Inputs:    inputs.args,
+			Sources:   inputs.sources,
 			WorkItems: work,
 		},
 	); err != nil {
@@ -117,13 +123,14 @@ func (tx *flowTx) prepareStep(sid api.StepID) error {
 	return tx.continueStepWork(sid)
 }
 
-func (tx *flowTx) failUnstartedStep(sid api.StepID, inputs api.Args, err error) error {
+func (tx *flowTx) failUnstartedStep(sid api.StepID, inputs stepInputs, err error) error {
 	if raiseErr := events.Raise(tx.FlowAggregator, api.EventTypeStepFailed,
 		api.StepFailedEvent{
-			FlowID: tx.flowID,
-			StepID: sid,
-			Error:  err.Error(),
-			Inputs: inputs,
+			FlowID:  tx.flowID,
+			StepID:  sid,
+			Error:   err.Error(),
+			Inputs:  inputs.args,
+			Sources: inputs.sources,
 		},
 	); raiseErr != nil {
 		return raiseErr
@@ -133,14 +140,15 @@ func (tx *flowTx) failUnstartedStep(sid api.StepID, inputs api.Args, err error) 
 }
 
 func (tx *flowTx) performSkip(
-	sid api.StepID, reason string, inputs api.Args, unsatisfied []api.Name,
+	sid api.StepID, reason string, inputs stepInputs, unsatisfied []api.Name,
 ) error {
 	if err := events.Raise(tx.FlowAggregator, api.EventTypeStepSkipped,
 		api.StepSkippedEvent{
 			FlowID:      tx.flowID,
 			StepID:      sid,
 			Reason:      reason,
-			Inputs:      inputs,
+			Inputs:      inputs.args,
+			Sources:     inputs.sources,
 			Unsatisfied: unsatisfied,
 		},
 	); err != nil {
@@ -196,21 +204,24 @@ func (e *Engine) evaluateStepPredicate(st *api.Step, inputs api.Args) (bool, err
 	return run, nil
 }
 
-func (tx *flowTx) collectStepInputs(st *api.Step, fl *api.FlowState) (api.Args, error) {
+func (tx *flowTx) collectStepInputs(st *api.Step, fl *api.FlowState) (stepInputs, error) {
 	inputs := api.Args{}
+	sources := api.InputSources{}
 	ev := tx.newStepEval(st.ID, fl, tx.Now())
 	anchor, err := ev.requiredReadyAt()
 	if err != nil {
-		return nil, err
+		return stepInputs{}, err
 	}
 
 	for name, attr := range st.Attributes {
 		if attr.IsConst() {
 			inputs[name] = parseDefaultValue(attr.ConstValue())
+			sources[name] = api.InputSource{Type: api.InputSourceConst}
 			continue
 		}
 		if attr.IsFeed() {
 			inputs[name] = fl.Plan.FeedValues[attr.FeedID()]
+			sources[name] = api.InputSource{Type: api.InputSourceFeed}
 			continue
 		}
 		if !attr.IsConsumer() {
@@ -222,10 +233,11 @@ func (tx *flowTx) collectStepInputs(st *api.Step, fl *api.FlowState) (api.Args, 
 			dec := ev.optionalDecisionAt(name, attr, anchor)
 			switch {
 			case dec.err != nil:
-				return nil, dec.err
+				return stepInputs{}, dec.err
 			case !dec.ready:
 				continue
 			case dec.fallback && attr.OptionalDefault() != "":
+				sources[name] = api.InputSource{Type: api.InputSourceDefault}
 				tx.setStepInput(setStepInputArgs{
 					inputs:    inputs,
 					step:      st,
@@ -239,11 +251,19 @@ func (tx *flowTx) collectStepInputs(st *api.Step, fl *api.FlowState) (api.Args, 
 			}
 			values = dec.values
 		} else if values, err = ev.inputValues(name, attr); err != nil {
-			return nil, err
+			return stepInputs{}, err
 		}
 		val, ok := policy.ResolveInputValue(attr.Collect(), values)
 		if !ok {
 			continue
+		}
+		if fl.HasInit(name) {
+			sources[name] = api.InputSource{Type: api.InputSourceInit}
+		} else {
+			sources[name] = api.InputSource{
+				Type:  api.InputSourceStep,
+				Steps: valueProviders(policy.ResolvedValues(attr.Collect(), values)),
+			}
 		}
 		tx.setStepInput(setStepInputArgs{
 			inputs:    inputs,
@@ -253,7 +273,10 @@ func (tx *flowTx) collectStepInputs(st *api.Step, fl *api.FlowState) (api.Args, 
 			value:     val,
 		})
 	}
-	return inputs, nil
+	return stepInputs{
+		args:    inputs,
+		sources: sources,
+	}, nil
 }
 
 type setStepInputArgs struct {

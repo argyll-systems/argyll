@@ -84,15 +84,15 @@ func (tx *flowTx) checkUnreachable() (bool, error) {
 		inputs, err := tx.collectStepInputs(st, &fl)
 		if err != nil {
 			reason = err.Error()
-			inputs = ex.Inputs
 		}
 
 		if err := events.Raise(tx.FlowAggregator, api.EventTypeStepFailed,
 			api.StepFailedEvent{
-				FlowID: tx.flowID,
-				StepID: sid,
-				Error:  reason,
-				Inputs: inputs,
+				FlowID:  tx.flowID,
+				StepID:  sid,
+				Error:   reason,
+				Inputs:  inputs.args,
+				Sources: inputs.sources,
 			},
 		); err != nil {
 			return false, err

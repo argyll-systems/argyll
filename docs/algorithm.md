@@ -15,7 +15,8 @@ Flow:
 Step execution:
     status = PENDING | ACTIVE | COMPLETED | FAILED | SKIPPED
     start, completion: Position
-    frozen inputs, retained outputs, work items, error, unsatisfied inputs
+    frozen inputs and their sources, retained outputs, work items, error,
+    unsatisfied inputs
 
 Work item:
     token, per-item inputs, outputs, usage, callback hashes
@@ -430,6 +431,10 @@ COLLECT_STEP_INPUTS(step):
               the error on ERROR, or OMIT while waiting
     map each required and optional value, keeping the original if its mapping fails
     store each value under its handler argument name, except those that resolve to OMIT
+    record each stored value's source under its attribute name:
+        const, feed, or default when one of those supplied it
+        init when the flow's init declares the attribute
+        step otherwise, with the producing steps of the values RESOLVE_VALUE used
 
 COMPUTE_WORK_ITEMS(step, inputs):
     arrays := array values of for_each inputs
@@ -438,6 +443,8 @@ COMPUTE_WORK_ITEMS(step, inputs):
     IF the Cartesian product exceeds 10,000 items: RETURN an error
     RETURN the product as per-item input overrides
 ```
+
+`step_started`, `step_failed`, and `step_skipped` carry the sources beside the inputs.
 
 A Step with zero Work Items completes immediately. `step_started` freezes the inputs and accepted items, and dispatch, retries, and recovery all use them as recorded.
 

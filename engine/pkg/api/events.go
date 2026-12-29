@@ -116,6 +116,7 @@ type (
 	// StepStartedEvent is emitted when a Step begins execution
 	StepStartedEvent struct {
 		Inputs    Args           `json:"inputs"`
+		Sources   InputSources   `json:"sources,omitempty"`
 		WorkItems map[Token]Args `json:"work_items"`
 		FlowID    FlowID         `json:"flow_id"`
 		StepID    StepID         `json:"step_id"`
@@ -131,20 +132,22 @@ type (
 
 	// StepFailedEvent is emitted when a Step fails
 	StepFailedEvent struct {
-		FlowID      FlowID `json:"flow_id"`
-		StepID      StepID `json:"step_id"`
-		Error       string `json:"error"`
-		Inputs      Args   `json:"inputs,omitempty"`
-		Unsatisfied []Name `json:"unsatisfied,omitempty"`
+		FlowID      FlowID       `json:"flow_id"`
+		StepID      StepID       `json:"step_id"`
+		Error       string       `json:"error"`
+		Inputs      Args         `json:"inputs,omitempty"`
+		Sources     InputSources `json:"sources,omitempty"`
+		Unsatisfied []Name       `json:"unsatisfied,omitempty"`
 	}
 
 	// StepSkippedEvent is emitted when a Step is skipped due to Predicate
 	StepSkippedEvent struct {
-		FlowID      FlowID `json:"flow_id"`
-		StepID      StepID `json:"step_id"`
-		Reason      string `json:"reason"`
-		Inputs      Args   `json:"inputs,omitempty"`
-		Unsatisfied []Name `json:"unsatisfied,omitempty"`
+		FlowID      FlowID       `json:"flow_id"`
+		StepID      StepID       `json:"step_id"`
+		Reason      string       `json:"reason"`
+		Inputs      Args         `json:"inputs,omitempty"`
+		Sources     InputSources `json:"sources,omitempty"`
+		Unsatisfied []Name       `json:"unsatisfied,omitempty"`
 	}
 
 	// AttributeSetEvent is emitted when a Flow Attribute value is set

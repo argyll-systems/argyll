@@ -201,7 +201,11 @@ func stepStarted(fl api.FlowState, ev *timebox.Event, data api.StepStartedEvent)
 		WorkItems: workItems,
 	}
 
-	updated := ex.SetStatus(api.StepActive).SetStart(asPosition(ev)).SetInputs(data.Inputs)
+	updated := ex.
+		SetStatus(api.StepActive).
+		SetStart(asPosition(ev)).
+		SetInputs(data.Inputs).
+		SetSources(data.Sources)
 
 	return fl.SetExecution(data.StepID, updated).SetLastUpdated(ev.Timestamp)
 }
@@ -221,6 +225,7 @@ func stepFailed(fl api.FlowState, ev *timebox.Event, data api.StepFailedEvent) a
 		SetError(data.Error).
 		SetUnsatisfied(data.Unsatisfied).
 		SetInputs(data.Inputs).
+		SetSources(data.Sources).
 		SetCompletion(asPosition(ev))
 	return fl.SetExecution(data.StepID, ex).SetLastUpdated(ev.Timestamp)
 }
@@ -231,6 +236,7 @@ func stepSkipped(fl api.FlowState, ev *timebox.Event, data api.StepSkippedEvent)
 		SetError(data.Reason).
 		SetUnsatisfied(data.Unsatisfied).
 		SetInputs(data.Inputs).
+		SetSources(data.Sources).
 		SetCompletion(asPosition(ev))
 	return fl.SetExecution(data.StepID, ex).SetLastUpdated(ev.Timestamp)
 }

@@ -94,16 +94,29 @@ type (
 
 	// ExecutionState contains the state of a Step execution
 	ExecutionState struct {
-		Start       Position   `json:"start"`
-		Completion  Position   `json:"completion"`
-		Inputs      Args       `json:"inputs"`
-		Outputs     Args       `json:"outputs,omitempty"`
-		WorkItems   WorkItems  `json:"work_items,omitempty"`
-		Status      StepStatus `json:"status"`
-		Error       string     `json:"error,omitempty"`
-		Unsatisfied []Name     `json:"unsatisfied,omitempty"`
-		Duration    int64      `json:"duration,omitempty"`
+		Start       Position     `json:"start"`
+		Completion  Position     `json:"completion"`
+		Inputs      Args         `json:"inputs"`
+		Sources     InputSources `json:"sources,omitempty"`
+		Outputs     Args         `json:"outputs,omitempty"`
+		WorkItems   WorkItems    `json:"work_items,omitempty"`
+		Status      StepStatus   `json:"status"`
+		Error       string       `json:"error,omitempty"`
+		Unsatisfied []Name       `json:"unsatisfied,omitempty"`
+		Duration    int64        `json:"duration,omitempty"`
 	}
+
+	// InputSources contains where each input's value came from
+	InputSources map[Name]InputSource
+
+	// InputSource describes where an input's value came from
+	InputSource struct {
+		Type  InputSourceType `json:"type"`
+		Steps []StepID        `json:"steps,omitempty"`
+	}
+
+	// InputSourceType identifies the kind of source that supplied an input
+	InputSourceType string
 
 	// Position records an event's timestamp and sequence within a Flow
 	Position struct {
@@ -153,6 +166,15 @@ const (
 	StepCompleted StepStatus = "completed"
 	StepSkipped   StepStatus = "skipped"
 	StepFailed    StepStatus = "failed"
+)
+
+// Kinds of source that can supply an input
+const (
+	InputSourceStep    InputSourceType = "step"
+	InputSourceInit    InputSourceType = "init"
+	InputSourceDefault InputSourceType = "default"
+	InputSourceConst   InputSourceType = "const"
+	InputSourceFeed    InputSourceType = "feed"
 )
 
 // Statuses a Work Item can take
@@ -481,6 +503,12 @@ func (p Position) Latest(other Position) Position {
 // SetInputs returns a new ExecutionState with the input arguments set
 func (e ExecutionState) SetInputs(inputs Args) ExecutionState {
 	e.Inputs = inputs
+	return e
+}
+
+// SetSources returns a new ExecutionState with its input sources set
+func (e ExecutionState) SetSources(sources InputSources) ExecutionState {
+	e.Sources = sources
 	return e
 }
 

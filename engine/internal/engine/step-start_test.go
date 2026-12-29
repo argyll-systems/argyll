@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -478,13 +479,14 @@ func TestInitFrozen(t *testing.T) {
 
 		id := api.FlowID("wf-init-frozen")
 		fl := env.WaitForFlowStatus(id, func() {
-			assert.NoError(t, env.Engine.StartFlow(api.CreateFlowRequest{
+			err := env.Engine.StartFlow(api.CreateFlowRequest{
 				ID: id,
 				Goals: api.Goals{
 					Steps: []api.StepID{provider.ID, consumer.ID},
 				},
 				Init: api.InitArgs{"data": {"init"}},
-			}))
+			})
+			assert.NoError(t, err)
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 		assert.Len(t, fl.Attributes["data"], 1)
@@ -525,10 +527,7 @@ func TestConstObject(t *testing.T) {
 		ex := fl.Executions[st.ID]
 		cfg, ok := ex.Inputs["config"].(map[string]any)
 		assert.True(t, ok)
-		assert.Equal(t, map[string]any{
-			"name":  "cfg",
-			"count": float64(2),
-		}, cfg)
+		assert.Equal(t, map[string]any{"name": "cfg", "count": float64(2)}, cfg)
 	})
 }
 
@@ -638,11 +637,8 @@ func TestInputMapping(t *testing.T) {
 
 		id := api.FlowID("wf-input-mapping")
 		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
-				"input": {map[string]any{"foo": "value"}},
-			}),
-			)
-			assert.NoError(t, err)
+			args := api.InitArgs{"input": {map[string]any{"foo": "value"}}}
+			assert.NoError(t, env.Engine.StartPlan(id, pl.SetInit(args)))
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 
@@ -689,6 +685,10 @@ func TestInputRename(t *testing.T) {
 func TestPredicateFailure(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		st := helpers.NewStepWithPredicate("predicate", "1/0 > 0", "result")
+		st.Attributes["tier"] = &api.AttributeSpec{
+			Role:  api.RoleConst,
+			Const: &api.ConstConfig{Value: `"gold"`},
+		}
 		assert.NoError(t, env.Engine.RegisterStep(st))
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{st.ID}},
@@ -702,6 +702,7 @@ func TestPredicateFailure(t *testing.T) {
 		ex := fl.Executions[st.ID]
 		assert.Equal(t, api.StepFailed, ex.Status)
 		assert.Contains(t, ex.Error, engine.ErrPredicateEvalFailed.Error())
+		assert.Equal(t, api.InputSources{"tier": {Type: api.InputSourceConst}}, ex.Sources)
 		assert.Empty(t, env.MockClient.GetInvocations())
 	})
 }
@@ -724,9 +725,8 @@ func TestRequiredMatchError(t *testing.T) {
 				pl.Steps[other.ID] = other
 				env.MockClient.SetResponse(other.ID, api.Args{"other": "ok"})
 			}
-			assert.NoError(t, env.Engine.StartPlan("match-error", pl.SetInit(api.InitArgs{
-				"value": {map[string]any{}},
-			})))
+			args := api.InitArgs{"value": {map[string]any{}}}
+			assert.NoError(t, env.Engine.StartPlan("match-error", pl.SetInit(args)))
 			fl, err := env.Engine.GetFlowState("match-error")
 			assert.NoError(t, err)
 			assert.Equal(t, api.StepFailed, fl.Executions[st.ID].Status)
@@ -1026,6 +1026,110 @@ func TestOptionalMatchAllFallsBack(t *testing.T) {
 		ex := fl.Executions[consumer.ID]
 		assert.Equal(t, api.StepCompleted, ex.Status)
 		assert.Equal(t, "fallback", ex.Inputs["data"])
+		assert.Equal(t, api.InputSources{"data": {Type: api.InputSourceDefault}}, ex.Sources)
+	})
+}
+
+func TestInputSources(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		err    error
+		status api.StepStatus
+	}{
+		{name: "completed", status: api.StepCompleted},
+		{name: "failed", err: errors.New("boom"), status: api.StepFailed},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+				assert.NoError(t, env.Engine.Start())
+
+				fixture := collectPlan("sources", api.InputCollectAll)
+				consumer := fixture.consumer
+				consumer.Attributes["order"] = &api.AttributeSpec{Role: api.RoleRequired}
+				consumer.Attributes["lines"] = &api.AttributeSpec{
+					Role:     api.RoleRequired,
+					Required: &api.RequiredConfig{Collect: api.InputCollectSome},
+				}
+				consumer.Attributes["region"] = &api.AttributeSpec{
+					Role:     api.RoleOptional,
+					Optional: &api.OptionalConfig{Default: `"us"`},
+				}
+				consumer.Attributes["note"] = &api.AttributeSpec{Role: api.RoleOptional}
+				consumer.Attributes["tier"] = &api.AttributeSpec{
+					Role:  api.RoleConst,
+					Const: &api.ConstConfig{Value: `"gold"`},
+				}
+				consumer.Attributes["total"] = &api.AttributeSpec{
+					Role: api.RoleFeed,
+					Feed: &api.FeedConfig{ID: "order-total"},
+				}
+
+				env.MockClient.SetResponse(fixture.providerA.ID, api.Args{"data": "a"})
+				env.MockClient.SetResponse(fixture.providerB.ID, api.Args{"data": "b"})
+				env.MockClient.SetResponse(consumer.ID, api.Args{"result": "ok"})
+				env.MockClient.SetError(consumer.ID, tt.err)
+
+				id := api.FlowID("wf-sources")
+				pl := fixture.plan.SetInit(api.InitArgs{
+					"order": {"order-1"},
+					"lines": {},
+				})
+				assert.NoError(t, env.Engine.StartPlan(id, pl))
+
+				ex := env.WaitForTerminalFlow(id).Executions[consumer.ID]
+				assert.Equal(t, tt.status, ex.Status)
+				assert.Len(t, ex.Sources, 6)
+				assert.Equal(t, api.InputSourceStep, ex.Sources["data"].Type)
+				providers := []api.StepID{fixture.providerA.ID, fixture.providerB.ID}
+				assert.ElementsMatch(t, providers, ex.Sources["data"].Steps)
+				for name, source := range map[api.Name]api.InputSourceType{
+					"order":  api.InputSourceInit,
+					"lines":  api.InputSourceInit,
+					"region": api.InputSourceDefault,
+					"tier":   api.InputSourceConst,
+					"total":  api.InputSourceFeed,
+				} {
+					assert.Equal(t, api.InputSource{Type: source}, ex.Sources[name])
+				}
+			})
+		})
+	}
+}
+
+func TestLateValueSource(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		assert.NoError(t, env.Engine.Start())
+
+		seed := helpers.NewStepWithOutputs("seed", "order")
+		late := helpers.NewScriptStep("late", helpers.Lua("return {config = 1}"), "config")
+		late.Attributes["order"] = &api.AttributeSpec{Role: api.RoleRequired}
+		reader := helpers.NewStepWithOutputs("reader", "result")
+		reader.Attributes["order"] = &api.AttributeSpec{Role: api.RoleRequired}
+		reader.Attributes["config"] = &api.AttributeSpec{
+			Role:     api.RoleOptional,
+			Optional: &api.OptionalConfig{Default: "2"},
+		}
+		assert.NoError(t, env.Engine.RegisterSteps(seed, late, reader))
+		env.MockClient.SetResponse(seed.ID, api.Args{"order": "order-1"})
+		env.MockClient.SetResponse(reader.ID, api.Args{"result": "ok"})
+
+		id := api.FlowID("wf-late-source")
+		fl := env.WaitForFlowStatus(id, func() {
+			err := env.Engine.StartFlow(api.CreateFlowRequest{
+				ID:    id,
+				Goals: api.Goals{Steps: []api.StepID{late.ID, reader.ID}},
+			})
+			assert.NoError(t, err)
+		})
+		assert.Equal(t, api.FlowCompleted, fl.Status)
+
+		ex := fl.Executions[reader.ID]
+		assert.EqualValues(t, 2, ex.Inputs["config"])
+		expected := api.InputSources{
+			"order":  {Type: api.InputSourceStep, Steps: []api.StepID{seed.ID}},
+			"config": {Type: api.InputSourceDefault},
+		}
+		assert.Equal(t, expected, ex.Sources)
 	})
 }
 
@@ -1052,18 +1156,18 @@ func TestMatchSkipInputs(t *testing.T) {
 		}
 
 		id := api.FlowID("wf-required-match-skip-inputs")
-		err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
+		args := api.InitArgs{
 			"user_info":      {"resolved-user"},
 			"payment_result": {"declined"},
-		}),
-		)
-		assert.NoError(t, err)
+		}
+		assert.NoError(t, env.Engine.StartPlan(id, pl.SetInit(args)))
 
 		fl := env.WaitForTerminalFlow(id)
 		ex := fl.Executions[consumer.ID]
 		assert.Equal(t, api.StepSkipped, ex.Status)
 		assert.Equal(t, "resolved-user", ex.Inputs["user_info"])
 		assert.NotContains(t, ex.Inputs, "payment_result")
+		assert.Equal(t, api.InputSources{"user_info": {Type: api.InputSourceInit}}, ex.Sources)
 		assert.Equal(t, []api.Name{"payment_result"}, ex.Unsatisfied)
 	})
 }

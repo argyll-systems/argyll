@@ -127,9 +127,6 @@ describe("useNodeCalculation", () => {
     expect(second.data.isGoalStep).toBe(true);
     expect(first.data.execution).toBe(executions[0]);
     expect(second.data.execution).toBeUndefined();
-    expect(second.data.executionsByStep).toEqual(
-      new Map([[executions[0].step_id, executions[0]]])
-    );
     expect(second.data.compensationByStep).toBe(first.data.compensationByStep);
     expect(second.data.resolvedAttributes).toBe(resolvedAttributes);
     expect(second.data.diagramContainerRef).toBe(diagramContainerRef);

@@ -54,6 +54,10 @@ func TestMissingOutputFailsFlow(t *testing.T) {
 				Collect: api.InputCollectFirst,
 			},
 		}
+		consumer.Attributes["tier"] = &api.AttributeSpec{
+			Role:  api.RoleConst,
+			Const: &api.ConstConfig{Value: `"gold"`},
+		}
 		testify.NoError(t, env.Engine.RegisterStep(producer))
 		testify.NoError(t, env.Engine.RegisterStep(consumer))
 		env.MockClient.SetResponse(producer.ID, api.Args{})
@@ -90,6 +94,7 @@ func TestMissingOutputFailsFlow(t *testing.T) {
 		ex := fl.Executions[consumer.ID]
 		testify.Equal(t, api.StepFailed, ex.Status)
 		testify.Equal(t, "required input no longer available", ex.Error)
+		testify.Equal(t, api.InputSources{"tier": {Type: api.InputSourceConst}}, ex.Sources)
 		testify.False(t, env.MockClient.WasInvoked(consumer.ID))
 		testify.NotContains(t, fl.Attributes, api.Name("inventory"))
 	})
@@ -120,9 +125,8 @@ func TestFailedFanOutSettlesPending(t *testing.T) {
 			Goals: api.Goals{Steps: []api.StepID{st.ID}},
 			Steps: api.Steps{st.ID: st},
 		}
-		testify.NoError(t, env.Engine.StartPlan("fan-fail", pl.SetInit(api.InitArgs{
-			"item": {1, 2, 3},
-		})))
+		args := api.InitArgs{"item": {1, 2, 3}}
+		testify.NoError(t, env.Engine.StartPlan("fan-fail", pl.SetInit(args)))
 		testify.NoError(t, env.Engine.RecoverFlow("fan-fail"))
 		fl, err := env.Engine.GetFlowState("fan-fail")
 		testify.NoError(t, err)

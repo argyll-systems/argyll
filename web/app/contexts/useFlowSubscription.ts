@@ -65,8 +65,8 @@ const applyStepEvent = (
       updateExecution(wsEvent.data?.step_id, {
         status: "active",
         inputs: wsEvent.data?.inputs,
+        sources: wsEvent.data?.sources,
         work_items: wsEvent.data?.work_items || {},
-        start_seq: wsEvent.sequence,
         started_at: ts,
       });
       return true;
@@ -75,7 +75,6 @@ const applyStepEvent = (
         status: "completed",
         outputs: wsEvent.data?.outputs,
         duration_ms: wsEvent.data?.duration,
-        completion_seq: wsEvent.sequence,
         completed_at: ts,
       });
       return true;
@@ -83,9 +82,9 @@ const applyStepEvent = (
       updateExecution(wsEvent.data?.step_id, {
         status: "failed",
         inputs: wsEvent.data?.inputs,
+        sources: wsEvent.data?.sources,
         unsatisfied: wsEvent.data?.unsatisfied,
         error_message: wsEvent.data?.error,
-        completion_seq: wsEvent.sequence,
         completed_at: ts,
       });
       return true;
@@ -93,9 +92,9 @@ const applyStepEvent = (
       updateExecution(wsEvent.data?.step_id, {
         status: "skipped",
         inputs: wsEvent.data?.inputs,
+        sources: wsEvent.data?.sources,
         unsatisfied: wsEvent.data?.unsatisfied,
         error_message: wsEvent.data?.reason,
-        completion_seq: wsEvent.sequence,
         completed_at: ts,
       });
       return true;

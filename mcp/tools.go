@@ -214,8 +214,8 @@ func (s *Server) registerFlowReadTools(reg *toolRegistry) {
 	addTool(reg, &mcp.Tool{
 		Name: "get_flow",
 		Description: "Fetch a Flow's full state: plan, Attribute values, and each Step's " +
-			"executions with inputs, outputs, and errors. Use it to see why a Flow stalled or " +
-			"failed",
+			"executions with inputs, their sources, outputs, and errors. Use it to see why a " +
+			"Flow stalled or failed",
 	}, idTool(s.httpGet, "/engine/flows/%s"))
 	addTool(reg, &mcp.Tool{
 		Name: "get_flow_status",
