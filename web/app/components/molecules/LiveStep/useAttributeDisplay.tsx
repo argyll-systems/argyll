@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import {
-  IconProgressCompensated,
+  IconAttributeStatusCompensated,
   IconAttributeStatusCompensateFailed,
   IconAttributeStatusBlocked,
   IconAttributeStatusDefaulted,
@@ -158,7 +158,7 @@ export const useAttributeStatusBadge = () => {
           const Icon =
             status === "compensate_failed"
               ? IconAttributeStatusCompensateFailed
-              : IconProgressCompensated;
+              : IconAttributeStatusCompensated;
           return badge(status, Icon);
         }
         switch (argType) {
