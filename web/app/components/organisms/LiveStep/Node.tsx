@@ -1,17 +1,14 @@
 import React from "react";
 import { Position, NodeProps } from "@xyflow/react";
-import { Step, FlowContext, ExecutionResult } from "@/app/api";
+import { Step } from "@/app/api";
 import Widget from "./Widget";
 import InvisibleHandle from "@/app/components/atoms/InvisibleHandle";
-import { useNodeData } from "./useNodeData";
+import { useNodeData, FlowExecutionData } from "./useNodeData";
 import { useNodeHandles } from "@/app/hooks/useNodeHandles";
 
-interface NodeData {
+interface NodeData extends FlowExecutionData {
   step: Step;
   selected?: boolean;
-  flowData?: FlowContext | null;
-  executions?: ExecutionResult[];
-  resolvedAttributes?: string[];
   isGoalStep?: boolean;
   isStartingPoint?: boolean;
   isOutsideGoalScope?: boolean;
@@ -19,12 +16,9 @@ interface NodeData {
 
 const Node: React.FC<NodeProps> = ({ id, data }) => {
   const nodeData = data as unknown as NodeData;
-  const { step, flowData, executions = [], resolvedAttributes = [] } = nodeData;
-  const { execution, resolved, provenance, satisfied } = useNodeData(step, {
-    flowData,
-    executions,
-    resolvedAttributes,
-  });
+  const { step, flowData } = nodeData;
+  const { execution, resolved, satisfied, defaulted, compensationByAttribute } =
+    useNodeData(step, nodeData);
 
   const { widgetRef, allHandles, summaryInputTop, summaryOutputTop } =
     useNodeHandles(id, step);
@@ -73,7 +67,9 @@ const Node: React.FC<NodeProps> = ({ id, data }) => {
           execution={execution}
           satisfiedArgs={satisfied}
           availableArgs={resolved}
-          attributeProvenance={provenance}
+          defaultedArgs={defaulted}
+          compensationByAttribute={compensationByAttribute}
+          attributeProvenance={nodeData.provenance}
           flowId={flowData?.id}
         />
       </div>

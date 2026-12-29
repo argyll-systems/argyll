@@ -1,28 +1,64 @@
 import React, { useMemo } from "react";
 import {
+  IconProgressCompensated,
+  IconAttributeStatusCompensateFailed,
   IconAttributeStatusBlocked,
   IconAttributeStatusDefaulted,
   IconAttributeStatusFailed,
   IconAttributeStatusFlowStart,
   IconAttributeStatusNotWinner,
+  IconAttributeStatusOmitted,
   IconAttributeStatusPending,
-  IconAttributeStatusProvided,
   IconAttributeStatusSatisfied,
   IconAttributeStatusSkipped,
   IconAttributeStatusWinner,
 } from "@/utils/iconRegistry";
+import Tooltip from "@/app/components/atoms/Tooltip";
+import TooltipSection from "@/app/components/atoms/TooltipSection";
+import { useT } from "@/app/i18n";
 import { ArgType, StatusBadgeContext } from "./attributeUtils";
 import styles from "@/app/components/molecules/StepShared/StepAttributesSection.module.css";
 
+interface StatusTooltipProps {
+  status: string;
+  Icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+  className: string;
+}
+
+const StatusTooltip: React.FC<StatusTooltipProps> = ({
+  status,
+  Icon,
+  className,
+}) => {
+  const t = useT();
+  const label = t(`liveStep.attributeStatus.${status}`);
+  return (
+    <Tooltip
+      className={className}
+      trigger={
+        <Icon role="img" aria-label={label} className={styles.statusIcon} />
+      }
+    >
+      <TooltipSection
+        title={t("liveStep.attributeStatusTitle")}
+        icon={<Icon />}
+      >
+        {label}
+      </TooltipSection>
+    </Tooltip>
+  );
+};
+
 const badge = (
   statusClass: string,
-  Icon: React.ComponentType<{ className?: string }>
+  Icon: StatusTooltipProps["Icon"],
+  status = statusClass
 ): React.ReactElement => (
-  <div
-    className={`${styles.argStatusBadge} ${styles[statusClass]} arg-status-badge ${statusClass}`}
-  >
-    <Icon className={styles.statusIcon} />
-  </div>
+  <StatusTooltip
+    status={status}
+    Icon={Icon}
+    className={`${styles.argStatusBadge} ${styles[statusClass]} arg-status-badge ${statusClass === "notWinner" ? "not-winner" : statusClass}`}
+  />
 );
 
 const pendingBadge = (): React.ReactElement =>
@@ -37,17 +73,18 @@ const skippedBadge = (): React.ReactElement =>
 const failedBadge = (): React.ReactElement =>
   badge("failed", IconAttributeStatusFailed);
 
+const noValueBadge = () =>
+  badge("satisfied", IconAttributeStatusSatisfied, "none");
+
 const optionalResolvedBadge = (
   context: StatusBadgeContext
 ): React.ReactElement => {
-  if (context.isProvidedByUpstream)
-    return badge("satisfied", IconAttributeStatusProvided);
   if (context.wasDefaulted)
     return badge("defaulted", IconAttributeStatusDefaulted);
   if (context.isSatisfied)
     return badge("satisfied", IconAttributeStatusSatisfied);
-  if (context.isAvailable) return progressBadge();
-  return pendingBadge();
+  if (context.collectedNone) return noValueBadge();
+  return badge("skipped", IconAttributeStatusOmitted, "omitted");
 };
 
 const optionalStatusBadge = (
@@ -67,7 +104,7 @@ const flowStartStatusBadge = (
   context: StatusBadgeContext
 ): React.ReactElement | null =>
   context.executionStatus === "skipped"
-    ? skippedBadge()
+    ? badge("skipped", IconAttributeStatusSkipped, "stepSkipped")
     : badge("flowStart", IconAttributeStatusFlowStart);
 
 const requiredStatusBadge = (
@@ -77,6 +114,7 @@ const requiredStatusBadge = (
     return context.isAvailable ? progressBadge() : pendingBadge();
   }
   if (context.isUnsatisfied) return failedBadge();
+  if (context.collectedNone) return noValueBadge();
   if (context.isSatisfied)
     return badge("satisfied", IconAttributeStatusSatisfied);
   if (
@@ -91,21 +129,16 @@ const requiredStatusBadge = (
 const outputStatusBadge = (
   context: StatusBadgeContext
 ): React.ReactElement | null => {
+  if (context.isWinner)
+    return badge("satisfied", IconAttributeStatusWinner, "published");
   if (
     context.executionStatus === "skipped" ||
     context.executionStatus === "failed"
   )
-    return badge("skipped", IconAttributeStatusBlocked);
+    return badge("skipped", IconAttributeStatusBlocked, "blocked");
   if (context.executionStatus === "active") return pendingBadge();
-  if (context.isWinner) return badge("satisfied", IconAttributeStatusWinner);
   if (context.executionStatus === "completed")
-    return (
-      <div
-        className={`${styles.argStatusBadge} ${styles.notWinner} arg-status-badge not-winner`}
-      >
-        <IconAttributeStatusNotWinner className={styles.statusIcon} />
-      </div>
-    );
+    return badge("notWinner", IconAttributeStatusNotWinner);
   return (
     <div
       className={`${styles.argStatusBadge} ${styles.placeholder} arg-status-badge placeholder`}
@@ -120,6 +153,14 @@ export const useAttributeStatusBadge = () => {
         argType: ArgType,
         context: StatusBadgeContext
       ): React.ReactElement | null => {
+        if (context.compensation) {
+          const status = context.compensation;
+          const Icon =
+            status === "compensate_failed"
+              ? IconAttributeStatusCompensateFailed
+              : IconProgressCompensated;
+          return badge(status, Icon);
+        }
         switch (argType) {
           case "optional":
             return optionalStatusBadge(context);

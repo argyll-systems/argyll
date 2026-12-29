@@ -50,20 +50,16 @@ export const generateHandleId = (type: string, name: string): string => {
   return type === "output" ? `output-${name}` : `input-${type}-${name}`;
 };
 
-/**
- * Builds provenance map from Flow state
- * Maps Attribute name to the Step ID that produced it
- */
 export const buildProvenanceMap = (
-  flowState?: Record<string, any>
-): Map<string, string> => {
-  const map = new Map<string, string>();
-  if (flowState) {
-    Object.entries(flowState).forEach(([attrName, attrValue]) => {
-      if (Array.isArray(attrValue) && attrValue[0]?.step) {
-        map.set(attrName, attrValue[0].step);
-      }
-    });
+  flowState?: Record<string, { step?: string }[]>
+): Map<string, Set<string>> => {
+  const map = new Map<string, Set<string>>();
+  for (const [name, values] of Object.entries(flowState ?? {})) {
+    const producers = new Set<string>();
+    for (const value of values) {
+      if (value.step) producers.add(value.step);
+    }
+    if (producers.size) map.set(name, producers);
   }
   return map;
 };

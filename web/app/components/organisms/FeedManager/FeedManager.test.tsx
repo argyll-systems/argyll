@@ -159,7 +159,9 @@ describe("FeedManager", () => {
       });
     });
     const exact = { normalizer: (s: string) => s };
-    expect(screen.getByText('{"sum":43}', exact).tagName).toBe("CODE");
+    const value = screen.getByText('{"sum":43}', exact);
+    expect(value.tagName).toBe("CODE");
+    fireEvent.mouseOver(value);
     expect(screen.getByText('{\n  "sum": 43\n}', exact)).toBeInTheDocument();
   });
 

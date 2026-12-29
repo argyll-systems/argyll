@@ -1,5 +1,6 @@
 import React from "react";
 import { ExecutionResult, Step } from "@/app/api";
+import type { CompensationStatus } from "@/app/hooks/useStepProgress";
 import StepHeader from "@/app/components/molecules/StepHeader";
 import Attributes from "@/app/components/molecules/LiveStep/Attributes";
 import StepPredicate from "@/app/components/molecules/StepPredicate";
@@ -16,7 +17,9 @@ interface WidgetProps {
   execution?: ExecutionResult;
   satisfiedArgs?: Set<string>;
   availableArgs?: Set<string>;
-  attributeProvenance?: Map<string, string>;
+  defaultedArgs?: ReadonlySet<string>;
+  compensationByAttribute?: ReadonlyMap<string, CompensationStatus>;
+  attributeProvenance?: ReadonlyMap<string, ReadonlySet<string>>;
   flowId?: string;
 }
 
@@ -30,7 +33,9 @@ const Widget: React.FC<WidgetProps> = ({
   execution,
   satisfiedArgs = new Set(),
   availableArgs = new Set(),
-  attributeProvenance = new Map(),
+  defaultedArgs,
+  compensationByAttribute,
+  attributeProvenance,
   flowId,
 }) => {
   const stepType = getStepType(step);
@@ -53,7 +58,9 @@ const Widget: React.FC<WidgetProps> = ({
         step={step}
         satisfiedArgs={satisfiedArgs}
         availableArgs={availableArgs}
+        defaultedArgs={defaultedArgs}
         execution={execution}
+        compensationByAttribute={compensationByAttribute}
         attributeProvenance={attributeProvenance}
       />
       <StepPredicate step={step} />

@@ -105,9 +105,14 @@ export const buildTooltipSections = (
   const StatusIcon = getProgressIcon(progressState.status);
   const workItemSuffix = progressState.workItems
     ? (() => {
-        const done = progressState.workItems.completed;
-        const failed = progressState.workItems.failed;
-        const total = progressState.workItems.total;
+        const items = progressState.workItems;
+        const isCompensation =
+          items.compensating + items.compensated + items.compensationFailed > 0;
+        const done = isCompensation ? items.compensated : items.completed;
+        const failed = isCompensation ? items.compensationFailed : items.failed;
+        const total = isCompensation
+          ? done + failed + items.compensating
+          : items.total;
         const base =
           failed > 0
             ? t("liveStep.workItemsSummaryFailed", { done, total, failed })

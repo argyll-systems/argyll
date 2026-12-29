@@ -125,7 +125,12 @@ describe("useNodeCalculation", () => {
     expect(second.data.isStartingPoint).toBe(false);
     expect(first.data.isGoalStep).toBe(false);
     expect(second.data.isGoalStep).toBe(true);
-    expect(second.data.executions).toBe(executions);
+    expect(first.data.execution).toBe(executions[0]);
+    expect(second.data.execution).toBeUndefined();
+    expect(second.data.executionsByStep).toEqual(
+      new Map([[executions[0].step_id, executions[0]]])
+    );
+    expect(second.data.compensationByStep).toBe(first.data.compensationByStep);
     expect(second.data.resolvedAttributes).toBe(resolvedAttributes);
     expect(second.data.diagramContainerRef).toBe(diagramContainerRef);
 
@@ -179,6 +184,67 @@ describe("useNodeCalculation", () => {
       true,
       false,
     ]);
+  });
+
+  test("shares all Producers across nodes and refreshes when Flow state changes", () => {
+    const visibleSteps: Step[] = ["a", "b"].map((id) => ({
+      id,
+      name: id,
+      type: "service",
+      attributes: { stock: { role: AttributeRole.Output } },
+    }));
+    const initialState = {
+      stock: [
+        { step: "a", value: 1 },
+        { step: "b", value: 2 },
+      ],
+    };
+    const { result, rerender } = renderHook(
+      (state: FlowContext["state"]) =>
+        useNodeCalculation({ visibleSteps, flowData: { ...flowData, state } }),
+      { initialProps: initialState }
+    );
+    const provenance = result.current[0].data.provenance;
+    expect(provenance).toEqual(new Map([["stock", new Set(["a", "b"])]]));
+    expect(result.current[1].data.provenance).toBe(provenance);
+    rerender(initialState);
+    expect(result.current[0].data.provenance).toBe(provenance);
+    rerender({});
+    expect(result.current[0].data.provenance).toEqual(new Map());
+  });
+
+  test("shares compensation status until executions change", () => {
+    const visibleSteps: Step[] = ["stock", "notify"].map((id) => ({
+      id,
+      name: id,
+      type: "service",
+      attributes: {},
+    }));
+    const stock = {
+      step_id: "stock",
+      flow_id: "flow-1",
+      inputs: {},
+      started_at: "",
+      status: "completed" as const,
+      work_items: {
+        w: {
+          token: "w",
+          inputs: {},
+          retry_count: 0,
+          status: "compensated" as const,
+        },
+      },
+    };
+    const { result, rerender } = renderHook(
+      (items) =>
+        useNodeCalculation({ visibleSteps, executions: items, flowData }),
+      { initialProps: [stock] }
+    );
+    const statuses = result.current[0].data.compensationByStep;
+    expect(statuses).toEqual(new Map([["stock", "compensated"]]));
+    expect(result.current[1].data.compensationByStep).toBe(statuses);
+    rerender([]);
+    expect(result.current[0].data.compensationByStep).toEqual(new Map());
   });
 
   test("stacks nodes within the same level", () => {

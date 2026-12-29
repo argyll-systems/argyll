@@ -159,7 +159,7 @@ describe("Attributes", () => {
         container.querySelector(`[data-arg-name="${name}"] .argPreview`)
           ?.textContent;
       const labels = () =>
-        [...document.querySelectorAll(".visible .label")].map(
+        [...document.querySelectorAll(".portal .label")].map(
           (label) => label.textContent
         );
 
@@ -168,10 +168,10 @@ describe("Attributes", () => {
       const [clock, mapping, outMapping] =
         container.querySelectorAll(".modifierTrigger");
       fireEvent.mouseOver(clock);
-      expect(document.querySelector(".visible")).toHaveTextContent(
+      expect(document.querySelector(".portal")).toHaveTextContent(
         t("attribute.modifierDeadline")
       );
-      expect(document.querySelector(".visible")).toHaveTextContent(duration);
+      expect(document.querySelector(".portal")).toHaveTextContent(duration);
       fireEvent.mouseLeave(clock);
       fireEvent.mouseOver(mapping);
       expect(labels()).toEqual([
@@ -179,8 +179,8 @@ describe("Attributes", () => {
         `${t("attribute.mappedTo")}:`,
         `${t("attribute.mappedAs")}:`,
       ]);
-      expect(document.querySelector(".visible")).toHaveTextContent("renamed");
-      expect(document.querySelector(".visible .valueCode")).toHaveTextContent(
+      expect(document.querySelector(".portal")).toHaveTextContent("renamed");
+      expect(document.querySelector(".portal .valueCode")).toHaveTextContent(
         "value.id"
       );
       fireEvent.mouseLeave(mapping);
@@ -214,11 +214,11 @@ describe("Attributes", () => {
     expect(container.querySelector(".argPreview")).not.toBeInTheDocument();
     const [collect, mapping] = container.querySelectorAll(".modifierTrigger");
     fireEvent.mouseOver(mapping);
-    expect(document.querySelector(".visible")).toHaveTextContent("renamed");
+    expect(document.querySelector(".portal")).toHaveTextContent("renamed");
     fireEvent.mouseLeave(mapping);
     expect(collect.children).toHaveLength(2);
     fireEvent.mouseOver(collect.children[0]);
-    const tooltip = document.querySelector(".visible");
+    const tooltip = document.querySelector(".portal");
     const sections = tooltip!.querySelectorAll(".section");
     expect(sections).toHaveLength(2);
     expect(sections[0].querySelector(".labelWithIcon")).toHaveTextContent(
@@ -234,9 +234,9 @@ describe("Attributes", () => {
       t("attribute.modifierForEachHint")
     );
     fireEvent.mouseOver(collect.children[1]);
-    expect(document.querySelector(".visible")).toBe(tooltip);
+    expect(document.querySelector(".portal")).toBe(tooltip);
     fireEvent.mouseLeave(collect);
-    expect(document.querySelector(".visible")).not.toBeInTheDocument();
+    expect(document.querySelector(".portal")).not.toBeInTheDocument();
   });
 
   test("preview flags a required input missing from init", () => {
@@ -272,11 +272,11 @@ describe("Attributes", () => {
     };
 
     const { container } = render(<Attributes step={step} />);
-    expect(document.querySelector(".visible")).not.toBeInTheDocument();
+    expect(document.querySelector(".portal")).not.toBeInTheDocument();
 
     fireEvent.mouseOver(container.querySelector(".argPreview")!);
 
-    const tooltip = document.querySelector(".visible");
+    const tooltip = document.querySelector(".portal");
     expect(tooltip).toBeInTheDocument();
     expect(tooltip).toHaveTextContent("42");
   });
@@ -295,7 +295,7 @@ describe("Attributes", () => {
     );
     fireEvent.mouseOver(container.querySelector(".argPreview")!);
 
-    expect(document.querySelector(".visible .valueCode")?.textContent).toBe(
+    expect(document.querySelector(".portal .valueCode")?.textContent).toBe(
       '[\n  {\n    "a": 1\n  }\n]'
     );
   });
@@ -410,23 +410,25 @@ describe("Attributes", () => {
     expect(schema).toContainElement(
       screen.getByRole("img", { name: t("schemaManager.schemaLabel") })
     );
+    fireEvent.mouseOver(schema);
     expect(screen.getByText(/"type": "number"/)).toBeInTheDocument();
+    fireEvent.mouseLeave(schema);
     fireEvent.mouseOver(collect);
-    expect(document.querySelector(".visible")).toHaveTextContent(
+    expect(document.querySelector(".portal")).toHaveTextContent(
       t("stepEditor.collect.last")
     );
-    expect(document.querySelector(".visible")).not.toHaveTextContent(
+    expect(document.querySelector(".portal")).not.toHaveTextContent(
       t("attribute.modifierForEach")
     );
     fireEvent.mouseLeave(collect);
     fireEvent.mouseOver(match);
-    expect(document.querySelector(".visible")).toHaveTextContent("value > 0");
+    expect(document.querySelector(".portal")).toHaveTextContent("value > 0");
     fireEvent.mouseLeave(match);
     fireEvent.mouseOver(mapping);
-    expect(document.querySelector(".visible")).toHaveTextContent("amount");
+    expect(document.querySelector(".portal")).toHaveTextContent("amount");
     fireEvent.mouseLeave(mapping);
     fireEvent.mouseOver(clock);
-    expect(document.querySelector(".visible")).toHaveTextContent("1m");
+    expect(document.querySelector(".portal")).toHaveTextContent("1m");
 
     const input = step.attributes.input1;
     rerender(
@@ -439,6 +441,6 @@ describe("Attributes", () => {
         }}
       />
     );
-    expect(document.querySelector(".visible")).not.toBeInTheDocument();
+    expect(document.querySelector(".portal")).not.toBeInTheDocument();
   });
 });

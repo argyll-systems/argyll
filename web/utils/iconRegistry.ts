@@ -12,6 +12,7 @@ import {
   CheckCircle,
   CheckCircle2,
   Circle,
+  CircleArrowLeft,
   CircleArrowRight,
   CircleDashed,
   CircleDot,
@@ -150,11 +151,13 @@ export const IconAttributeStatusMissing = CircleDashed;
 export const IconAttributeStatusFailed = XCircle;
 export const IconAttributeStatusNotWinner = Circle;
 export const IconAttributeStatusWinner = CircleArrowRight;
+export const IconProgressCompensated = CircleArrowLeft;
+export const IconAttributeStatusCompensateFailed = AlertCircle;
 export const IconAttributeStatusBlocked = Ban;
 export const IconAttributeStatusPending = CircleDashed;
-export const IconAttributeStatusProvided = CheckCircle;
 export const IconAttributeStatusDefaulted = CircleDot;
 export const IconAttributeStatusSkipped = CircleSlash;
+export const IconAttributeStatusOmitted = MinusCircle;
 export const IconAttributeStatusFlowStart = CircleEqual;
 
 export const IconStepTypeService = Server;

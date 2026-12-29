@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { useFlowStore } from "@/app/store/flowStore";
 import { t } from "@/app/testUtils/i18n";
 import SchemaInfo from "./SchemaInfo";
@@ -19,6 +19,9 @@ describe("SchemaInfo", () => {
       schemas: [{ name: "typed", schema: { type: "string" } }],
     });
     render(<SchemaInfo name="typed" />);
+    fireEvent.mouseOver(
+      screen.getByRole("img", { name: t("schemaManager.schemaLabel") })
+    );
 
     expect(
       screen.getByText(t("schemaManager.schemaLabel") + ":")
@@ -34,6 +37,9 @@ describe("SchemaInfo", () => {
       schemas: [{ name: "typed", schema: { properties } }],
     });
     render(<SchemaInfo name="typed" />);
+    fireEvent.mouseOver(
+      screen.getByRole("img", { name: t("schemaManager.schemaLabel") })
+    );
 
     expect(screen.getByText(/"field7": true/)).toBeInTheDocument();
     expect(screen.queryByText(/"field8": true/)).not.toBeInTheDocument();

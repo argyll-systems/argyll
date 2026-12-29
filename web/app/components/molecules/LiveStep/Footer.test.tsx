@@ -193,6 +193,43 @@ describe("Footer", () => {
     expect(screen.getByText("COMPLETED")).toBeInTheDocument();
   });
 
+  test.each([
+    ["compensated", 0, 0, 0, "COMPENSATED (1 of 1)"],
+    ["compensating", 1, 1, 0, "COMPENSATING (1 of 2)"],
+    ["compensate_failed", 1, 0, 1, "COMPENSATE_FAILED (1 of 2, 1 failed)"],
+  ] as const)(
+    "counts rollback work for %s",
+    (status, failed, compensating, compensationFailed, expected) => {
+      mockUseStepProgress.mockReturnValue({
+        status,
+        flowId: "wf-1",
+        workItems: {
+          total: 1 + failed + compensating + compensationFailed,
+          completed: 0,
+          active: 0,
+          failed,
+          compensating,
+          compensated: 1,
+          compensationFailed,
+        },
+      });
+      render(
+        <Footer
+          step={createStep("service")}
+          flowId="wf-1"
+          execution={{
+            step_id: "step-1",
+            flow_id: "wf-1",
+            started_at: "",
+            inputs: {},
+            status: "completed",
+          }}
+        />
+      );
+      expect(screen.getByText(expected)).toBeInTheDocument();
+    }
+  );
+
   test("shows active work timeout progress in tooltip", () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2024-01-01T00:00:02Z"));

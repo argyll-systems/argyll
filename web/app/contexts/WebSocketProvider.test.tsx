@@ -511,6 +511,7 @@ describe("WebSocketProvider", () => {
     });
     flowHandler({
       type: "step_started",
+      sequence: 2,
       data: {
         flow_id: "flow-1",
         step_id: "step-1",
@@ -520,6 +521,7 @@ describe("WebSocketProvider", () => {
     });
     flowHandler({
       type: "step_completed",
+      sequence: 3,
       data: { flow_id: "flow-1", step_id: "step-1", outputs: {} },
       timestamp: Date.now(),
     });
@@ -536,6 +538,7 @@ describe("WebSocketProvider", () => {
     });
     flowHandler({
       type: "step_skipped",
+      sequence: 5,
       data: {
         flow_id: "flow-1",
         step_id: "step-3",
@@ -590,6 +593,14 @@ describe("WebSocketProvider", () => {
       "step-1",
       expect.objectContaining({
         status: "active",
+        start_seq: 2,
+      })
+    );
+    expect(flowStore.__storeState.updateExecution).toHaveBeenCalledWith(
+      "step-1",
+      expect.objectContaining({
+        status: "completed",
+        completion_seq: 3,
       })
     );
     expect(flowStore.__storeState.updateExecution).toHaveBeenCalledWith(
@@ -604,6 +615,7 @@ describe("WebSocketProvider", () => {
       "step-3",
       expect.objectContaining({
         status: "skipped",
+        completion_seq: 5,
         inputs: { order: "123" },
         unsatisfied: ["input"],
         error_message: "required match did not match",

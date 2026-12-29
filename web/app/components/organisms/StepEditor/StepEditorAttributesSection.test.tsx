@@ -825,6 +825,9 @@ describe("StepEditorAttributesSection", () => {
     expect(
       screen.getAllByRole("img", { name: t("schemaManager.schemaLabel") })
     ).toHaveLength(1);
+    fireEvent.mouseOver(
+      screen.getByRole("img", { name: t("schemaManager.schemaLabel") })
+    );
     expect(screen.getByText(/"type": "object"/)).toBeInTheDocument();
   });
 

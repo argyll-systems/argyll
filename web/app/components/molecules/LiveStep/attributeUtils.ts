@@ -1,4 +1,5 @@
 import { ExecutionResult, AttributeSpec, AttributeRole } from "@/app/api";
+import type { CompensationStatus } from "@/app/hooks/useStepProgress";
 import { type ArgType } from "@/utils/iconRegistry";
 
 export type { ArgType };
@@ -19,8 +20,9 @@ export interface StatusBadgeContext {
   isAvailable?: boolean;
   executionStatus?: string;
   isUnsatisfied?: boolean;
+  collectedNone?: boolean;
   isWinner?: boolean;
-  isProvidedByUpstream?: boolean;
+  compensation?: CompensationStatus;
   wasDefaulted?: boolean;
 }
 

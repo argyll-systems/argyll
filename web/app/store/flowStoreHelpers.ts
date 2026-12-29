@@ -184,6 +184,8 @@ export function buildExecutionList(state: FlowStateUpdate): ExecutionResult[] {
       outputs: exec.outputs,
       unsatisfied: exec.unsatisfied,
       error_message: exec.error,
+      start_seq: exec.start?.seq,
+      completion_seq: exec.completion?.seq,
       started_at: exec.start?.at || "",
       completed_at: exec.completion?.at,
       duration_ms: exec.duration,

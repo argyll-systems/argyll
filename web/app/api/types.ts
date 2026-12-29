@@ -338,6 +338,8 @@ export interface ExecutionResult {
   outputs?: Record<string, any>;
   unsatisfied?: string[];
   error_message?: string;
+  start_seq?: number;
+  completion_seq?: number;
   started_at: string;
   completed_at?: string;
   duration_ms?: number;

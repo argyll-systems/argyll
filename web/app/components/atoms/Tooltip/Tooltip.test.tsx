@@ -8,6 +8,7 @@ import {
 import Tooltip from "./Tooltip";
 
 describe("Tooltip", () => {
+  afterEach(() => jest.restoreAllMocks());
   test("renders trigger element", () => {
     render(
       <Tooltip trigger={<button>Hover me</button>}>
@@ -41,7 +42,7 @@ describe("Tooltip", () => {
     );
 
     const tooltip = document.querySelector(".portal");
-    expect(tooltip?.className).not.toContain("visible");
+    expect(tooltip).not.toBeInTheDocument();
   });
 
   test("shows tooltip on mouse enter", () => {
@@ -55,7 +56,7 @@ describe("Tooltip", () => {
     fireEvent.mouseEnter(trigger!);
 
     const tooltip = document.querySelector(".portal");
-    expect(tooltip?.className).toContain("visible");
+    expect(tooltip).toBeInTheDocument();
   });
 
   test("hides tooltip on mouse leave", () => {
@@ -70,7 +71,7 @@ describe("Tooltip", () => {
     fireEvent.mouseLeave(trigger!);
 
     const tooltip = document.querySelector(".portal");
-    expect(tooltip?.className).not.toContain("visible");
+    expect(tooltip).not.toBeInTheDocument();
   });
 
   test("renders tooltip content", () => {
@@ -80,6 +81,7 @@ describe("Tooltip", () => {
       </Tooltip>
     );
 
+    fireEvent.mouseOver(screen.getByRole("button"));
     expect(screen.getByText("Tooltip content")).toBeInTheDocument();
   });
 
@@ -98,6 +100,42 @@ describe("Tooltip", () => {
   });
 
   test.each([
+    { left: 20, expected: 20, alignRight: false },
+    {
+      left: window.innerWidth - 30,
+      expected: window.innerWidth - 210,
+      alignRight: true,
+    },
+    {
+      left: window.innerWidth - 10,
+      expected: window.innerWidth - 200,
+      alignRight: true,
+    },
+    { left: -10, expected: 0, alignRight: false },
+  ])(
+    "keeps the tooltip in view at x=$left",
+    ({ left, expected, alignRight }) => {
+      render(
+        <Tooltip trigger={<button>Hover me</button>}>
+          <div>Details</div>
+        </Tooltip>
+      );
+      const trigger = screen.getByRole("button").parentElement!;
+      jest
+        .spyOn(trigger, "getBoundingClientRect")
+        .mockReturnValue(new DOMRect(left, 20, 20, 20));
+      jest
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockReturnValue(new DOMRect(0, 0, 200, 60));
+
+      fireEvent.mouseEnter(trigger);
+      const tooltip = screen.getByText("Details").parentElement!;
+      expect(tooltip.style.left).toBe(`${expected}px`);
+      expect(tooltip.classList.contains("alignRight")).toBe(alignRight);
+    }
+  );
+
+  test.each([
     { height: 100, side: "below" },
     { height: 180, side: "above" },
   ])("places a $height px tooltip $side", ({ height, side }) => {
@@ -107,16 +145,15 @@ describe("Tooltip", () => {
       </Tooltip>
     );
     const trigger = screen.getByRole("button").parentElement!;
-    const tooltip = screen.getByText("Usage table").parentElement!;
     jest
       .spyOn(trigger, "getBoundingClientRect")
       .mockReturnValue(new DOMRect(0, window.innerHeight - 170, 20, 30));
     jest
-      .spyOn(tooltip, "getBoundingClientRect")
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
       .mockReturnValue(new DOMRect(0, 0, 100, height));
 
     fireEvent.mouseEnter(trigger);
-
+    const tooltip = screen.getByText("Usage table").parentElement!;
     expect(tooltip).toHaveClass(side);
   });
 
@@ -129,11 +166,20 @@ describe("Tooltip", () => {
       </Tooltip>
     );
 
+    expect(addEventListenerSpy).not.toHaveBeenCalledWith(
+      "hideTooltips",
+      expect.any(Function)
+    );
+    fireEvent.mouseOver(screen.getByRole("button"));
     expect(addEventListenerSpy).toHaveBeenCalledWith(
       "hideTooltips",
       expect.any(Function)
     );
 
+    const remove = jest.spyOn(document, "removeEventListener");
+    fireEvent.mouseLeave(screen.getByRole("button"));
+    expect(remove).toHaveBeenCalledWith("hideTooltips", expect.any(Function));
+    expect(screen.queryByText("Tooltip content")).not.toBeInTheDocument();
     addEventListenerSpy.mockRestore();
   });
 
@@ -144,6 +190,7 @@ describe("Tooltip", () => {
       </Tooltip>
     );
 
+    fireEvent.mouseOver(screen.getByRole("button"));
     const portalInBody = document.body.querySelector(".portal");
     expect(portalInBody).toBeInTheDocument();
   });
@@ -155,6 +202,7 @@ describe("Tooltip", () => {
       </Tooltip>
     );
 
+    fireEvent.mouseOver(screen.getByRole("button"));
     const removeEventListenerSpy = jest.spyOn(document, "removeEventListener");
     unmount();
 
@@ -177,7 +225,7 @@ describe("Tooltip", () => {
     fireEvent.mouseEnter(trigger!);
 
     const tooltip = document.querySelector(".portal");
-    expect(tooltip?.className).toContain("visible");
+    expect(tooltip).toBeInTheDocument();
 
     // Dispatch hideTooltips event
     const event = new Event("hideTooltips");
@@ -186,7 +234,7 @@ describe("Tooltip", () => {
     });
 
     await waitFor(() => {
-      expect(tooltip?.className).not.toContain("visible");
+      expect(tooltip).not.toBeInTheDocument();
     });
   });
 
@@ -220,20 +268,18 @@ describe("Tooltip", () => {
         <div>Outer content</div>
       </Tooltip>
     );
-    const portalOf = (text: string) =>
-      screen.getByText(text).closest(".portal");
 
     fireEvent.mouseOver(screen.getByText("Row"));
-    expect(portalOf("Outer content")?.className).toContain("visible");
+    expect(screen.getByText("Outer content")).toBeInTheDocument();
 
     fireEvent.mouseOver(screen.getByText("Icon"));
-    expect(portalOf("Outer content")?.className).not.toContain("visible");
-    expect(portalOf("Inner content")?.className).toContain("visible");
+    expect(screen.queryByText("Outer content")).not.toBeInTheDocument();
+    expect(screen.getByText("Inner content")).toBeInTheDocument();
 
     fireEvent.mouseOver(screen.getByText("Row"));
-    expect(portalOf("Outer content")?.className).toContain("visible");
+    expect(screen.getByText("Outer content")).toBeInTheDocument();
 
     fireEvent.mouseOver(screen.getByText("Inner content"));
-    expect(portalOf("Outer content")?.className).toContain("visible");
+    expect(screen.getByText("Outer content")).toBeInTheDocument();
   });
 });

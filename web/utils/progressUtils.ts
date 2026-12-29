@@ -1,5 +1,5 @@
 import {
-  IconCompensate,
+  IconProgressCompensated,
   IconCompensateFailed,
   IconProgressActive,
   IconProgressCompleted,
@@ -17,7 +17,7 @@ const PROGRESS_ICON_MAP: Record<StepProgressStatus, LucideIcon> = {
   completed: IconProgressCompleted,
   failed: IconProgressFailed,
   skipped: IconProgressSkipped,
-  compensated: IconCompensate,
+  compensated: IconProgressCompensated,
   compensate_failed: IconCompensateFailed,
 };
 

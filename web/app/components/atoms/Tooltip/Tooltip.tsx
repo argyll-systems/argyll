@@ -26,7 +26,7 @@ const Tooltip: React.FC<TooltipProps> = ({ trigger, children, className }) => {
       ref={tooltipRef}
       className={[
         styles.portal,
-        isVisible && styles.visible,
+        tooltipPosition.alignRight && styles.alignRight,
         isBelow ? styles.below : styles.above,
       ]
         .filter(Boolean)
@@ -54,7 +54,7 @@ const Tooltip: React.FC<TooltipProps> = ({ trigger, children, className }) => {
       >
         {trigger}
       </div>
-      {createPortal(tooltip, portalRoot)}
+      {isVisible && createPortal(tooltip, portalRoot)}
     </>
   );
 };

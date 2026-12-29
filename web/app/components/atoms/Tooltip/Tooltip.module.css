@@ -4,38 +4,37 @@
 
 .portal {
   background: var(--color-tooltip-bg);
-  opacity: 0;
+  opacity: 0.99;
   color: var(--color-tooltip-text);
   padding: var(--spacing-md);
   border-radius: var(--spacing-xs);
   box-shadow: var(--shadow-md);
-  min-width: 200px;
-  max-width: 400px;
-  visibility: hidden;
-  transition:
-    opacity 100ms ease,
-    visibility 100ms ease;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(200px, 100%);
+  max-width: min(400px, 100%);
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 
-.portal.visible {
-  opacity: 0.99;
-  visibility: visible;
+.portal::after {
+  content: "";
+  position: absolute;
+  left: var(--spacing-lg);
+  border: 6px solid transparent;
+}
+
+.portal.alignRight::after {
+  left: auto;
+  right: var(--spacing-lg);
 }
 
 .portal.above::after {
-  content: "";
-  position: absolute;
   top: 100%;
-  left: var(--spacing-lg);
-  border: 6px solid transparent;
   border-top-color: var(--color-tooltip-bg);
 }
 
 .portal.below::after {
-  content: "";
-  position: absolute;
   bottom: 100%;
-  left: var(--spacing-lg);
-  border: 6px solid transparent;
   border-bottom-color: var(--color-tooltip-bg);
 }

@@ -118,9 +118,9 @@ describe("stepNodeUtils", () => {
 
       const map = buildProvenanceMap(flowState);
 
-      expect(map.get("attr1")).toBe("step-1");
-      expect(map.get("attr2")).toBe("step-2");
-      expect(map.get("attr3")).toBe("step-1");
+      expect(map.get("attr1")).toEqual(new Set(["step-1"]));
+      expect(map.get("attr2")).toEqual(new Set(["step-2"]));
+      expect(map.get("attr3")).toEqual(new Set(["step-1"]));
     });
 
     it("ignores attributes without step", () => {
@@ -137,14 +137,14 @@ describe("stepNodeUtils", () => {
       expect(map.has("attr3")).toBe(false);
     });
 
-    it("uses the first value when multiple values are present", () => {
+    it("records every Producer when multiple values are present", () => {
       const flowState = {
         attr1: [{ step: "step-1" }, { step: "step-2" }],
       };
 
       const map = buildProvenanceMap(flowState);
 
-      expect(map.get("attr1")).toBe("step-1");
+      expect(map.get("attr1")).toEqual(new Set(["step-1", "step-2"]));
     });
 
     it("handles empty flow state", () => {

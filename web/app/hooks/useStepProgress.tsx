@@ -2,8 +2,9 @@ import { useMemo } from "react";
 import { ExecutionResult, StepStatus } from "@/app/api";
 import { useExecutions } from "@/app/store/flowStore";
 
-export type StepProgressStatus =
-  StepStatus | "compensating" | "compensated" | "compensate_failed";
+export type CompensationStatus =
+  "compensating" | "compensated" | "compensate_failed";
+export type StepProgressStatus = StepStatus | CompensationStatus;
 
 interface WorkItemProgress {
   total: number;
@@ -22,13 +23,8 @@ interface StepProgressState {
 }
 
 const computeWorkItemProgress = (
-  executions: ExecutionResult[],
-  stepId: string,
-  flowId: string
+  exec?: ExecutionResult
 ): WorkItemProgress | undefined => {
-  const exec = executions.find(
-    (e: any) => e.step_id === stepId && e.flow_id === flowId
-  );
   if (!exec || !exec.work_items) return undefined;
   const items = Object.values(exec.work_items);
   if (items.length === 0) return undefined;
@@ -51,13 +47,16 @@ const computeWorkItemProgress = (
 
 const compensationStatus = (
   progress: WorkItemProgress | undefined
-): StepProgressStatus | undefined => {
+): CompensationStatus | undefined => {
   if (!progress) return undefined;
   if (progress.compensating > 0) return "compensating";
   if (progress.compensationFailed > 0) return "compensate_failed";
   if (progress.compensated > 0) return "compensated";
   return undefined;
 };
+
+export const getCompensationStatus = (execution?: ExecutionResult) =>
+  compensationStatus(computeWorkItemProgress(execution));
 
 interface FlowStep {
   stepId: string;
@@ -90,15 +89,14 @@ export const useStepProgress = (
 ) => {
   const executions = useExecutions();
 
-  const workItemProgress = useMemo(
-    () =>
-      flowId ? computeWorkItemProgress(executions, stepId, flowId) : undefined,
-    [executions, stepId, flowId]
-  );
-
   const effectiveExecution = useMemo(
     () => findEffectiveExecution(executions, { stepId, flowId }, execution),
     [execution, executions, flowId, stepId]
+  );
+
+  const workItemProgress = useMemo(
+    () => computeWorkItemProgress(effectiveExecution),
+    [effectiveExecution]
   );
 
   // A Step's own status stays completed or failed once its work is undone,

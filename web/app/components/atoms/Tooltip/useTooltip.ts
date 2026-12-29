@@ -4,7 +4,11 @@ import { HIDE_TOOLTIPS_EVENT } from "@/utils/tooltips";
 
 export const useTooltip = (children: React.ReactNode) => {
   const [isVisible, setIsVisible] = useState(false);
-  const [tooltipPosition, setTooltipPosition] = useState({ top: 0, left: 0 });
+  const [tooltipPosition, setTooltipPosition] = useState({
+    top: 0,
+    left: 0,
+    alignRight: false,
+  });
   const [isBelow, setIsBelow] = useState(false);
   const [portalRoot, setPortalRoot] = useState<Element>(document.body);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -20,10 +24,6 @@ export const useTooltip = (children: React.ReactNode) => {
     if (isVisible) return;
     // A modal dialog sits in the top layer, above anything portalled to body
     setPortalRoot(container.closest("dialog") ?? document.body);
-    setTooltipPosition({
-      top: 0,
-      left: container.getBoundingClientRect().left,
-    });
     setIsVisible(true);
   };
 
@@ -33,7 +33,12 @@ export const useTooltip = (children: React.ReactNode) => {
     if (!isVisible || !container || !tooltip) return;
 
     const rect = container.getBoundingClientRect();
-    const height = tooltip.getBoundingClientRect().height;
+    const { width, height } = tooltip.getBoundingClientRect();
+    const viewportWidth =
+      document.documentElement.clientWidth || window.innerWidth;
+    const maxLeft = Math.max(0, viewportWidth - width);
+    const alignRight = rect.left > maxLeft;
+    const left = alignRight ? rect.right - width : rect.left;
     const spaceBelow = window.innerHeight - rect.bottom;
     const shouldShowBelow = spaceBelow >= height + UI.TOOLTIP_OFFSET;
 
@@ -42,7 +47,8 @@ export const useTooltip = (children: React.ReactNode) => {
       top: shouldShowBelow
         ? rect.bottom + UI.TOOLTIP_OFFSET
         : rect.top - UI.TOOLTIP_OFFSET,
-      left: rect.left,
+      left: Math.max(0, Math.min(left, maxLeft)),
+      alignRight,
     });
   }, [children, isVisible, portalRoot]);
 
@@ -51,6 +57,7 @@ export const useTooltip = (children: React.ReactNode) => {
   };
 
   useEffect(() => {
+    if (!isVisible) return;
     const handleHideTooltips = () => {
       setIsVisible(false);
     };
@@ -59,7 +66,7 @@ export const useTooltip = (children: React.ReactNode) => {
     return () => {
       document.removeEventListener(HIDE_TOOLTIPS_EVENT, handleHideTooltips);
     };
-  }, []);
+  }, [isVisible]);
 
   return {
     isVisible,

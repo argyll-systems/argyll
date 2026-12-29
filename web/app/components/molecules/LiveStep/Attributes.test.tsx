@@ -10,10 +10,12 @@ const IGNORE_PREVIEW = ".argPreview, script, style";
 
 jest.mock("@/app/components/atoms/Tooltip", () => ({
   __esModule: true,
-  default: ({ trigger, children }: any) => (
-    <div data-testid="tooltip">
+  default: ({ trigger, children, className }: any) => (
+    <div data-testid="tooltip" className={className}>
       {trigger}
-      <div data-testid="tooltip-content">{children}</div>
+      <div data-testid={className ? "status-tooltip" : "tooltip-content"}>
+        {children}
+      </div>
     </div>
   ),
 }));
@@ -70,6 +72,57 @@ describe("Attributes", () => {
     };
   };
 
+  test("marks the compensated output and input while payment stays failed", () => {
+    const reservation: ExecutionResult = {
+      step_id: "stock",
+      flow_id: "flow",
+      started_at: "",
+      inputs: {},
+      outputs: { reservation: "R1" },
+      status: "completed",
+      work_items: {
+        w: { token: "w", inputs: {}, retry_count: 0, status: "compensated" },
+      },
+    };
+    const attributeProvenance = new Map([["reservation", new Set(["stock"])]]);
+    const { container } = render(
+      <>
+        <Attributes
+          step={{ ...createStep([], [], ["reservation"]), id: "stock" }}
+          execution={reservation}
+          compensationByAttribute={new Map([["reservation", "compensated"]])}
+          satisfiedArgs={new Set()}
+          attributeProvenance={attributeProvenance}
+        />
+        <Attributes
+          step={createStep(["reservation", "payment"], [], [])}
+          execution={{
+            step_id: "step-1",
+            flow_id: "flow",
+            started_at: "",
+            inputs: { reservation: "R1" },
+            status: "failed",
+            unsatisfied: ["payment"],
+          }}
+          compensationByAttribute={new Map([["reservation", "compensated"]])}
+          satisfiedArgs={new Set(["reservation"])}
+          attributeProvenance={attributeProvenance}
+        />
+      </>
+    );
+
+    const badges = screen.getAllByRole("img", {
+      name: t("liveStep.attributeStatus.compensated"),
+    });
+    expect(badges).toHaveLength(2);
+    badges.forEach((badge) => {
+      expect(badge.querySelector("circle")).toBeInTheDocument();
+    });
+    expect(
+      container.querySelector('[data-arg-name="payment"] .failed')
+    ).toBeInTheDocument();
+  });
+
   test("renders attributes section with required args", () => {
     const step = createStep(["input1", "input2"], [], []);
     const satisfiedArgs = new Set<string>();
@@ -90,8 +143,8 @@ describe("Attributes", () => {
     const step = createStep([], ["opt1", "opt2"], []);
     const satisfiedArgs = new Set<string>();
     const attributeProvenance = new Map([
-      ["opt1", "step-0"],
-      ["opt2", "step-0"],
+      ["opt1", new Set(["step-0"])],
+      ["opt2", new Set(["step-0"])],
     ]);
 
     const { container } = render(
@@ -114,8 +167,8 @@ describe("Attributes", () => {
     const step = createStep(["req1"], ["opt1"], ["out1"]);
     const satisfiedArgs = new Set<string>();
     const attributeProvenance = new Map([
-      ["opt1", "step-0"],
-      ["out1", "step-1"],
+      ["opt1", new Set(["step-0"])],
+      ["out1", new Set(["step-1"])],
     ]);
 
     const { container } = render(
@@ -388,7 +441,7 @@ describe("Attributes", () => {
       outputs: { result: 42 },
       started_at: "2024-01-01T00:00:00Z",
     };
-    const attributeProvenance = new Map([["result", "step-1"]]);
+    const attributeProvenance = new Map([["result", new Set(["step-1"])]]);
 
     const { container } = render(
       <Attributes
@@ -415,7 +468,7 @@ describe("Attributes", () => {
       inputs: {},
       started_at: "2024-01-01T00:00:00Z",
     };
-    const attributeProvenance = new Map([["opt1", "step-0"]]);
+    const attributeProvenance = new Map([["opt1", new Set(["step-0"])]]);
 
     const { container } = render(
       <Attributes
@@ -440,7 +493,7 @@ describe("Attributes", () => {
       inputs: { opt1: "value" },
       started_at: "2024-01-01T00:00:00Z",
     };
-    const attributeProvenance = new Map([["opt1", "step-0"]]);
+    const attributeProvenance = new Map([["opt1", new Set(["step-0"])]]);
 
     const { container } = render(
       <Attributes
@@ -479,12 +532,13 @@ describe("Attributes", () => {
       started_at: "2024-01-01T00:00:00Z",
     };
 
-    const attributeProvenance = new Map<string, string>();
+    const attributeProvenance = new Map<string, Set<string>>();
 
     const { container } = render(
       <Attributes
         step={step}
-        satisfiedArgs={new Set()}
+        satisfiedArgs={new Set(["opt1"])}
+        defaultedArgs={new Set(["opt1"])}
         execution={execution}
         attributeProvenance={attributeProvenance}
       />
@@ -568,6 +622,7 @@ describe("Attributes", () => {
       <Attributes
         step={step}
         satisfiedArgs={new Set(["opt1"])}
+        defaultedArgs={new Set(["opt1"])}
         execution={execution}
       />
     );
@@ -603,12 +658,15 @@ describe("Attributes", () => {
       started_at: "2024-01-01T00:00:00Z",
     };
 
-    const attributeProvenance = new Map<string, string>([["opt1", "step-2"]]);
+    const attributeProvenance = new Map<string, Set<string>>([
+      ["opt1", new Set(["step-2"])],
+    ]);
 
     const { container } = render(
       <Attributes
         step={step}
         satisfiedArgs={new Set(["opt1"])}
+        defaultedArgs={new Set(["opt1"])}
         execution={execution}
         attributeProvenance={attributeProvenance}
       />
@@ -619,7 +677,7 @@ describe("Attributes", () => {
     expect(screen.getByText(t("liveStep.defaultValue"))).toBeInTheDocument();
   });
 
-  test("shows pending badge for optional arg when not satisfied", () => {
+  test("shows an omitted optional Attribute after the Step starts", () => {
     const step = createStep([], ["opt1"], []);
     const execution: ExecutionResult = {
       step_id: "step-1",
@@ -629,14 +687,50 @@ describe("Attributes", () => {
       started_at: "2024-01-01T00:00:00Z",
     };
 
-    const { container } = render(
+    render(
       <Attributes step={step} satisfiedArgs={new Set()} execution={execution} />
     );
 
-    const badge = container.querySelector(".arg-status-badge.pending");
-    expect(badge).toBeInTheDocument();
-    expect(badge?.querySelector(".lucide-circle-dashed")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: t("liveStep.attributeStatus.omitted") })
+    ).toBeInTheDocument();
   });
+
+  test.each([
+    ["2024-01-01T00:00:00Z", "none"],
+    ["0001-01-01T00:00:00Z", "failed"],
+  ])(
+    "labels a collect:none input of a failed Step started at %s",
+    (started_at, status) => {
+      const step: Step = {
+        ...createStep([], [], []),
+        attributes: {
+          blocker: {
+            role: AttributeRole.Required,
+            required: { collect: "none" },
+          },
+        },
+      };
+      render(
+        <Attributes
+          step={step}
+          satisfiedArgs={new Set()}
+          execution={{
+            step_id: "step-1",
+            flow_id: "wf-1",
+            status: "failed",
+            inputs: {},
+            started_at,
+          }}
+        />
+      );
+      expect(
+        screen.getByRole("img", {
+          name: t(`liveStep.attributeStatus.${status}`),
+        })
+      ).toBeInTheDocument();
+    }
+  );
 
   test("shows not-winner badge for output when completed but not winner", () => {
     const step: Step = {
@@ -659,8 +753,7 @@ describe("Attributes", () => {
       outputs: { result: 42 },
       started_at: "2024-01-01T00:00:00Z",
     };
-    // Not in attributeProvenance means not winner (another Step produced this Attribute first)
-    const attributeProvenance = new Map([["result", "step-0"]]);
+    const attributeProvenance = new Map([["result", new Set(["step-0"])]]);
 
     const { container } = render(
       <Attributes
@@ -698,7 +791,7 @@ describe("Attributes", () => {
     ).toBeInTheDocument();
   });
 
-  test("shows 'Default Value' tooltip title for defaulted optional args", () => {
+  test("does not infer a default from an equal input value", () => {
     const step: Step = {
       id: "step-1",
       name: "Test",
@@ -722,10 +815,17 @@ describe("Attributes", () => {
       started_at: "2024-01-01T00:00:00Z",
     };
     render(
-      <Attributes step={step} satisfiedArgs={new Set()} execution={execution} />
+      <Attributes
+        step={step}
+        satisfiedArgs={new Set(["opt1"])}
+        execution={execution}
+      />
     );
 
-    expect(screen.getByText(t("liveStep.defaultValue"))).toBeInTheDocument();
+    expect(screen.getByText(t("liveStep.inputValue"))).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: t("liveStep.attributeStatus.satisfied") })
+    ).toBeInTheDocument();
   });
 
   test("previews the live value, then the declared value", () => {

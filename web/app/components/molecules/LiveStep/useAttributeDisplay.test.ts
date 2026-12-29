@@ -1,7 +1,33 @@
-import { renderHook } from "@testing-library/react";
+import { t } from "@/app/testUtils/i18n";
+import { fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useAttributeStatusBadge } from "./useAttributeDisplay";
 
 describe("useAttributeStatusBadge", () => {
+  it.each(["notWinner", "compensated"])("explains %s on hover", (status) => {
+    const { result } = renderHook(() => useAttributeStatusBadge());
+    render(
+      result.current("output", {
+        executionStatus: "completed",
+        isSatisfied: false,
+        isWinner: status === "compensated",
+        compensation: status === "compensated" ? "compensated" : undefined,
+      })
+    );
+    const label = t(`liveStep.attributeStatus.${status}`);
+    const icon = screen.getByRole("img", { name: label });
+    expect(screen.queryByText(label)).not.toBeInTheDocument();
+    fireEvent.mouseOver(icon);
+    const tooltip = screen.getByText(label).closest(".portal");
+    expect(
+      screen
+        .getByText(`${t("liveStep.attributeStatusTitle")}:`)
+        .closest(".portal")
+    ).toBe(tooltip);
+    expect(tooltip).toBeInTheDocument();
+    fireEvent.mouseLeave(icon);
+    expect(tooltip).not.toBeInTheDocument();
+  });
+
   it("returns a function", () => {
     const { result } = renderHook(() => useAttributeStatusBadge());
     expect(typeof result.current).toBe("function");
@@ -74,9 +100,8 @@ describe("useAttributeStatusBadge", () => {
   it("renders optional satisfied status", () => {
     const { result } = renderHook(() => useAttributeStatusBadge());
     const badge = result.current("optional", {
-      isSatisfied: false,
+      isSatisfied: true,
       executionStatus: "active",
-      isProvidedByUpstream: true,
     });
 
     expect(badge).not.toBeNull();
@@ -88,7 +113,6 @@ describe("useAttributeStatusBadge", () => {
     const badge = result.current("optional", {
       isSatisfied: false,
       isAvailable: true,
-      isProvidedByUpstream: true,
     });
 
     expect(badge).not.toBeNull();
@@ -109,7 +133,7 @@ describe("useAttributeStatusBadge", () => {
   it("renders optional defaulted status", () => {
     const { result } = renderHook(() => useAttributeStatusBadge());
     const badge = result.current("optional", {
-      isSatisfied: false,
+      isSatisfied: true,
       executionStatus: "active",
       wasDefaulted: true,
     });
@@ -118,16 +142,29 @@ describe("useAttributeStatusBadge", () => {
     expect(badge?.props.className).toContain("defaulted");
   });
 
-  it("renders optional pending status", () => {
+  it("marks an omitted optional input after the Step starts", () => {
     const { result } = renderHook(() => useAttributeStatusBadge());
     const badge = result.current("optional", {
       isSatisfied: false,
       executionStatus: "active",
     });
 
-    expect(badge).not.toBeNull();
-    expect(badge?.props.className).toContain("pending");
+    expect(badge?.props.status).toBe("omitted");
   });
+
+  it.each(["required", "optional"] as const)(
+    "marks a fulfilled %s collect:none input",
+    (role) => {
+      const { result } = renderHook(() => useAttributeStatusBadge());
+      const badge = result.current(role, {
+        isSatisfied: false,
+        executionStatus: "completed",
+        collectedNone: true,
+      });
+
+      expect(badge?.props.status).toBe("none");
+    }
+  );
 
   it.each(["const", "meta", "feed"] as const)(
     "renders %s flow start status",
@@ -148,6 +185,40 @@ describe("useAttributeStatusBadge", () => {
 
     expect(badge?.props.className).toContain("flowStart");
   });
+
+  it.each(["failed", "skipped"])(
+    "shows published Metrics for a %s Step",
+    (executionStatus) => {
+      const { result } = renderHook(() => useAttributeStatusBadge());
+      render(
+        result.current("metric", {
+          executionStatus,
+          isWinner: true,
+          isSatisfied: false,
+        })
+      );
+      expect(
+        screen.getByRole("img", {
+          name: t("liveStep.attributeStatus.published"),
+        })
+      ).toBeInTheDocument();
+    }
+  );
+
+  it.each(["const", "feed", "meta"] as const)(
+    "uses the Step label for skipped %s",
+    (role) => {
+      const { result } = renderHook(() => useAttributeStatusBadge());
+      render(
+        result.current(role, { executionStatus: "skipped", isSatisfied: false })
+      );
+      expect(
+        screen.getByRole("img", {
+          name: t("liveStep.attributeStatus.stepSkipped"),
+        })
+      ).toBeInTheDocument();
+    }
+  );
 
   it("renders const skipped status", () => {
     const { result } = renderHook(() => useAttributeStatusBadge());

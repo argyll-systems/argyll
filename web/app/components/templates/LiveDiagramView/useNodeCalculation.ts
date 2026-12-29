@@ -9,6 +9,11 @@ import {
   calculateStepLevels,
 } from "@/utils/stepDependencyGraph";
 import { calculateWidgetHeightFromAttributes } from "@/utils/stepLayout";
+import {
+  getCompensationStatus,
+  type CompensationStatus,
+} from "@/app/hooks/useStepProgress";
+import { buildProvenanceMap } from "@/utils/stepNodeUtils";
 import { currentGoalScope } from "@/utils/goalSets";
 
 export interface NodeCalculationOptions {
@@ -28,6 +33,21 @@ export const useNodeCalculation = ({
   diagramContainerRef,
   spaceId,
 }: NodeCalculationOptions) => {
+  const provenance = useMemo(
+    () => buildProvenanceMap(flowData?.state),
+    [flowData?.state]
+  );
+  const { executionsByStep, compensationByStep } = useMemo(() => {
+    const executionsByStep = new Map<string, ExecutionResult>();
+    const compensationByStep = new Map<string, CompensationStatus>();
+    for (const execution of executions ?? []) {
+      executionsByStep.set(execution.step_id, execution);
+      const status = getCompensationStatus(execution);
+      if (status) compensationByStep.set(execution.step_id, status);
+    }
+    return { executionsByStep, compensationByStep };
+  }, [executions]);
+
   return useMemo(() => {
     const savedPositions = flowData?.id
       ? flowPositions(flowData.id, spaceId)
@@ -91,7 +111,10 @@ export const useNodeCalculation = ({
           step,
           selected: false,
           flowData,
-          executions,
+          execution: executionsByStep.get(step.id),
+          executionsByStep,
+          compensationByStep,
+          provenance,
           resolvedAttributes,
           isGoalStep: goalSets.flat().includes(step.id),
           isStartingPoint: startingPoints.has(step.id),
@@ -107,6 +130,9 @@ export const useNodeCalculation = ({
     visibleSteps,
     flowData,
     executions,
+    executionsByStep,
+    compensationByStep,
+    provenance,
     resolvedAttributes,
     diagramContainerRef,
     spaceId,

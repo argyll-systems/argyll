@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import StepPredicate from "./StepPredicate";
 import { argyllExpression, Step, SCRIPT_LANGUAGE_ARGYLL } from "@/app/api";
 import { t } from "@/app/testUtils/i18n";
@@ -21,6 +21,7 @@ describe("StepPredicate", () => {
     const step = createStep("temperature > 100");
     const { container } = render(<StepPredicate step={step} />);
 
+    fireEvent.mouseOver(screen.getByText("temperature > 100"));
     expect(
       screen.getByText((content) =>
         content.startsWith(

@@ -3,10 +3,10 @@ import { Step, ExecutionResult } from "@/app/api";
 import CodePreview from "@/app/components/atoms/CodePreview";
 import StepSection from "@/app/components/atoms/StepSection";
 import Tooltip from "@/app/components/atoms/Tooltip";
+import type { CompensationStatus } from "@/app/hooks/useStepProgress";
 import { useT } from "@/app/i18n";
+import { isValidTimestamp } from "@/utils/dates";
 import { getArgIcon } from "@/utils/iconRegistry";
-import { valuesEqual } from "@/utils/inputFormatUtils";
-import { parseInputValue } from "@/utils/inputParseUtils";
 import { formatCompactJSON, formatJSON } from "@/utils/jsonUtils";
 import {
   getSortedAttributes,
@@ -14,7 +14,6 @@ import {
   ROLE_ARG_TYPE,
 } from "@/utils/stepUtils";
 import {
-  getExecutionInputName,
   getAttributeTooltipTitle,
   getAttributeValue,
   UnifiedArg,
@@ -27,33 +26,28 @@ interface AttributesProps {
   step: Step;
   satisfiedArgs: Set<string>;
   availableArgs?: Set<string>;
+  defaultedArgs?: ReadonlySet<string>;
   execution?: ExecutionResult;
-  // Attribute name -> Step ID that produced it
-  attributeProvenance?: Map<string, string>;
+  compensationByAttribute?: ReadonlyMap<string, CompensationStatus>;
+  attributeProvenance?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 interface AttributeItemProps {
   arg: UnifiedArg;
-  stepId: string;
+  isWinner: boolean;
+  wasDefaulted: boolean;
   execution?: ExecutionResult;
-  attributeProvenance: Map<string, string>;
+  compensation?: CompensationStatus;
   satisfiedArgs: Set<string>;
   availableArgs: Set<string>;
 }
 
-const defaultMatchesExecutionInput = (
-  rawDefault: unknown,
-  executionValue: unknown
-): boolean => {
-  if (typeof rawDefault !== "string") return false;
-  return valuesEqual(parseInputValue(rawDefault), executionValue);
-};
-
 const AttributeItem: React.FC<AttributeItemProps> = ({
   arg,
-  stepId,
+  isWinner,
+  wasDefaulted,
   execution,
-  attributeProvenance,
+  compensation,
   satisfiedArgs,
   availableArgs,
 }) => {
@@ -64,47 +58,26 @@ const AttributeItem: React.FC<AttributeItemProps> = ({
   const preview = hasValue
     ? formatCompactJSON(value)
     : getSpecPreview(arg.spec);
-  const isWinner = attributeProvenance.get(arg.name) === stepId;
   const isConst = arg.argType === "const";
   const isUnsatisfied = execution?.unsatisfied?.includes(arg.name) ?? false;
   const hasExecutionDecision = !!execution && execution.status !== "pending";
-  const executionInputName = getExecutionInputName(arg);
-  const executionInputValue = execution?.inputs?.[executionInputName];
-  const isOptionalArg = arg.argType === "optional";
-  const hasExecutionInput =
-    !!execution?.inputs && executionInputName in execution.inputs;
-  const optionalUsedDefault =
-    hasExecutionDecision &&
-    isOptionalArg &&
-    hasExecutionInput &&
-    defaultMatchesExecutionInput(
-      arg.spec.optional?.default,
-      executionInputValue
-    );
+  const { collect } = arg.spec.required ?? arg.spec.optional ?? {};
   const isSatisfied =
-    hasExecutionDecision &&
-    (isConst || optionalUsedDefault ? hasValue : satisfiedArgs.has(arg.name));
+    hasExecutionDecision && (isConst ? hasValue : satisfiedArgs.has(arg.name));
   const isAvailable =
     !hasExecutionDecision && !isSatisfied && availableArgs.has(arg.name);
 
   const { Icon, className } = getArgIcon(arg.argType);
 
-  const isProvidedByUpstream = isOptionalArg
-    ? hasExecutionDecision && hasExecutionInput && !optionalUsedDefault
-    : undefined;
-  const wasDefaulted = isOptionalArg
-    ? optionalUsedDefault
-    : isConst
-      ? hasValue
-      : undefined;
-
   const statusBadge = renderStatusBadge(arg.argType, {
+    compensation,
     isSatisfied,
     isAvailable,
     executionStatus: execution?.status,
     isUnsatisfied,
+    collectedNone:
+      collect === "none" && isValidTimestamp(execution?.started_at),
     isWinner,
-    isProvidedByUpstream,
     wasDefaulted,
   });
 
@@ -140,8 +113,10 @@ const Attributes: React.FC<AttributesProps> = ({
   step,
   satisfiedArgs,
   availableArgs = new Set(),
+  defaultedArgs,
   execution,
-  attributeProvenance = new Map(),
+  compensationByAttribute,
+  attributeProvenance,
 }) => {
   const unifiedArgs: UnifiedArg[] = getSortedAttributes(
     step.attributes || {}
@@ -161,9 +136,10 @@ const Attributes: React.FC<AttributesProps> = ({
         <AttributeItem
           key={`${arg.argType}-${arg.name}`}
           arg={arg}
-          stepId={step.id}
+          isWinner={attributeProvenance?.get(arg.name)?.has(step.id) ?? false}
+          wasDefaulted={defaultedArgs?.has(arg.name) ?? false}
           execution={execution}
-          attributeProvenance={attributeProvenance}
+          compensation={compensationByAttribute?.get(arg.name)}
           satisfiedArgs={satisfiedArgs}
           availableArgs={availableArgs}
         />
