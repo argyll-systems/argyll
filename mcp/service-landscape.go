@@ -8,9 +8,14 @@ import (
 )
 
 type (
-	serviceSummary struct {
-		Name       string `json:"name"`
-		Operations int    `json:"operations"`
+	landscapeResult struct {
+		Services        []serviceAnalysis   `json:"services"`
+		RegisteredSteps []catalogStep       `json:"registered_steps"`
+		Relationships   []relationship      `json:"relationships"`
+		MissingAttrs    []missingAttr       `json:"missing_attributes"`
+		Attributes      []openapi.Attribute `json:"attributes"`
+		Warnings        []string            `json:"warnings"`
+		Ambiguities     []string            `json:"ambiguities"`
 	}
 
 	serviceAnalysis struct {
@@ -19,24 +24,15 @@ type (
 		Summary  serviceSummary `json:"summary"`
 	}
 
-	landscapeResult struct {
-		Services        []serviceAnalysis `json:"services"`
-		RegisteredSteps []catalogStep     `json:"registered_steps"`
-		Relationships   []relationship    `json:"relationships"`
-		MissingAttrs    []missingAttr     `json:"missing_attributes"`
-		Warnings        []string          `json:"warnings"`
-		Ambiguities     []string          `json:"ambiguities"`
-	}
-
 	specResult struct {
 		Analysis    openapi.Result `json:"analysis"`
 		ServiceName string         `json:"service_name"`
 		Summary     serviceSummary `json:"summary"`
 	}
 
-	serviceSpecInput struct {
-		openapi.Document
-		Name string `json:"name,omitempty" jsonschema:"Service name"`
+	serviceSummary struct {
+		Name       string `json:"name"`
+		Operations int    `json:"operations"`
 	}
 
 	analyzeServiceSpecInput struct {
@@ -46,7 +42,13 @@ type (
 
 	analyzeServiceLandscapeInput struct {
 		openapi.StepSelection
+		openapi.NamingChoice
 		Services []serviceSpecInput `json:"services" jsonschema:"Service specs"`
+	}
+
+	serviceSpecInput struct {
+		openapi.Document
+		Name string `json:"name,omitempty" jsonschema:"Service name"`
 	}
 
 	generateStepImplInput struct {
@@ -59,7 +61,10 @@ func (s *Server) analyzeServiceSpec(
 	ctx context.Context, args analyzeServiceSpecInput,
 ) (any, error) {
 	existing, warnings := s.collectExistingSteps(ctx, args.StepSelection)
-	spec, err := openapi.AnalyzeContract(args.ContractInput, existing, warnings)
+	schemas, schemaWarnings := s.collectExistingSchemas(ctx, args.StepSelection)
+	spec, err := openapi.AnalyzeContract(
+		args.ContractInput, existing, schemas, append(warnings, schemaWarnings...),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -80,19 +85,24 @@ func (s *Server) analyzeServiceLandscape(
 	}
 
 	existing, warnings := s.collectExistingSteps(ctx, args.StepSelection)
+	schemas, schemaWarnings := s.collectExistingSchemas(ctx, args.StepSelection)
 
 	services := make([]serviceAnalysis, 0, len(args.Services))
-	nodes := landscapeNodes(existing)
+	var ops []openapi.Operation
 	var ambiguities []string
-	allWarnings := append([]string{}, warnings...)
+	allWarnings := append(warnings, schemaWarnings...)
 
-	for _, svc := range args.Services {
-		in := openapi.ContractInput{Document: svc.Document}
-		spec, err := openapi.AnalyzeContract(in, nil, nil)
-		if err != nil {
-			return nil, err
-		}
-		name := serviceName(svc.Name, &spec)
+	docs := make([]openapi.Document, len(args.Services))
+	for i, svc := range args.Services {
+		docs[i] = svc.Document
+	}
+	specs, err := openapi.AnalyzeLandscape(docs, existing, args.Naming)
+	if err != nil {
+		return nil, err
+	}
+	nodes := landscapeNodes(existing, specs)
+	for i, spec := range specs {
+		name := serviceName(args.Services[i].Name, &spec)
 		services = append(services, serviceAnalysis{
 			Name:     name,
 			Summary:  summaryPayload(name, &spec),
@@ -101,6 +111,7 @@ func (s *Server) analyzeServiceLandscape(
 		for i := range spec.Operations {
 			nodes = append(nodes, operationNode(name, &spec.Operations[i]))
 		}
+		ops = append(ops, spec.Operations...)
 		allWarnings = append(allWarnings, spec.Warnings...)
 		ambiguities = append(ambiguities, spec.Ambiguities...)
 	}
@@ -111,6 +122,7 @@ func (s *Server) analyzeServiceLandscape(
 		RegisteredSteps: existingCatalogPayload(existing),
 		Relationships:   relationships(nodes),
 		MissingAttrs:    missing,
+		Attributes:      openapi.CollectAttributes(ops, schemas),
 		Warnings:        uniqueStrings(allWarnings),
 		Ambiguities:     uniqueStrings(ambiguities),
 	}, nil

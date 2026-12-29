@@ -1,0 +1,72 @@
+openapi: 3.0.3
+info:
+  title: Catalog
+  version: "2"
+servers:
+  - url: https://catalog.example/api/
+paths:
+  /v1/categories/by-name/{name}:
+    get:
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: found
+          content:
+            application/json:
+              schema: {type: object}
+  /v2/addresses/{id}:
+    get:
+      operationId: getAddress
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer}
+      responses:
+        "200":
+          description: found
+          content:
+            application/vnd.catalog+json:
+              schema:
+                allOf:
+                  - type: object
+                    properties:
+                      accountId: {type: string}
+                  - type: object
+                    properties:
+                      status: {type: string, enum: [open, closed]}
+  /companies/search:
+    get:
+      operationId: searchCompanies
+      responses:
+        "200":
+          description: found
+          content:
+            text/plain:
+              schema:
+                type: array
+                items: {type: object}
+  /inventory:
+    post:
+      operationId: createInventory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sku]
+              properties:
+                sku: {type: string}
+                notes: {}
+                shipment:
+                  type: object
+                  required: [carrier]
+                  properties:
+                    carrier: {type: string, enum: [ups, dhl]}
+      responses:
+        "201":
+          description: created

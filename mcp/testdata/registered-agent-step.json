@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "id": "assess",
+      "name": "Assess",
+      "description": "old",
+      "type": "agent",
+      "tags": ["team:core"],
+      "agent": {
+        "provider": "anthropic",
+        "model": "a"
+      },
+      "attributes": {}
+    }
+  ],
+  "count": 1
+}

@@ -15,11 +15,29 @@ func (s *Server) analyzeOpenAPIContract(
 	ctx context.Context, args openapi.ContractInput,
 ) (any, error) {
 	existing, warnings := s.collectExistingSteps(ctx, args.StepSelection)
-	payload, err := openapi.AnalyzeContract(args, existing, warnings)
+	schemas, schemaWarnings := s.collectExistingSchemas(ctx, args.StepSelection)
+	payload, err := openapi.AnalyzeContract(
+		args, existing, schemas, append(warnings, schemaWarnings...),
+	)
 	if err != nil {
 		return nil, err
 	}
 	return payload, nil
+}
+
+func (s *Server) collectExistingSchemas(
+	ctx context.Context, args openapi.StepSelection,
+) (map[api.Name]any, []string) {
+	if args.IncludeRegistered != nil && !*args.IncludeRegistered {
+		return nil, nil
+	}
+	schemas, err := s.currentSchemas(ctx)
+	if err != nil {
+		return nil, []string{
+			"could not load registered Schemas from engine; analysis uses contract Schemas only",
+		}
+	}
+	return schemas, nil
 }
 
 func (s *Server) collectExistingSteps(
@@ -75,12 +93,13 @@ func normalizeExisting(steps map[string]any) []openapi.Step {
 func normalizeExistingStep(id api.StepID, st map[string]any) openapi.Step {
 	attrs, _ := asMap(st["attributes"])
 	res := openapi.Step{
-		ID:       api.StepID(stringValue(st["id"])),
-		Name:     api.Name(stringValue(st["name"])),
-		Source:   "existing",
-		Required: []api.Name{},
-		Optional: []api.Name{},
-		Outputs:  []api.Name{},
+		ID:           api.StepID(stringValue(st["id"])),
+		Name:         api.Name(stringValue(st["name"])),
+		Source:       "existing",
+		Required:     []api.Name{},
+		Optional:     []api.Name{},
+		Outputs:      []api.Name{},
+		ServiceNames: map[api.Name]string{},
 	}
 	if res.ID == "" {
 		res.ID = id
@@ -97,13 +116,21 @@ func normalizeExistingStep(id api.StepID, st map[string]any) openapi.Step {
 		if !ok {
 			continue
 		}
-		switch api.AttributeRole(stringValue(attr["role"])) {
+		role := stringValue(attr["role"])
+		config, _ := asMap(attr[role])
+		mapping, _ := asMap(config["mapping"])
+		if field := stringValue(mapping["name"]); field != "" {
+			res.ServiceNames[api.Name(name)] = field
+		}
+		switch api.AttributeRole(role) {
 		case api.RoleRequired:
 			res.Required = append(res.Required, api.Name(name))
 		case api.RoleOptional:
 			res.Optional = append(res.Optional, api.Name(name))
 		case api.RoleOutput:
 			res.Outputs = append(res.Outputs, api.Name(name))
+		default:
+			res.Other = append(res.Other, api.Name(name))
 		}
 	}
 

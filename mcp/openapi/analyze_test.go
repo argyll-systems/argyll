@@ -1,6 +1,7 @@
 package openapi_test
 
 import (
+	_ "embed"
 	"math"
 	"testing"
 
@@ -10,245 +11,28 @@ import (
 	"github.com/argyll-systems/argyll/mcp/openapi"
 )
 
-const catalogSpec = `
-openapi: 3.0.3
-info:
-  title: Catalog
-  version: "2"
-servers:
-  - url: https://catalog.example/api/
-paths:
-  /v1/categories/by-name/{name}:
-    get:
-      parameters:
-        - name: name
-          in: path
-          required: true
-          schema: {type: string}
-      responses:
-        "200":
-          description: found
-          content:
-            application/json:
-              schema: {type: object}
-  /v2/addresses/{id}:
-    get:
-      operationId: getAddress
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: {type: integer}
-      responses:
-        "200":
-          description: found
-          content:
-            application/vnd.catalog+json:
-              schema:
-                allOf:
-                  - type: object
-                    properties:
-                      accountId: {type: string}
-                  - type: object
-                    properties:
-                      status: {type: string, enum: [open, closed]}
-  /companies/search:
-    get:
-      operationId: searchCompanies
-      responses:
-        "200":
-          description: found
-          content:
-            text/plain:
-              schema:
-                type: array
-                items: {type: object}
-  /inventory:
-    post:
-      operationId: createInventory
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [sku]
-              properties:
-                sku: {type: string}
-                notes: {}
-                shipment:
-                  type: object
-                  required: [carrier]
-                  properties:
-                    carrier: {type: string, enum: [ups, dhl]}
-      responses:
-        "201":
-          description: created
-`
+var (
+	//go:embed testdata/catalog-openapi.yaml
+	catalogSpec string
 
-const ordersSpec = `
-openapi: 3.0.3
-info:
-  title: Orders
-  version: "1"
-servers:
-  - url: https://{env}.orders.example/
-    variables:
-      env: {default: api}
-paths:
-  /health:
-    get:
-      responses:
-        "200": {description: ok}
-  /orders/{orderId}:
-    parameters:
-      - name: orderId
-        in: path
-        required: true
-        schema: {type: string}
-    put:
-      operationId: updateOrder
-      parameters:
-        - name: notify
-          in: query
-          schema: {type: boolean}
-        - name: Argyll-Webhook-URL
-          in: header
-          schema: {type: string}
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                status: {type: string, enum: [open, closed]}
-      responses:
-        "404": {description: missing}
-    delete:
-      operationId: deleteOrder
-      responses:
-        "204": {description: deleted}
-  /orders:
-    post:
-      operationId: placeOrder
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                callback: {type: string}
-      callbacks:
-        done:
-          "{$request.body#/callback}":
-            post:
-              requestBody:
-                content:
-                  application/json:
-                    schema:
-                      type: object
-                      properties:
-                        receiptId: {type: string}
-              responses:
-                "200": {description: ok}
-      responses:
-        "202": {description: accepted}
-  /v1/{code}:
-    get:
-      operationId: lookup
-      parameters:
-        - name: code
-          in: path
-          required: true
-          schema: {type: string}
-      responses:
-        "200": {description: found}
-`
+	//go:embed testdata/orders-openapi.yaml
+	ordersSpec string
 
-const edgeSpec = `
-openapi: 3.0.3
-info: {title: Edges, version: "1"}
-paths:
-  /search?mode=full:
-    get:
-      operationId: search
-      parameters:
-        - {name: term, in: query, schema: {type: string}}
-        - {name: page, in: query, schema: {type: integer}}
-      responses:
-        "200": {description: ok}
-  /accounts/v1/{id}:
-    get:
-      operationId: getAccount
-      parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
-      responses:
-        "200": {description: ok}
-  /tickets/search/{id}:
-    get:
-      operationId: findTicket
-      parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
-      responses:
-        "200": {description: ok}
-  /{id}:
-    get:
-      operationId: getAny
-      parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
-        - {name: orderid, in: query, schema: {type: string}}
-      responses:
-        "200": {description: ok}
-  /statuses:
-    get:
-      operationId: listStatuses
-      responses:
-        "200":
-          description: ok
-          content:
-            application/*+json:
-              schema:
-                type: array
-                items: {type: string}
-  /notes:
-    post:
-      operationId: addNote
-      requestBody:
-        content:
-          text/plain: {}
-      callbacks:
-        empty:
-          "{$request.body#/callback}":
-            post:
-              responses:
-                "200": {description: ok}
-        bare:
-          "{$request.body#/other}":
-            post:
-              requestBody:
-                content:
-                  text/plain: {}
-              responses:
-                "200": {description: ok}
-      responses:
-        "202": {description: accepted}
-  /parts:
-    post:
-      operationId: addPart
-      requestBody:
-        content:
-          application/json:
-            schema:
-              allOf:
-                - type: object
-                  required: [part_id]
-                  properties:
-                    part_id: {type: string}
-      responses:
-        "201": {description: created}
-`
+	//go:embed testdata/edges-openapi.yaml
+	edgeSpec string
+
+	//go:embed testdata/duplicate-fields-openapi.yaml
+	duplicateFieldsSpec string
+
+	//go:embed testdata/path-override-openapi.yaml
+	pathOverrideSpec string
+
+	//go:embed testdata/jobs-openapi.yaml
+	jobsSpec string
+)
 
 func TestAnalyzeContractNamesAndSchemas(t *testing.T) {
-	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: catalogSpec}, nil, nil)
+	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: catalogSpec}, nil, nil, nil)
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -312,7 +96,7 @@ func TestAnalyzeContractOperations(t *testing.T) {
 		Required: []api.Name{"callback"},
 	}}
 	res, err := openapi.AnalyzeContract(
-		openapi.ContractInput{SpecText: ordersSpec}, existing, []string{"partial spec"},
+		openapi.ContractInput{SpecText: ordersSpec}, existing, nil, []string{"partial spec"},
 	)
 	if !assert.NoError(t, err) {
 		return
@@ -344,6 +128,7 @@ func TestAnalyzeContractOperations(t *testing.T) {
 	// An async operation's callback body supplies its outputs
 	place := ops["place-order"]
 	assert.Equal(t, []api.Name{"receipt_id"}, argNames(place.Outputs))
+	assert.Equal(t, map[string]any{"type": "string"}, place.Outputs[0].JSONSchema)
 
 	// Without an entity, names fall back to the service field and are flagged
 	lookup := ops["lookup"]
@@ -355,37 +140,71 @@ func TestAnalyzeContractOperations(t *testing.T) {
 		res.Ambiguities, "low-confidence canonical input name for service field code")
 }
 
-func TestAnalyzeContractPrefersEnumArgs(t *testing.T) {
-	spec := `
-openapi: 3.0.3
-info: {title: Dupes, version: "1"}
-paths:
-  /customers:
-    get:
-      operationId: listCustomers
-      parameters:
-        - {name: customerId, in: query, schema: {}}
-        - {name: customer_id, in: query, schema: {type: string}}
-        - name: customer-id
-          in: query
-          schema:
-            type: object
-            properties:
-              kind: {type: string, enum: [person]}
-      responses:
-        "200": {description: ok}
-`
-	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: spec}, nil, nil)
+func TestDistinctQueryFields(t *testing.T) {
+	res, err := openapi.AnalyzeContract(
+		openapi.ContractInput{SpecText: duplicateFieldsSpec}, nil, nil, nil,
+	)
 	if !assert.NoError(t, err) {
 		return
 	}
 	inputs := res.Operations[0].Inputs
-	assert.Equal(t, []api.Name{"customer_id"}, argNames(inputs))
+	if !assert.Len(t, inputs, 3) {
+		return
+	}
 	assert.Equal(t, "customer-id", inputs[0].Service)
+	assert.Equal(t, "customerId", inputs[1].Service)
+	assert.Equal(t, "customer_id", inputs[2].Service)
+	for _, arg := range inputs {
+		assert.True(t, arg.Ambiguous)
+	}
+	assert.NotEmpty(t, res.Attributes[0].NameConflict)
+	assert.True(t, res.Attributes[0].Conflict)
+}
+
+func TestOperationOverridesPathParameter(t *testing.T) {
+	res, err := openapi.AnalyzeContract(
+		openapi.ContractInput{SpecText: pathOverrideSpec}, nil, nil, nil,
+	)
+	if assert.NoError(t, err) && assert.Len(t, res.Operations[0].Inputs, 1) {
+		arg := res.Operations[0].Inputs[0]
+		assert.False(t, arg.Required)
+		assert.Empty(t, arg.Schema.Enum)
+		assert.Equal(t, map[string]any{"type": "string"}, arg.JSONSchema)
+	}
+}
+
+func TestRepeatableOutputs(t *testing.T) {
+	for range 20 {
+		res, err := openapi.AnalyzeContract(
+			openapi.ContractInput{SpecText: jobsSpec}, nil, nil, nil,
+		)
+		if !assert.NoError(t, err) || !assert.Len(t, res.Operations, 2) {
+			return
+		}
+		ops := map[api.StepID]openapi.Operation{}
+		for _, op := range res.Operations {
+			ops[op.ID] = op
+		}
+		job := ops["start-job"].Outputs
+		if !assert.Equal(t, []api.Name{"reason", "status", "status"}, argNames(job)) {
+			return
+		}
+		assert.Equal(t, map[string]any{"type": "integer"}, job[1].JSONSchema)
+		assert.Equal(t, map[string]any{"type": "string"}, job[2].JSONSchema)
+		assert.Equal(t, []api.Name{"total"}, argNames(ops["add-report"].Outputs))
+
+		var conflicts []api.Name
+		for _, attr := range res.Attributes {
+			if attr.Conflict {
+				conflicts = append(conflicts, attr.Name)
+			}
+		}
+		assert.Equal(t, []api.Name{"status"}, conflicts)
+	}
 }
 
 func TestAnalyzeContractEdges(t *testing.T) {
-	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: edgeSpec}, nil, nil)
+	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: edgeSpec}, nil, nil, nil)
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -417,7 +236,7 @@ func TestAnalyzeContractSpecMap(t *testing.T) {
 		},
 		"paths": map[string]any{},
 	}
-	res, err := openapi.AnalyzeContract(openapi.ContractInput{Spec: spec}, nil, nil)
+	res, err := openapi.AnalyzeContract(openapi.ContractInput{Spec: spec}, nil, nil, nil)
 	assert.NoError(t, err)
 	assert.Equal(t, "Mapped", res.Info.Title)
 	assert.Empty(t, res.BaseURL)
@@ -429,12 +248,12 @@ func TestAnalyzeContractRejects(t *testing.T) {
 		"openapi: [",
 		"openapi: 3.0.3\npaths: {}\n",
 	} {
-		_, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: spec}, nil, nil)
+		_, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: spec}, nil, nil, nil)
 		assert.ErrorIs(t, err, openapi.ErrInvalidParams)
 	}
 
 	spec := map[string]any{"openapi": math.Inf(1)}
-	_, err := openapi.AnalyzeContract(openapi.ContractInput{Spec: spec}, nil, nil)
+	_, err := openapi.AnalyzeContract(openapi.ContractInput{Spec: spec}, nil, nil, nil)
 	assert.ErrorIs(t, err, openapi.ErrInvalidParams)
 }
 

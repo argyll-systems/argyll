@@ -15,7 +15,7 @@ COPY sdk/go ./sdk/go
 
 # Copy example
 COPY examples/simple-step/go.mod examples/simple-step/go.sum* ./examples/simple-step/
-COPY examples/simple-step/main.go ./examples/simple-step/
+COPY examples/simple-step/main.go examples/simple-step/*.lua examples/simple-step/*.argyll ./examples/simple-step/
 
 # Download dependencies
 WORKDIR /build/examples/simple-step

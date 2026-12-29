@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -13,6 +14,9 @@ import (
 
 	"github.com/argyll-systems/argyll/mcp"
 )
+
+//go:embed testdata/compensated-step.json
+var compensatedStep []byte
 
 func TestNormalizedStepDiff(t *testing.T) {
 	for _, tool := range []string{"diff_proposed_steps", "apply_proposed_steps"} {
@@ -129,6 +133,9 @@ func TestApplyReadbackFailure(t *testing.T) {
 		if r.Method != http.MethodGet {
 			return jsonResponse(http.StatusCreated, []byte(`{}`)), nil
 		}
+		if r.URL.Path == "/engine/schemas" {
+			return jsonResponse(http.StatusOK, []byte(noSchemas)), nil
+		}
 		gets++
 		if gets == 1 {
 			return jsonResponse(http.StatusOK, []byte(`{"steps":[]}`)), nil
@@ -162,18 +169,7 @@ func TestApplyReadbackFailure(t *testing.T) {
 
 func TestRegistrationPreserved(t *testing.T) {
 	st := map[string]any{}
-	assert.NoError(t, json.Unmarshal([]byte(`{
-		"id":"original-id","name":"Different Name","type":"service",
-		"tags":["important"],"handling":"compensated",
-		"http":{"invoke":{"endpoint":"https://service/order","mode":"async","method":"PUT"},
-		"compensate":{"endpoint":"https://service/undo","method":"DELETE"},
-		"health":"https://service/health"},
-		"attributes":{"input":{"role":"optional","match":{"language":"argyll","source":"true"},
-		"optional":{"collect":"all","for_each":true,"default":"[]",
-		"mapping":{"name":"body","selector":{"language":"argyll","source":"value"}}}}},
-		"predicate":{"language":"argyll","source":"true"},
-		"work_config":{"max_retries":3,"parallelism":2}
-	}`), &st))
+	assert.NoError(t, json.Unmarshal(compensatedStep, &st))
 	raw, err := json.Marshal(st)
 	assert.NoError(t, err)
 	c := newClient(t, mcp.NewServer("http://example", nil))

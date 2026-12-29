@@ -1,7 +1,10 @@
 package openapi
 
 import (
+	"cmp"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -11,15 +14,9 @@ import (
 )
 
 type argKey struct {
-	Name     api.Name
+	Service  string
 	Location string
-}
-
-func (a *argSpec) preferredOver(prev *argSpec) bool {
-	if !prev.Required && a.Required {
-		return true
-	}
-	return !schemaHasEnum(prev.Schema) && schemaHasEnum(a.Schema)
+	Schema   string
 }
 
 func payloadArgs(args []argSpec, components openapi.Schemas) []Arg {
@@ -69,17 +66,28 @@ func existingStepsPayload(steps []Step) []RegisteredStep {
 }
 
 func resolveBaseURL(doc *openapi.T) string {
-	if len(doc.Servers) == 0 || doc.Servers[0] == nil {
-		return ""
-	}
-	url := doc.Servers[0].URL
-	for name, variable := range doc.Servers[0].Variables {
-		if variable == nil {
+	return resolveServers(doc)[0]
+}
+
+func resolveServers(doc *openapi.T) []string {
+	var res []string
+	for _, server := range doc.Servers {
+		if server == nil {
 			continue
 		}
-		url = strings.ReplaceAll(url, "{"+name+"}", variable.Default)
+		url := server.URL
+		for name, variable := range server.Variables {
+			if variable == nil {
+				continue
+			}
+			url = strings.ReplaceAll(url, "{"+name+"}", variable.Default)
+		}
+		res = append(res, strings.TrimRight(url, "/"))
 	}
-	return strings.TrimRight(url, "/")
+	if len(res) == 0 {
+		return []string{""}
+	}
+	return res
 }
 
 func infoPayload(doc *openapi.T) Info {
@@ -97,24 +105,23 @@ func dedupeArgs(args []argSpec) []argSpec {
 	seen := map[argKey]argSpec{}
 	for _, arg := range args {
 		key := argKey{
-			Name:     arg.Name,
+			Service:  arg.Service,
 			Location: arg.Location,
 		}
-		prev, ok := seen[key]
-		if !ok || arg.preferredOver(&prev) {
-			seen[key] = arg
+		if arg.Location == "callback" && arg.Source != nil {
+			shape, _ := json.Marshal(schemaShape(arg.Source.Value))
+			key.Schema = string(shape)
 		}
+		// Operation parameters follow path parameters and override them by name and location.
+		seen[key] = arg
 	}
-	res := make([]argSpec, 0, len(seen))
-	for _, arg := range seen {
-		res = append(res, arg)
-	}
-	slices.SortFunc(res, func(a, b argSpec) int {
-		if cmp := strings.Compare(string(a.Name), string(b.Name)); cmp != 0 {
-			return cmp
-		}
-		return strings.Compare(a.Location, b.Location)
+	keys := slices.SortedFunc(maps.Keys(seen), func(a, b argKey) int {
+		return cmp.Or(compareArgs(seen[a].Arg, seen[b].Arg), strings.Compare(a.Schema, b.Schema))
 	})
+	res := make([]argSpec, len(keys))
+	for i, key := range keys {
+		res[i] = seen[key]
+	}
 	return res
 }
 

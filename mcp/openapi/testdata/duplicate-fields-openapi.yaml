@@ -1,0 +1,17 @@
+openapi: 3.0.3
+info: {title: Dupes, version: "1"}
+paths:
+  /customers:
+    get:
+      operationId: listCustomers
+      parameters:
+        - {name: customerId, in: query, schema: {}}
+        - {name: customer_id, in: query, schema: {type: string}}
+        - name: customer-id
+          in: query
+          schema:
+            type: object
+            properties:
+              kind: {type: string, enum: [person]}
+      responses:
+        "200": {description: ok}

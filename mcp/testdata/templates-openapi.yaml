@@ -1,0 +1,26 @@
+openapi: 3.0.3
+info:
+  title: Customer Service
+  version: 1.0.0
+servers:
+  - url: http://example.com
+paths:
+  /health:
+    get:
+      operationId: health
+      responses:
+        "200":
+          description: healthy
+  /get-template:
+    post:
+      operationId: getTemplate
+      responses:
+        "200":
+          description: template found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  template_id:
+                    type: string

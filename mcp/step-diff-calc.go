@@ -28,6 +28,10 @@ func (d stepDiff) compare(other stepDiff) int {
 	return cmp.Compare(d.ID, other.ID)
 }
 
+func (d *stepDiff) updateDisabled(skipUpdates bool) bool {
+	return skipUpdates && d.Action == "update"
+}
+
 func buildStepDiffs(
 	current map[api.StepID]map[string]any, steps []map[string]any,
 ) ([]stepDiff, map[string]int, error) {
@@ -43,9 +47,9 @@ func buildStepDiffs(
 			return nil, nil, err
 		}
 		id := proposed.ID
-		raw, exists := current[id]
+		raw, ok := current[id]
 		switch {
-		case !exists:
+		case !ok:
 			diffs = append(diffs, stepDiff{
 				ID:       id,
 				Action:   "create",

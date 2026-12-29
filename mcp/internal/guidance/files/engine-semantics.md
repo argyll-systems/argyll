@@ -8,7 +8,9 @@ The planner works backwards from Goal Steps. An input connects to upstream outpu
 
 Schemas apply across all Spaces. Before `register_step`, `update_step` or `apply_proposed_steps`, check `list_schemas` and use `list_steps` across the whole catalog to find every producer and consumer of proposed Attribute names, including untyped ones. Reuse compatible Schemas. If a name means something different elsewhere, choose a distinct name and use it consistently in the new wiring. If compatibility is unclear, resolve the business meaning before changing a shared contract. Leave existing Schemas and unrelated untyped Attributes alone unless the user asks to change them.
 
-For a new Attribute choose a name unused anywhere in `list_steps`. Call `register_schema` without `existing_steps` and wait for success before registering its Steps. If the name is taken, choose a fresh domain-specific name and use it throughout the new wiring. Supply `existing_steps` only when the user specifically asks to type an existing Attribute, after reviewing all the Steps that declare it.
+An Attribute name identifies one concept across the catalog. When a service field name such as `id` or `status` is ambiguous there, qualify the Attribute with its resource, as in `order_id`, and keep the service field name in the Mapping's `name`.
+
+For a new Attribute choose a name unused anywhere in `list_steps`. Pass its Schema in `schemas` beside the Steps in `apply_proposed_steps`, or call `register_schema` without `existing_steps` and wait for success before registering its Steps. If the name is taken, choose a fresh domain-specific name and use it throughout the new wiring. Supply `existing_steps` only when the user specifically asks to type an existing Attribute, after reviewing all the Steps that declare it.
 
 Decide where each rule applies. A Schema describes what makes a single Attribute value valid wherever it is used. Encode the agreed structure and constraints that JSON Schema can express. Preserve meaning such as units and conventions in descriptions. Leave unspecified details open. Examples illustrate possible values without defining the full set.
 

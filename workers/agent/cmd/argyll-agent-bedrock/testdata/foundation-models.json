@@ -1,0 +1,32 @@
+{
+  "modelSummaries": [
+    {
+      "modelId": "anthropic.claude-test",
+      "inferenceTypesSupported": ["ON_DEMAND"],
+      "outputModalities": ["TEXT"]
+    },
+    {
+      "modelId": "blocked",
+      "inferenceTypesSupported": ["ON_DEMAND"]
+    },
+    {
+      "modelId": "unknown",
+      "inferenceTypesSupported": ["ON_DEMAND"]
+    },
+    {
+      "modelId": "new.text",
+      "inferenceTypesSupported": ["ON_DEMAND"],
+      "outputModalities": ["TEXT"]
+    },
+    {
+      "modelId": "openai.test",
+      "inferenceTypesSupported": ["ON_DEMAND"],
+      "outputModalities": ["TEXT", "IMAGE"]
+    },
+    {
+      "modelId": "amazon.nova-test",
+      "inferenceTypesSupported": ["INFERENCE_PROFILE"],
+      "modelLifecycle": {"endOfLifeTime": "2000-01-01T00:00:00Z"}
+    }
+  ]
+}

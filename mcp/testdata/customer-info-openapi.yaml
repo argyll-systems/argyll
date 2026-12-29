@@ -1,0 +1,33 @@
+openapi: 3.0.3
+info:
+  title: Customer Service
+  version: 1.0.0
+paths:
+  /get-customer-info:
+    post:
+      operationId: getCustomerInfo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customer_id]
+              properties:
+                customer_id:
+                  type: string
+      responses:
+        "200":
+          description: customer found
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [customer_id, email_address, channel_preference]
+                properties:
+                  customer_id:
+                    type: string
+                  email_address:
+                    type: string
+                  channel_preference:
+                    type: string

@@ -86,7 +86,8 @@ func mediaSchema(content openapi.Content) *openapi.SchemaRef {
 	if media, ok := content["application/*+json"]; ok && media != nil {
 		return media.Schema
 	}
-	for _, media := range content {
+	for _, name := range slices.Sorted(maps.Keys(content)) {
+		media := content[name]
 		if media != nil && media.Schema != nil {
 			return media.Schema
 		}
@@ -159,21 +160,6 @@ func schemaFactsDepth(ref *openapi.SchemaRef, depth int) *SchemaFacts {
 		return nil
 	}
 	return facts
-}
-
-func schemaHasEnum(facts *SchemaFacts) bool {
-	if facts == nil {
-		return false
-	}
-	if len(facts.Enum) != 0 {
-		return true
-	}
-	for _, prop := range facts.Properties {
-		if schemaHasEnum(&prop) {
-			return true
-		}
-	}
-	return false
 }
 
 func schemaIs(schema *openapi.Schema, typ string) bool {

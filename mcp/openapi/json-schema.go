@@ -24,7 +24,7 @@ var (
 		"else", "unevaluatedItems", "unevaluatedProperties",
 	}
 	schemaListKeywords = []string{"allOf", "anyOf", "oneOf", "prefixItems"}
-	schemaMapKeywords  = []string{"properties", "patternProperties", "dependentSchemas"}
+	schemaMapKeywords  = []string{"properties", "patternProperties", "dependentSchemas", "$defs"}
 
 	// OpenAPI keywords that JSON Schema lacks, which only add noise for a model
 	openAPIKeywords = []string{"nullable", "example", "xml", "discriminator", "externalDocs"}
@@ -59,6 +59,7 @@ func (c *schemaConverter) define(ref string) string {
 	if !ok {
 		return ref
 	}
+	name, rest, nested := strings.Cut(name, "/")
 	if _, ok := c.defs[name]; !ok {
 		// The placeholder stops a component that refers back to itself
 		c.defs[name] = true
@@ -67,6 +68,9 @@ func (c *schemaConverter) define(ref string) string {
 			c.convert(doc)
 			c.defs[name] = doc
 		}
+	}
+	if nested {
+		name += "/" + rest
 	}
 	return "#/$defs/" + name
 }

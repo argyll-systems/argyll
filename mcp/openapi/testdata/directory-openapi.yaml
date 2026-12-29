@@ -1,0 +1,19 @@
+openapi: 3.0.3
+info: {title: Directory, version: "1"}
+paths:
+  /customers:
+    get:
+      responses:
+        "200":
+          description: customer
+          content:
+            application/json:
+              schema: {type: object, properties: {externalId: {type: string}}}
+  /customers/addresses:
+    get:
+      responses:
+        "200":
+          description: address
+          content:
+            application/json:
+              schema: {type: object, properties: {id: {type: string}}}

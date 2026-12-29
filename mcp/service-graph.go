@@ -12,8 +12,9 @@ import (
 type (
 	serviceNode struct {
 		openapi.RegisteredStep
-		Types   map[api.Name]string
-		Service string
+		Types      map[api.Name]string
+		Service    string
+		Unresolved []api.Name
 	}
 
 	catalogStep struct {
@@ -58,9 +59,20 @@ func existingCatalogPayload(steps []openapi.Step) []catalogStep {
 	return res
 }
 
-func landscapeNodes(existing []openapi.Step) []serviceNode {
+func landscapeNodes(existing []openapi.Step, specs []openapi.Result) []serviceNode {
+	replaced := util.Set[api.StepID]{}
+	for _, spec := range specs {
+		for _, op := range spec.Operations {
+			for _, id := range op.Replaces {
+				replaced.Add(id)
+			}
+		}
+	}
 	nodes := make([]serviceNode, 0, len(existing))
 	for _, st := range existing {
+		if replaced.Contains(st.ID) {
+			continue
+		}
 		nodes = append(nodes, serviceNode{
 			RegisteredStep: st.RegisteredStep,
 			Service:        "registered",
@@ -78,12 +90,20 @@ func operationNode(service string, op *openapi.Operation) serviceNode {
 		Types:   map[api.Name]string{},
 	}
 	for _, arg := range op.Inputs {
-		if arg.Required {
-			node.Required = append(node.Required, arg.Name)
-			node.Types[arg.Name] = coalesceType(arg.Type)
+		if !arg.Required {
+			continue
 		}
+		node.Types[arg.Name] = coalesceType(arg.Type)
+		if arg.Ambiguous {
+			node.Unresolved = append(node.Unresolved, arg.Name)
+			continue
+		}
+		node.Required = append(node.Required, arg.Name)
 	}
 	for _, arg := range op.Outputs {
+		if arg.Ambiguous || arg.Echo {
+			continue
+		}
 		node.Outputs = append(node.Outputs, arg.Name)
 		node.Types[arg.Name] = coalesceType(arg.Type)
 	}
@@ -130,8 +150,8 @@ func missingAttributes(nodes []serviceNode) []missingAttr {
 	seen := util.Set[missingAttrKey]{}
 	var res []missingAttr
 	for _, node := range nodes {
-		for _, in := range node.Required {
-			if _, ok := provided[in]; ok {
+		for _, in := range slices.Concat(node.Required, node.Unresolved) {
+			if _, ok := provided[in]; ok && !slices.Contains(node.Unresolved, in) {
 				continue
 			}
 			key := missingAttrKey{

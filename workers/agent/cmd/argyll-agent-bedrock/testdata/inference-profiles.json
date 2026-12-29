@@ -1,0 +1,48 @@
+{
+  "inferenceProfileSummaries": [
+    {
+      "inferenceProfileId": "valid",
+      "status": "ACTIVE",
+      "models": [
+        {"modelArn": "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-test"},
+        {"modelArn": "arn:aws:bedrock:us-west-2::foundation-model/anthropic.claude-test"}
+      ]
+    },
+    {
+      "inferenceProfileId": "blocked",
+      "status": "ACTIVE",
+      "models": [{"modelArn": "arn:aws:bedrock:us-east-1::foundation-model/blocked"}]
+    },
+    {
+      "inferenceProfileId": "retired",
+      "status": "ACTIVE",
+      "models": [{"modelArn": "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-test"}]
+    },
+    {
+      "inferenceProfileId": "multimodal-output",
+      "status": "ACTIVE",
+      "models": [{"modelArn": "arn:aws:bedrock:us-east-1::foundation-model/openai.test"}]
+    },
+    {
+      "inferenceProfileId": "inactive",
+      "status": "INACTIVE"
+    },
+    {
+      "inferenceProfileId": "empty",
+      "status": "ACTIVE"
+    },
+    {
+      "inferenceProfileId": "malformed",
+      "status": "ACTIVE",
+      "models": [{"modelArn": "bad"}]
+    },
+    {
+      "inferenceProfileId": "mixed",
+      "status": "ACTIVE",
+      "models": [
+        {"modelArn": "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-test"},
+        {"modelArn": "arn:aws:bedrock:us-east-1::foundation-model/openai.test"}
+      ]
+    }
+  ]
+}

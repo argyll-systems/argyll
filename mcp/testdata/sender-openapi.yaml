@@ -1,0 +1,24 @@
+openapi: 3.0.3
+info:
+  title: Sender Service
+  version: 1.0.0
+paths:
+  /send-sms:
+    post:
+      operationId: sendSMS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channelPreference, phoneNumber]
+              properties:
+                channelPreference:
+                  type: string
+                  enum: [sms]
+                phoneNumber:
+                  type: string
+      responses:
+        "202":
+          description: accepted

@@ -1,0 +1,34 @@
+openapi: 3.0.3
+info: {title: Nodes, version: "1"}
+paths:
+  /nodes/{id}:
+    get:
+      operationId: getNode
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      responses:
+        "200":
+          description: found
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Node"}
+components:
+  schemas:
+    Node:
+      type: object
+      properties:
+        label: {type: string, nullable: true, maxLength: 20, example: root}
+        parent: {$ref: "#/components/schemas/Node"}
+        weight: {type: number, minimum: 0, exclusiveMinimum: true}
+        tags:
+          type: array
+          minItems: 1
+          items: {type: string}
+        address:
+          type: object
+          additionalProperties: false
+          properties:
+            city: {type: string}

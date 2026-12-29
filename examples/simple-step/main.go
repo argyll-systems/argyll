@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"log/slog"
 	"os"
@@ -13,6 +14,14 @@ import (
 )
 
 const version = "dev"
+
+var (
+	//go:embed price-calculator.lua
+	priceCalculatorScript string
+
+	//go:embed eligibility-checker.argyll
+	eligibilityCheckerScript string
+)
 
 func main() {
 	argyllURL := argyll.EnvOr(argyll.EnvLookup{
@@ -96,16 +105,6 @@ func main() {
 	}
 
 	// Example 2: Data transformation (Lua script)
-	priceCalculatorScript := `local subtotal = quantity * unit_price
-local tax = subtotal * 0.08
-local shipping = quantity > 5 and 0.0 or 9.99
-return {
-	subtotal = subtotal,
-	tax = tax,
-	shipping = shipping,
-	total = subtotal + tax + shipping
-}`
-
 	err = client.NewStep().WithName("Price Calculator").WithID("price-calculator").
 		WithDescription("calculate pricing totals").
 		WithTags(
@@ -129,22 +128,6 @@ return {
 	}
 
 	// Example 3: Conditional logic (ArgEx script)
-	eligibilityCheckerScript := `let reason = case {
-	age < 18: "age below minimum (18)",
-	age > 75: "age above maximum (75)",
-	income < 30000: "income below minimum ($30,000)",
-	credit_score < 600: "credit score below minimum (600)",
-	"all criteria met",
-}: {
-	eligible: reason == "all criteria met",
-	reason: reason,
-	risk_level: case {
-		credit_score >= 750: "low",
-		credit_score >= 650: "medium",
-		"high",
-	},
-}`
-
 	err = client.NewStep().WithName("Eligibility Checker").WithID("eligibility-checker").
 		WithDescription("evaluate eligibility based on risk inputs").
 		WithTags(

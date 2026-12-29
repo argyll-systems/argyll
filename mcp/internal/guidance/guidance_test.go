@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	openapi "github.com/getkin/kin-openapi/openapi3"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/stretchr/testify/assert"
 
@@ -48,7 +48,7 @@ func TestEngineAPIGoalsSchema(t *testing.T) {
 	if !assert.NoError(t, err) {
 		return
 	}
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(raw))
+	doc, err := openapi.NewLoader().LoadFromData([]byte(raw))
 	if !assert.NoError(t, err) {
 		return
 	}

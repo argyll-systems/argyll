@@ -1,0 +1,31 @@
+{
+  "steps": [
+    {
+      "id": "same-step",
+      "name": "Same Step",
+      "type": "service",
+      "attributes": {
+        "customer_id": {
+          "role": "required"
+        },
+        "order_id": {
+          "role": "output"
+        }
+      }
+    },
+    {
+      "id": "update-step",
+      "name": "Update Step",
+      "type": "service",
+      "attributes": {
+        "customer_id": {
+          "role": "required"
+        },
+        "status": {
+          "role": "output"
+        }
+      }
+    }
+  ],
+  "count": 2
+}

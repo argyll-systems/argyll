@@ -1,6 +1,7 @@
 package script_test
 
 import (
+	_ "embed"
 	"fmt"
 	"testing"
 
@@ -11,6 +12,9 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/engine/script"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
+
+//go:embed testdata/nested-map.lua
+var nestedMapScript string
 
 func TestLuaCompile(t *testing.T) {
 	env := script.NewLuaEnv()
@@ -452,18 +456,7 @@ func TestLuaNestedMap(t *testing.T) {
 		Type: api.StepTypeScript,
 		Script: &api.ScriptConfig{
 			Language: api.ScriptLangLua,
-			Source: `
-				return {
-					result = {
-						overall = "medium",
-						score = 6,
-						reasons = {
-							"missing extracted fields",
-							"document inconsistencies"
-						}
-					}
-				}
-			`,
+			Source:   nestedMapScript,
 		},
 		Attributes: api.AttributeSpecs{
 			"result": {Role: api.RoleRequired},

@@ -1,0 +1,46 @@
+openapi: 3.0.3
+info: {title: Shipments, version: "1"}
+paths:
+  /shipments:
+    post:
+      operationId: createShipment
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                order_ref: {type: string, description: Order to ship}
+                weight: {type: number}
+                notes: {}
+                parcel:
+                  type: object
+                  properties:
+                    description: {type: string, description: Contents}
+      responses:
+        "201":
+          description: created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  order_ref: {type: string, description: Shipped order}
+                  tracking: {type: string}
+  /returns:
+    post:
+      operationId: createReturn
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                order_ref: {type: string, x-origin: returns}
+                weight: {type: integer}
+                parcel:
+                  type: object
+                  properties:
+                    description: {type: integer}
+      responses:
+        "201": {description: created}

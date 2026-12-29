@@ -1,0 +1,80 @@
+openapi: 3.0.3
+info: {title: Edges, version: "1"}
+paths:
+  /search?mode=full:
+    get:
+      operationId: search
+      parameters:
+        - {name: term, in: query, schema: {type: string}}
+        - {name: page, in: query, schema: {type: integer}}
+      responses:
+        "200": {description: ok}
+  /accounts/v1/{id}:
+    get:
+      operationId: getAccount
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {description: ok}
+  /tickets/search/{id}:
+    get:
+      operationId: findTicket
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {description: ok}
+  /{id}:
+    get:
+      operationId: getAny
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: orderid, in: query, schema: {type: string}}
+      responses:
+        "200": {description: ok}
+  /statuses:
+    get:
+      operationId: listStatuses
+      responses:
+        "200":
+          description: ok
+          content:
+            application/*+json:
+              schema:
+                type: array
+                items: {type: string}
+  /notes:
+    post:
+      operationId: addNote
+      requestBody:
+        content:
+          text/plain: {}
+      callbacks:
+        empty:
+          "{$request.body#/callback}":
+            post:
+              responses:
+                "200": {description: ok}
+        bare:
+          "{$request.body#/other}":
+            post:
+              requestBody:
+                content:
+                  text/plain: {}
+              responses:
+                "200": {description: ok}
+      responses:
+        "202": {description: accepted}
+  /parts:
+    post:
+      operationId: addPart
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [part_id]
+                  properties:
+                    part_id: {type: string}
+      responses:
+        "201": {description: created}

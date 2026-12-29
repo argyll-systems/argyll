@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,6 +18,9 @@ import (
 	"github.com/argyll-systems/argyll/workers/agent/internal/openai"
 	"github.com/argyll-systems/argyll/workers/agent/internal/worker"
 )
+
+//go:embed testdata/models.json
+var publishedModels string
 
 func TestDefaultProvider(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "test")
@@ -81,19 +85,7 @@ func TestModelEfforts(t *testing.T) {
 		w.Header().Set("Content-Type", api.JSONContentType)
 		switch r.URL.Path {
 		case "/models":
-			_, _ = io.WriteString(w, `{"data":[
-				{"id":"gpt-5.4-nano"},
-				{"id":"gpt-5.4-nano-2026-03-17"},
-				{"id":"gpt-image-2.6-flare"},
-				{"id":"gpt-transcribe"},
-				{"id":"text-embedding-3-small"},
-				{"id":"gpt-realtime-2.1"},
-				{"id":"gpt-audio-1.5"},
-				{"id":"gpt-audio-mini-2025-12-15"},
-				{"id":"tts-1-hd-1106"},
-				{"id":"chat-latest"},
-				{"id":"new-model"}
-			]}`)
+			_, _ = io.WriteString(w, publishedModels)
 		case "/chat/completions":
 			var req struct {
 				Effort api.Effort `json:"reasoning_effort"`

@@ -1,8 +1,10 @@
 package mcp_test
 
 import (
+	_ "embed"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,6 +12,26 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/mcp"
 	"github.com/argyll-systems/argyll/mcp/openapi"
+)
+
+var (
+	//go:embed testdata/customer-info-openapi.yaml
+	customerInfoSpec string
+
+	//go:embed testdata/templates-openapi.yaml
+	templatesSpec string
+
+	//go:embed testdata/messages-openapi.yaml
+	messagesSpec string
+
+	//go:embed testdata/sender-openapi.yaml
+	senderSpec string
+
+	//go:embed testdata/sender-callback-openapi.yaml
+	senderCallbackSpec string
+
+	//go:embed testdata/registered-mapping-openapi.yaml
+	registeredMappingSpec string
 )
 
 func TestAnalyzeOpenAPIReturnsFacts(t *testing.T) {
@@ -45,44 +67,9 @@ func TestAnalyzeOpenAPIReturnsFacts(t *testing.T) {
 }
 
 func TestAnalyzeOpenAPIObjectResponse(t *testing.T) {
-	spec := `
-openapi: 3.0.3
-info:
-  title: Customer Service
-  version: 1.0.0
-paths:
-  /get-customer-info:
-    post:
-      operationId: getCustomerInfo
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [customer_id]
-              properties:
-                customer_id:
-                  type: string
-      responses:
-        "200":
-          description: customer found
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [customer_id, email_address, channel_preference]
-                properties:
-                  customer_id:
-                    type: string
-                  email_address:
-                    type: string
-                  channel_preference:
-                    type: string
-`
 	c := newClient(t, mcp.NewServer("http://example", nil))
 	text := callToolText(t, c, "analyze_openapi_contract", map[string]any{
-		"spec_text":          spec,
+		"spec_text":          customerInfoSpec,
 		"include_registered": false,
 	})
 
@@ -101,37 +88,9 @@ paths:
 }
 
 func TestAnalyzeOpenAPIHealth(t *testing.T) {
-	spec := `
-openapi: 3.0.3
-info:
-  title: Customer Service
-  version: 1.0.0
-servers:
-  - url: http://example.com
-paths:
-  /health:
-    get:
-      operationId: health
-      responses:
-        "200":
-          description: healthy
-  /get-template:
-    post:
-      operationId: getTemplate
-      responses:
-        "200":
-          description: template found
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  template_id:
-                    type: string
-`
 	c := newClient(t, mcp.NewServer("http://example", nil))
 	text := callToolText(t, c, "analyze_openapi_contract", map[string]any{
-		"spec_text":          spec,
+		"spec_text":          templatesSpec,
 		"include_registered": false,
 	})
 
@@ -145,44 +104,9 @@ paths:
 }
 
 func TestAnalyzeOpenAPIEndpointArgs(t *testing.T) {
-	spec := `
-openapi: 3.0.3
-info:
-  title: Message Service
-  version: 1.0.0
-servers:
-  - url: http://example.com
-paths:
-  /customers/{customerId}/messages:
-    get:
-      operationId: listMessages
-      parameters:
-        - name: customerId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: messageType
-          in: query
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: messages
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  messages:
-                    type: array
-                    items:
-                      type: object
-`
 	c := newClient(t, mcp.NewServer("http://example", nil))
 	text := callToolText(t, c, "analyze_openapi_contract", map[string]any{
-		"spec_text":          spec,
+		"spec_text":          messagesSpec,
 		"include_registered": false,
 	})
 
@@ -201,35 +125,9 @@ paths:
 }
 
 func TestAnalyzeOpenAPIEnumFactsDoNotCreateMatches(t *testing.T) {
-	spec := `
-openapi: 3.0.3
-info:
-  title: Sender Service
-  version: 1.0.0
-paths:
-  /send-sms:
-    post:
-      operationId: sendSMS
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [channelPreference, phoneNumber]
-              properties:
-                channelPreference:
-                  type: string
-                  enum: [sms]
-                phoneNumber:
-                  type: string
-      responses:
-        "202":
-          description: accepted
-`
 	c := newClient(t, mcp.NewServer("http://example", nil))
 	text := callToolText(t, c, "analyze_openapi_contract", map[string]any{
-		"spec_text":          spec,
+		"spec_text":          senderSpec,
 		"include_registered": false,
 	})
 
@@ -255,47 +153,9 @@ paths:
 }
 
 func TestAnalyzeOpenAPIAsyncCallbackOutputs(t *testing.T) {
-	spec := `
-openapi: 3.0.3
-info:
-  title: Sender Service
-  version: 1.0.0
-paths:
-  /send-sms:
-    post:
-      operationId: sendSMS
-      parameters:
-        - name: Argyll-Webhook-URL
-          in: header
-          required: true
-          schema:
-            type: string
-      responses:
-        "202":
-          description: accepted
-      callbacks:
-        deliveryReceipt:
-          '{$request.header.Argyll-Webhook-URL}':
-            post:
-              requestBody:
-                required: true
-                content:
-                  application/json:
-                    schema:
-                      type: object
-                      required: [receipt_id, channel]
-                      properties:
-                        receipt_id:
-                          type: string
-                        channel:
-                          type: string
-              responses:
-                "200":
-                  description: accepted
-`
 	c := newClient(t, mcp.NewServer("http://example", nil))
 	text := callToolText(t, c, "analyze_openapi_contract", map[string]any{
-		"spec_text":          spec,
+		"spec_text":          senderCallbackSpec,
 		"include_registered": false,
 	})
 
@@ -309,6 +169,52 @@ paths:
 	outputs := argNames(op["outputs"].([]any))
 	assert.Contains(t, outputs, "receipt_id")
 	assert.Contains(t, outputs, "channel")
+}
+
+func TestAnalyzeOpenAPIRegisteredMapping(t *testing.T) {
+	c := newClient(t, mcp.NewServer("http://example", nil))
+	text := callToolText(t, c, "analyze_openapi_contract", map[string]any{
+		"spec_text":          registeredMappingSpec,
+		"include_registered": false,
+		"existing_steps": map[string]any{
+			"add-order": map[string]any{
+				"http": map[string]any{"invoke": map[string]any{
+					"method":   "POST",
+					"endpoint": "http://shop/orders",
+				}},
+				"attributes": map[string]any{
+					"contact": map[string]any{
+						"role":     "required",
+						"required": map[string]any{"mapping": map[string]any{"name": "email"}},
+					},
+					"remark": map[string]any{
+						"role":     "optional",
+						"optional": map[string]any{"mapping": map[string]any{"name": "note"}},
+					},
+					"price": map[string]any{
+						"role":   "output",
+						"output": map[string]any{"mapping": map[string]any{"name": "total"}},
+					},
+				},
+			},
+		},
+	})
+
+	var payload openapi.Result
+	assert.NoError(t, json.Unmarshal([]byte(text), &payload))
+	if !assert.Len(t, payload.Operations, 1) {
+		return
+	}
+	names := map[api.Name]string{}
+	op := payload.Operations[0]
+	for _, arg := range slices.Concat(op.Inputs, op.Outputs) {
+		names[arg.Name] = arg.Service
+	}
+	assert.Equal(t, map[api.Name]string{
+		"contact": "email",
+		"remark":  "note",
+		"price":   "total",
+	}, names)
 }
 
 func TestAnalyzeOpenAPIExistingSteps(t *testing.T) {

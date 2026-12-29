@@ -1,6 +1,7 @@
 package script_test
 
 import (
+	_ "embed"
 	"strings"
 	"testing"
 
@@ -13,48 +14,6 @@ import (
 )
 
 const (
-	orderSchema = `{
-		"$defs": {
-			"item": {
-				"type": "object",
-				"properties": {"sku": {"type": "string"}},
-				"required": ["sku"],
-				"additionalProperties": false
-			}
-		},
-		"type": "object",
-		"properties": {
-			"total": {"type": "number"},
-			"note": {"type": "string"},
-			"items": {"type": "array", "items": {"$ref": "#/$defs/item"}},
-			"tags": {
-				"type": "array",
-				"prefixItems": [{"type": "string"}],
-				"items": {"type": "number"}
-			},
-			"meta": {"type": "object", "additionalProperties": {"type": "string"}},
-			"codes": {"type": "object", "patternProperties": {"^c": {"type": "string"}}},
-			"choice": {"oneOf": [{"type": "string"}, {"type": "number"}]}
-		},
-		"required": ["total", "items"],
-		"additionalProperties": false
-	}`
-
-	treeSchema = `{
-		"$defs": {
-			"node": {
-				"type": "object",
-				"properties": {
-					"value": {"type": "number"},
-					"children": {"type": "array", "items": {"$ref": "#/$defs/node"}}
-				},
-				"required": ["value"],
-				"additionalProperties": false
-			}
-		},
-		"$ref": "#/$defs/node"
-	}`
-
 	loopSchema = `{
 		"$defs": {"a": {"$ref": "#/$defs/b"}, "b": {"$ref": "#/$defs/a"}},
 		"$ref": "#/$defs/a"
@@ -63,14 +22,22 @@ const (
 	testSchemaURL = "urn:test:schema"
 )
 
-var testSchemas = map[api.Name]string{
-	"order":      orderSchema,
-	"tree":       treeSchema,
-	"loop":       loopSchema,
-	"count":      `{"type":"integer"}`,
-	"acme.count": `{"type":"integer"}`,
-	"result":     `{"type":"integer"}`,
-}
+var (
+	//go:embed testdata/order.schema.json
+	orderSchema string
+
+	//go:embed testdata/tree.schema.json
+	treeSchema string
+
+	testSchemas = map[api.Name]string{
+		"order":      orderSchema,
+		"tree":       treeSchema,
+		"loop":       loopSchema,
+		"count":      `{"type":"integer"}`,
+		"acme.count": `{"type":"integer"}`,
+		"result":     `{"type":"integer"}`,
+	}
+)
 
 func TestArgExSchemasAccept(t *testing.T) {
 	for name, st := range map[string]*api.Step{

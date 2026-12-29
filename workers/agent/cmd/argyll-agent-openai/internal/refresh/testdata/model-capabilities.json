@@ -1,0 +1,10 @@
+{
+  "openai/image": {"hidden": true},
+  "openai/voice": {"hidden": true},
+  "openai/embedding": {"hidden": true},
+  "openai/legacy-voice": {"hidden": true},
+  "openai/chat-latest": {"hidden": true},
+  "openai/example": {"endpoint": "responses", "efforts": ["low", "high"]},
+  "openai/example-2026-01-01": {"endpoint": "responses", "efforts": ["low", "high"]},
+  "openai/long-context": {"endpoint": "chat_completions"}
+}

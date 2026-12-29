@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "item": {
+      "type": "object",
+      "properties": {"sku": {"type": "string"}},
+      "required": ["sku"],
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "properties": {
+    "total": {"type": "number"},
+    "note": {"type": "string"},
+    "items": {"type": "array", "items": {"$ref": "#/$defs/item"}},
+    "tags": {
+      "type": "array",
+      "prefixItems": [{"type": "string"}],
+      "items": {"type": "number"}
+    },
+    "meta": {"type": "object", "additionalProperties": {"type": "string"}},
+    "codes": {"type": "object", "patternProperties": {"^c": {"type": "string"}}},
+    "choice": {"oneOf": [{"type": "string"}, {"type": "number"}]}
+  },
+  "required": ["total", "items"],
+  "additionalProperties": false
+}

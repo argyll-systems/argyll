@@ -1,0 +1,36 @@
+openapi: 3.0.3
+info:
+  title: Sender Service
+  version: 1.0.0
+paths:
+  /send-sms:
+    post:
+      operationId: sendSMS
+      parameters:
+        - name: Argyll-Webhook-URL
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: accepted
+      callbacks:
+        deliveryReceipt:
+          '{$request.header.Argyll-Webhook-URL}':
+            post:
+              requestBody:
+                required: true
+                content:
+                  application/json:
+                    schema:
+                      type: object
+                      required: [receipt_id, channel]
+                      properties:
+                        receipt_id:
+                          type: string
+                        channel:
+                          type: string
+              responses:
+                "200":
+                  description: accepted

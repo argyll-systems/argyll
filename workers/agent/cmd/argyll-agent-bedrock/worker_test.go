@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	_ "embed"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -16,21 +17,9 @@ import (
 )
 
 // modelList answers both listing calls, since each reads only its own field
-const modelList = `{
-	"modelSummaries": [
-		{"modelId": "amazon.nova-pro-v1:0", "inferenceTypesSupported":["ON_DEMAND"],
-		 "outputModalities":["TEXT"]},
-		{"modelId": "meta.llama3-70b-instruct-v1:0", "inferenceTypesSupported":["ON_DEMAND"]},
-		{"modelId": "amazon.titan-retired", "modelLifecycle": {
-			"status": "LEGACY", "endOfLifeTime": "2000-01-01T00:00:00Z"
-		}}
-	],
-	"inferenceProfileSummaries": [
-		{"inferenceProfileId": "us.anthropic.claude-sonnet", "status": "ACTIVE", "models":[{
-			"modelArn":"arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet"
-		}]}
-	]
-}`
+//
+//go:embed testdata/model-list.json
+var modelList string
 
 func TestWorker(t *testing.T) {
 	testModels(t)

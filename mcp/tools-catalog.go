@@ -194,14 +194,7 @@ func (s *Server) registerSchema(ctx context.Context, args registerSchemaInput) (
 	if err != nil {
 		return nil, err
 	}
-	var ids []api.StepID
-	for sid, st := range steps {
-		attrs, _ := asMap(st["attributes"])
-		if _, ok := attrs[string(args.Name)]; ok {
-			ids = append(ids, sid)
-		}
-	}
-	slices.Sort(ids)
+	ids := declaringSteps(steps, args.Name)
 	slices.Sort(args.ExistingSteps)
 	if !slices.Equal(ids, args.ExistingSteps) {
 		return nil, fmt.Errorf("%w: %q is declared by Steps %q. "+

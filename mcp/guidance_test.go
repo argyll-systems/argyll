@@ -62,6 +62,13 @@ func TestOpenAPIIngestionPrompt(t *testing.T) {
 	assert.Contains(t, text, "`register_schema`")
 	assert.NotContains(t, text, "`update_schema`")
 	assert.Contains(t, text, "{}")
+	assert.Contains(t, text, `Choice given with this prompt: "".`)
+
+	text = getPromptText(t, c, "ingest_openapi_services", map[string]string{
+		"payload":         "{}",
+		"attribute_names": "ask",
+	})
+	assert.Contains(t, text, `Choice given with this prompt: "ask".`)
 }
 
 func TestStepTemplate(t *testing.T) {

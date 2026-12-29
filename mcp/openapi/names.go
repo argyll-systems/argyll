@@ -2,7 +2,6 @@ package openapi
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 
 	openapi "github.com/getkin/kin-openapi/openapi3"
@@ -31,22 +30,11 @@ func operationID(pair opPair, path string) api.StepID {
 }
 
 func pathEntity(path string) entityName {
-	parts := strings.Split(strings.Trim(path, "/"), "/")
-	for _, part := range slices.Backward(parts) {
-		if part == "" || isParamSegment(part) ||
-			versionSegment.MatchString(part) {
-			continue
-		}
-		part = slugWord(part)
-		if strings.HasPrefix(part, "by_") {
-			continue
-		}
-		if actionWords.Contains(part) {
-			continue
-		}
-		return entityName(singularize(part))
+	parts := pathSegments(path)
+	if len(parts) == 0 {
+		return ""
 	}
-	return ""
+	return entityName(parts[len(parts)-1].name)
 }
 
 func parameterEntity(path string, param *openapi.Parameter) entityName {
@@ -90,7 +78,7 @@ func singularize(s string) string {
 	switch {
 	case strings.HasSuffix(s, "ies") && len(s) > 3:
 		return strings.TrimSuffix(s, "ies") + "y"
-	case strings.HasSuffix(s, "ses") && len(s) > 3:
+	case strings.HasSuffix(s, "ses") && !strings.HasSuffix(s, "ouses") && len(s) > 3:
 		return strings.TrimSuffix(s, "es")
 	case strings.HasSuffix(s, "s") && len(s) > 1:
 		return strings.TrimSuffix(s, "s")

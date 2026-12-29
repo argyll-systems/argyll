@@ -1,6 +1,7 @@
 package mcp_test
 
 import (
+	_ "embed"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -11,48 +12,36 @@ import (
 	"github.com/argyll-systems/argyll/mcp"
 )
 
-const storedDottedStep = `{"steps":[{"id":"route","name":"Route","type":"service","attributes":{
+const (
+	noSchemas = `{"schemas":[],"count":0}`
+
+	storedDottedStep = `{"steps":[{"id":"route","name":"Route","type":"service","attributes":{
 		"order.mode":{"role":"feed","feed":{"id":"mode"},
 			"match":{"language":"argyll","source":"value == \"on\""}}}}],"count":1}`
+)
+
+var (
+	//go:embed testdata/registered-steps.json
+	registeredSteps []byte
+
+	//go:embed testdata/registered-sms-step.json
+	registeredSMSStep []byte
+
+	//go:embed testdata/registered-agent-step.json
+	registeredAgentStep []byte
+)
 
 func TestDiffProposedStepsTool(t *testing.T) {
 	hc := &http.Client{
 		Transport: roundTripperFunc(
 			func(r *http.Request) (*http.Response, error) {
-				if r.URL.Path != "/engine/steps" || r.Method != http.MethodGet {
-					return jsonResponse(
-						http.StatusNotFound, []byte(`{"error":"not found"}`),
-					), nil
+				if r.URL.Path == "/engine/schemas" {
+					return jsonResponse(http.StatusOK, []byte(noSchemas)), nil
 				}
-				return jsonResponse(http.StatusOK, []byte(`{
-					"steps": [
-						{
-							"id": "same-step",
-							"name": "Same Step",
-							"type": "service",
-							"attributes": {
-								"customer_id": {
-									"role": "required"
-								},
-								"order_id": {
-									"role": "output"
-								}
-							}
-						},
-						{
-							"id": "update-step",
-							"name": "Update Step",
-							"type": "service",
-							"attributes": {
-								"customer_id": {
-									"role": "required"
-								},
-								"status": { "role": "output" }
-							}
-						}
-					],
-					"count": 2
-				}`)), nil
+				if r.URL.Path != "/engine/steps" || r.Method != http.MethodGet {
+					return jsonResponse(http.StatusNotFound, []byte(`{"error":"not found"}`)), nil
+				}
+				return jsonResponse(http.StatusOK, registeredSteps), nil
 			},
 		),
 	}
@@ -106,18 +95,7 @@ func TestDiffProposedStepsDetectsTagsAndAgent(t *testing.T) {
 	hc := &http.Client{
 		Transport: roundTripperFunc(
 			func(*http.Request) (*http.Response, error) {
-				return jsonResponse(http.StatusOK, []byte(`{
-					"steps": [{
-						"id": "assess",
-						"name": "Assess",
-						"description": "old",
-						"type": "agent",
-						"tags": ["team:core"],
-						"agent": {"provider": "anthropic", "model": "a"},
-						"attributes": {}
-					}],
-					"count": 1
-				}`)), nil
+				return jsonResponse(http.StatusOK, registeredAgentStep), nil
 			},
 		),
 	}
@@ -151,39 +129,11 @@ func TestApplyProposedStepsTool(t *testing.T) {
 		Transport: roundTripperFunc(
 			func(r *http.Request) (*http.Response, error) {
 				switch {
+				case r.URL.Path == "/engine/schemas":
+					return jsonResponse(http.StatusOK, []byte(noSchemas)), nil
 				case r.URL.Path == "/engine/steps" &&
 					r.Method == http.MethodGet:
-					return jsonResponse(http.StatusOK, []byte(`{
-						"steps": [
-							{
-								"id": "same-step",
-								"name": "Same Step",
-								"type": "service",
-								"attributes": {
-									"customer_id": {
-										"role": "required"
-									},
-									"order_id": {
-										"role": "output"
-									}
-								}
-							},
-							{
-								"id": "update-step",
-								"name": "Update Step",
-								"type": "service",
-								"attributes": {
-									"customer_id": {
-										"role": "required"
-									},
-									"status": {
-										"role": "output"
-									}
-								}
-							}
-						],
-						"count": 2
-					}`)), nil
+					return jsonResponse(http.StatusOK, registeredSteps), nil
 				case r.URL.Path == "/engine/steps" &&
 					r.Method == http.MethodPost:
 					var body map[string]any
@@ -192,9 +142,7 @@ func TestApplyProposedStepsTool(t *testing.T) {
 					err = json.Unmarshal(data, &body)
 					assert.NoError(t, err)
 					posts = append(posts, body)
-					return jsonResponse(
-						http.StatusCreated, []byte(`{"message":"created"}`),
-					), nil
+					return jsonResponse(http.StatusCreated, []byte(`{"message":"created"}`)), nil
 				case r.URL.Path == "/engine/steps/update-step" &&
 					r.Method == http.MethodPut:
 					var body map[string]any
@@ -203,13 +151,9 @@ func TestApplyProposedStepsTool(t *testing.T) {
 					err = json.Unmarshal(data, &body)
 					assert.NoError(t, err)
 					puts = append(puts, body)
-					return jsonResponse(
-						http.StatusOK, []byte(`{"message":"updated"}`),
-					), nil
+					return jsonResponse(http.StatusOK, []byte(`{"message":"updated"}`)), nil
 				default:
-					return jsonResponse(
-						http.StatusNotFound, []byte(`{"error":"not found"}`),
-					), nil
+					return jsonResponse(http.StatusNotFound, []byte(`{"error":"not found"}`)), nil
 				}
 			},
 		),
@@ -265,38 +209,20 @@ func TestApplyProposedStepsVerifiesSemanticReadback(t *testing.T) {
 		Transport: roundTripperFunc(
 			func(r *http.Request) (*http.Response, error) {
 				switch {
+				case r.URL.Path == "/engine/schemas":
+					return jsonResponse(http.StatusOK, []byte(noSchemas)), nil
 				case r.URL.Path == "/engine/steps" &&
 					r.Method == http.MethodGet:
 					gets++
 					if gets == 1 {
-						return jsonResponse(
-							http.StatusOK, []byte(`{"steps":[],"count":0}`),
-						), nil
+						return jsonResponse(http.StatusOK, []byte(`{"steps":[],"count":0}`)), nil
 					}
-					return jsonResponse(http.StatusOK, []byte(`{
-						"steps": [
-							{
-								"id": "send-sms",
-								"name": "Send SMS",
-								"type": "service",
-								"attributes": {
-									"body": {
-										"role": "required"
-									}
-								}
-							}
-						],
-						"count": 1
-					}`)), nil
+					return jsonResponse(http.StatusOK, registeredSMSStep), nil
 				case r.URL.Path == "/engine/steps" &&
 					r.Method == http.MethodPost:
-					return jsonResponse(
-						http.StatusCreated, []byte(`{"message":"created"}`),
-					), nil
+					return jsonResponse(http.StatusCreated, []byte(`{"message":"created"}`)), nil
 				default:
-					return jsonResponse(
-						http.StatusNotFound, []byte(`{"error":"not found"}`),
-					), nil
+					return jsonResponse(http.StatusNotFound, []byte(`{"error":"not found"}`)), nil
 				}
 			},
 		),
@@ -371,6 +297,9 @@ func TestDottedStepReadback(t *testing.T) {
 				func(r *http.Request) (*http.Response, error) {
 					if r.Method == http.MethodPost {
 						return jsonResponse(http.StatusCreated, []byte(`{}`)), nil
+					}
+					if r.URL.Path == "/engine/schemas" {
+						return jsonResponse(http.StatusOK, []byte(noSchemas)), nil
 					}
 					gets++
 					if gets == 1 {
@@ -486,6 +415,9 @@ func TestApplyProposedStepsEngineEdges(t *testing.T) {
 				Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 					if r.Method != http.MethodGet {
 						return jsonResponse(tc.write, []byte(`{}`)), nil
+					}
+					if r.URL.Path == "/engine/schemas" {
+						return jsonResponse(http.StatusOK, []byte(noSchemas)), nil
 					}
 					body := tc.gets[gets]
 					gets++

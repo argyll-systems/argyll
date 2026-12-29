@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"io"
@@ -25,6 +26,14 @@ const modelCapabilities = `{
 	"bedrock/other.test":{"efforts":["high"]},
 	"bedrock/blocked":{"hidden":true}
 }`
+
+var (
+	//go:embed testdata/foundation-models.json
+	foundationModels string
+
+	//go:embed testdata/inference-profiles.json
+	inferenceProfiles string
+)
 
 func TestEffort(t *testing.T) {
 	for _, tc := range []struct {
@@ -133,37 +142,10 @@ func TestProfiles(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", api.JSONContentType)
 		if r.URL.Path == "/foundation-models" {
-			_, _ = io.WriteString(w, `{"modelSummaries":[
-				{"modelId":"anthropic.claude-test","inferenceTypesSupported":["ON_DEMAND"],
-				 "outputModalities":["TEXT"]},
-				{"modelId":"blocked","inferenceTypesSupported":["ON_DEMAND"]},
-				{"modelId":"unknown","inferenceTypesSupported":["ON_DEMAND"]},
-				{"modelId":"new.text","inferenceTypesSupported":["ON_DEMAND"],
-				 "outputModalities":["TEXT"]},
-				{"modelId":"openai.test","inferenceTypesSupported":["ON_DEMAND"],
-				 "outputModalities":["TEXT","IMAGE"]},
-				{"modelId":"amazon.nova-test","inferenceTypesSupported":["INFERENCE_PROFILE"],
-				"modelLifecycle":{"endOfLifeTime":"2000-01-01T00:00:00Z"}}
-			]}`)
+			_, _ = io.WriteString(w, foundationModels)
 			return
 		}
-		_, _ = io.WriteString(w, `{"inferenceProfileSummaries":[
-			{"inferenceProfileId":"valid","status":"ACTIVE","models":[
-				{"modelArn":"arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-test"},
-				{"modelArn":"arn:aws:bedrock:us-west-2::foundation-model/anthropic.claude-test"}]},
-			{"inferenceProfileId":"blocked","status":"ACTIVE","models":[
-				{"modelArn":"arn:aws:bedrock:us-east-1::foundation-model/blocked"}]},
-			{"inferenceProfileId":"retired","status":"ACTIVE","models":[
-				{"modelArn":"arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-test"}]},
-			{"inferenceProfileId":"multimodal-output","status":"ACTIVE","models":[
-				{"modelArn":"arn:aws:bedrock:us-east-1::foundation-model/openai.test"}]},
-			{"inferenceProfileId":"inactive","status":"INACTIVE"},
-			{"inferenceProfileId":"empty","status":"ACTIVE"},
-			{"inferenceProfileId":"malformed","status":"ACTIVE","models":[{"modelArn":"bad"}]},
-			{"inferenceProfileId":"mixed","status":"ACTIVE","models":[
-				{"modelArn":"arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-test"},
-				{"modelArn":"arn:aws:bedrock:us-east-1::foundation-model/openai.test"}]}
-		]}`)
+		_, _ = io.WriteString(w, inferenceProfiles)
 	}))
 	defer srv.Close()
 	t.Setenv("AWS_ENDPOINT_URL", srv.URL)

@@ -1,0 +1,20 @@
+openapi: 3.0.3
+info: {title: Orders, version: "1"}
+servers: [{url: "http://shop"}]
+paths:
+  /orders:
+    post:
+      operationId: addOrder
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties: {email: {type: string}, note: {type: string}}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {type: object, properties: {total: {type: integer}}}

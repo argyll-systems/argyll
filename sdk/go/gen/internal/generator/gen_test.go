@@ -286,22 +286,12 @@ func TestWrapInference(t *testing.T) {
 }
 
 func TestStepContext(t *testing.T) {
-	src := "import \"github.com/argyll-systems/argyll/sdk/go\"\n" +
-		"type Ctx = argyll.StepContext\n" +
-		"type Args struct { Order string `argyll:\"compensated:true\"` }\n" +
-		"//argyll:step\n//argyll:compensate Undo\n" +
-		"func Run(ctx Ctx, in Args) {}\n" +
-		"func Undo(ctx Ctx, in Args) error { return nil }\n" +
-		"//argyll:wrap (order-id) -> (reservation)\n//argyll:compensate Release\n" +
-		"func Reserve(ctx argyll.StepContext, id string) string { return id }\n" +
-		"func Release(ctx argyll.StepContext, reservation string) {}\n" +
-		"//argyll:wrap\nfunc Audit(ctx argyll.StepContext) {}\n"
-	steps := sourceSteps(t, src)
-	assert.Len(t, steps["run"].Attributes, 1)
-	assert.Len(t, steps["reserve"].Attributes, 2)
-	assert.Empty(t, steps["audit"].Attributes)
+	byID := steps(t, "./testdata/stepcontext")
+	assert.Len(t, byID["run"].Attributes, 1)
+	assert.Len(t, byID["reserve"].Attributes, 2)
+	assert.Empty(t, byID["audit"].Attributes)
 
-	out, err := renderSource(t, src)
+	out, err := render(t, "./testdata/stepcontext")
 	assert.NoError(t, err)
 	text := string(out)
 	for _, want := range []string{
@@ -477,19 +467,7 @@ func TestStepConfig(t *testing.T) {
 }
 
 func TestPredicate(t *testing.T) {
-	src := "//argyll:step one\n" +
-		"//argyll:predicate argyll:active\n" +
-		"func One() {}\n" +
-		"//argyll:step two\n" +
-		"//argyll:predicate ready && count > 0\n" +
-		"func Two() {}\n" +
-		"//argyll:step three\n" +
-		"//argyll:predicate argyll:status == \"a:b\"\n" +
-		"func Three() {}\n" +
-		"//argyll:step four\n" +
-		"//argyll:predicate status == \"a:b\"\n" +
-		"func Four() {}\n"
-	byID := sourceSteps(t, src)
+	byID := steps(t, "./testdata/predicates")
 	assert.Equal(t,
 		&api.ScriptConfig{
 			Language: "argyll",
@@ -960,22 +938,7 @@ func TestAdditionalDiagnostics(t *testing.T) {
 }
 
 func TestStepShapesAndProps(t *testing.T) {
-	src := "import \"errors\"\n" +
-		"type In struct {\n" +
-		"Required string `argyll:\";mapping:source\"`\n" +
-		"Optional *string `argyll:\";collect:all;for_each:true;mapping:fallback\"`\n" +
-		"}\n" +
-		"type Out struct { Result string `argyll:\";mapping:result\"` }\n" +
-		"//argyll:step\nfunc Empty() {}\n" +
-		"//argyll:step\nfunc EmptyError() error { return errors.New(\"bad\") }\n" +
-		"//argyll:step\nfunc Source() Out { return Out{} }\n" +
-		"//argyll:step\nfunc SourceError() (Out, error) { return Out{}, nil }\n" +
-		"//argyll:step\nfunc NoResult(in In) {}\n" +
-		"//argyll:step\nfunc ErrorOnly(in In) error { return errors.New(\"bad\") }\n" +
-		"//argyll:step\nfunc ResultOnly(in In) Out { return Out{} }\n" +
-		"//argyll:step\nfunc ResultError(in In) (Out, error) { return Out{}, nil }\n"
-
-	out, err := renderSource(t, src)
+	out, err := render(t, "./testdata/stepshapes")
 	assert.NoError(t, err)
 	assert.Contains(t, string(out), "Empty()")
 	assert.Contains(t, string(out), "return struct{}{}, EmptyError()")
@@ -988,24 +951,12 @@ func TestStepShapesAndProps(t *testing.T) {
 }
 
 func TestCompensate(t *testing.T) {
-	src := "type In struct { Value string `argyll:\"compensated:true\"` }\n" +
-		"type Out struct { ID string `argyll:\"compensated:true\"` }\n" +
-		"type UndoArgs struct { ID string }\n" +
-		"//argyll:step\n//argyll:compensate Undo;timeout:2500\n" +
-		"func Run(in In) (Out, error) { return Out{}, nil }\n" +
-		"func Undo(UndoArgs) error { return nil }\n" +
-		"//argyll:wrap\n//argyll:compensate Unwrap\n" +
-		"func Wrapped(value string) (result int) { return 0 }\n" +
-		"func Unwrap(result int) {}\n"
-	src += "//argyll:step\n//argyll:compensate Reset\n" +
-		"func Empty() {}\nfunc Reset() {}\n"
-
-	out, err := renderSource(t, src)
+	out, err := render(t, "./testdata/compensate")
 	assert.NoError(t, err)
 	text := string(out)
 	assert.Contains(t, text, "/run/compensate")
 
-	byID := sourceSteps(t, src)
+	byID := steps(t, "./testdata/compensate")
 	assert.Equal(t, &api.HTTPAction{
 		Endpoint: "/run/compensate",
 		Timeout:  2500,

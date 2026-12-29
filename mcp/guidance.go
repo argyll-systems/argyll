@@ -11,6 +11,13 @@ import (
 )
 
 type (
+	stepTemplateData struct {
+		*sdkStepTemplateInput
+		Async         bool
+		Script        bool
+		NonPostMethod bool
+	}
+
 	sdkStepTemplateInput struct {
 		Language       string          `json:"language" jsonschema:"go or python"`
 		StepName       api.Name        `json:"step_name" jsonschema:"Step name"`
@@ -22,13 +29,6 @@ type (
 		ScriptBody     string          `json:"script_body,omitempty" jsonschema:"Script source"`
 		Inputs         []api.Name      `json:"inputs,omitempty" jsonschema:"Required inputs"`
 		Outputs        []api.Name      `json:"outputs,omitempty" jsonschema:"Outputs"`
-	}
-
-	stepTemplateData struct {
-		*sdkStepTemplateInput
-		Async         bool
-		Script        bool
-		NonPostMethod bool
 	}
 )
 
@@ -65,11 +65,27 @@ func (*Server) registerGuidance(reg *toolRegistry) {
 	addPrompt(srv, &mcp.Prompt{
 		Name:        "implement_step",
 		Description: "Guide an agent through implementing an Argyll Step with the SDKs",
-	}, "implement-step-prompt.md", "language", "step_name", "requirements")
+		Arguments: []*mcp.PromptArgument{
+			{Name: "language"},
+			{Name: "step_name"},
+			{Name: "requirements"},
+		},
+	}, "implement-step-prompt.md")
 	addPrompt(srv, &mcp.Prompt{
 		Name:        "ingest_openapi_services",
 		Description: "Guide an agent through ingesting bespoke OpenAPI services",
-	}, "openapi-ingestion.md", "payload")
+		Arguments: []*mcp.PromptArgument{
+			{
+				Name: "payload",
+			},
+			{
+				Name: "attribute_names",
+				Description: "auto adds the resource to ambiguous Attribute names (default), " +
+					"qualified adds it to every name, and ask lists ambiguous names for you to " +
+					"resolve",
+			},
+		},
+	}, "openapi-ingestion.md")
 
 	addTool(reg, &mcp.Tool{
 		Name:        "sdk_step_template",
@@ -106,23 +122,19 @@ func addGuide(srv *mcp.Server, res *mcp.Resource, file string) {
 }
 
 // addPrompt serves a guidance file as a user prompt, filling each {{argument}} placeholder
-func addPrompt(srv *mcp.Server, p *mcp.Prompt, file string, argNames ...string) {
-	args := make([]*mcp.PromptArgument, 0, len(argNames))
-	for _, n := range argNames {
-		args = append(args, &mcp.PromptArgument{Name: n})
-	}
-	p.Arguments = args
+func addPrompt(srv *mcp.Server, p *mcp.Prompt, file string) {
 	read := func(_ context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 		text, err := guidance.Read(file)
 		if err != nil {
 			return nil, err
 		}
-		for k, v := range req.Params.Arguments {
-			text = strings.ReplaceAll(text, "{{"+k+"}}", v)
+		values := make([]string, 0, 2*len(p.Arguments))
+		for _, arg := range p.Arguments {
+			values = append(values, "{{"+arg.Name+"}}", req.Params.Arguments[arg.Name])
 		}
 		return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{
 			Role:    "user",
-			Content: &mcp.TextContent{Text: text},
+			Content: &mcp.TextContent{Text: strings.NewReplacer(values...).Replace(text)},
 		}}}, nil
 	}
 	srv.AddPrompt(p, read)

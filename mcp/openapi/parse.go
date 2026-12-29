@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -90,8 +91,7 @@ func collectOperations(doc *openapi.T) []Operation {
 		for _, pair := range operationsForPath(item) {
 			entity := pathEntity(path)
 			inputs := append(
-				slices.Clone(pathParams),
-				collectParameters(pair.Op.Parameters, path)...,
+				slices.Clone(pathParams), collectParameters(pair.Op.Parameters, path)...,
 			)
 			inputs = append(inputs, collectRequestBodyInputs(pair.Op, entity)...)
 			outputs := collectResponseOutputs(pair.Op, entity)
@@ -272,7 +272,9 @@ func collectResponseOutputs(op *openapi.Operation, entity entityName) []argSpec 
 	if op.Responses == nil {
 		return collectCallbackOutputs(op, entity)
 	}
-	for code, ref := range op.Responses.Map() {
+	responses := op.Responses.Map()
+	for _, code := range slices.Sorted(maps.Keys(responses)) {
+		ref := responses[code]
 		if !strings.HasPrefix(code, "2") || ref == nil || ref.Value == nil {
 			continue
 		}
@@ -290,12 +292,14 @@ func collectCallbackOutputs(op *openapi.Operation, entity entityName) []argSpec 
 		return nil
 	}
 	var out []argSpec
-	for _, ref := range op.Callbacks {
+	for _, name := range slices.Sorted(maps.Keys(op.Callbacks)) {
+		ref := op.Callbacks[name]
 		if ref == nil || ref.Value == nil {
 			continue
 		}
-		for _, item := range ref.Value.Map() {
-			for _, pair := range operationsForPath(item) {
+		items := ref.Value.Map()
+		for _, expr := range slices.Sorted(maps.Keys(items)) {
+			for _, pair := range operationsForPath(items[expr]) {
 				body := pair.Op.RequestBody
 				if body == nil || body.Value == nil {
 					continue
@@ -322,6 +326,7 @@ func callbackOutputsFromSchema(ref *openapi.SchemaRef, entity entityName) []argS
 			Name:       canonicalName(name, entity),
 			Service:    name,
 			Type:       schemaRefType(prop),
+			Source:     prop,
 			Location:   "callback",
 			Confidence: confidence(name, entity),
 		})

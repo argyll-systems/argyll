@@ -1,0 +1,43 @@
+openapi: 3.0.3
+info: {title: Jobs, version: "1"}
+paths:
+  /jobs:
+    post:
+      operationId: startJob
+      responses:
+        "202": {description: accepted}
+      callbacks:
+        failed:
+          "{$request.body#/failed}":
+            post:
+              requestBody:
+                content:
+                  application/json:
+                    schema:
+                      type: object
+                      properties: {status: {type: integer}, reason: {type: string}}
+              responses: {"200": {description: ok}}
+        finished:
+          "{$request.body#/finished}":
+            post:
+              requestBody:
+                content:
+                  application/json:
+                    schema:
+                      type: object
+                      properties: {status: {type: string}, reason: {type: string}}
+              responses: {"200": {description: ok}}
+  /reports:
+    post:
+      operationId: addReport
+      responses:
+        "202":
+          description: accepted
+          content:
+            application/json:
+              schema: {type: object, properties: {ticket: {type: string}}}
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {type: object, properties: {total: {type: integer}}}

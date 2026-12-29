@@ -1,0 +1,76 @@
+openapi: 3.0.3
+info:
+  title: Orders
+  version: "1"
+servers:
+  - url: https://{env}.orders.example/
+    variables:
+      env: {default: api}
+paths:
+  /health:
+    get:
+      responses:
+        "200": {description: ok}
+  /orders/{orderId}:
+    parameters:
+      - name: orderId
+        in: path
+        required: true
+        schema: {type: string}
+    put:
+      operationId: updateOrder
+      parameters:
+        - name: notify
+          in: query
+          schema: {type: boolean}
+        - name: Argyll-Webhook-URL
+          in: header
+          schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: {type: string, enum: [open, closed]}
+      responses:
+        "404": {description: missing}
+    delete:
+      operationId: deleteOrder
+      responses:
+        "204": {description: deleted}
+  /orders:
+    post:
+      operationId: placeOrder
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                callback: {type: string}
+      callbacks:
+        done:
+          "{$request.body#/callback}":
+            post:
+              requestBody:
+                content:
+                  application/json:
+                    schema:
+                      type: object
+                      properties:
+                        receiptId: {type: string}
+              responses:
+                "200": {description: ok}
+      responses:
+        "202": {description: accepted}
+  /v1/{code}:
+    get:
+      operationId: lookup
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200": {description: found}

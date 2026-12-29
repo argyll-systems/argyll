@@ -1,0 +1,33 @@
+openapi: 3.0.3
+info:
+  title: Message Service
+  version: 1.0.0
+servers:
+  - url: http://example.com
+paths:
+  /customers/{customerId}/messages:
+    get:
+      operationId: listMessages
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: messageType
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: messages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      type: object

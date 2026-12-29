@@ -1,0 +1,11 @@
+openapi: 3.0.3
+info: {title: Things, version: "1"}
+paths:
+  /things:
+    parameters:
+      - {name: size, in: query, required: true, schema: {type: string, enum: [small, large]}}
+    get:
+      parameters:
+        - {name: size, in: query, schema: {type: string}}
+      responses:
+        "200": {description: ok}

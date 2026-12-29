@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {
+      "id": "send-sms",
+      "name": "Send SMS",
+      "type": "service",
+      "attributes": {
+        "body": {
+          "role": "required"
+        }
+      }
+    }
+  ],
+  "count": 1
+}

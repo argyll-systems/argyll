@@ -35,25 +35,26 @@ type (
 		ID   api.StepID `json:"id" jsonschema:"Step ID"`
 	}
 
-	diffProposedStepsInput struct {
-		Steps []map[string]any `json:"steps,omitempty" jsonschema:"Proposed Steps"`
-	}
-
 	applyProposedStepsInput struct {
-		Steps       []map[string]any `json:"steps,omitempty" jsonschema:"Proposed Steps"`
-		SkipUpdates bool             `json:"skip_updates,omitempty" jsonschema:"Skip changed Steps"`
+		diffProposedStepsInput
+		SkipUpdates bool `json:"skip_updates,omitempty" jsonschema:"Skip changed Steps and Schemas"`
 	}
 
-	previewPlanInput struct {
-		Init    api.InitArgs `json:"init,omitempty" jsonschema:"Initial Attribute values"`
-		SpaceID api.SpaceID  `json:"space_id,omitempty" jsonschema:"Omit to plan with all Steps"`
-		Goals   api.Goals    `json:"goals" jsonschema:"Goal sets to reach"`
+	diffProposedStepsInput struct {
+		Steps   []map[string]any      `json:"steps,omitempty" jsonschema:"Proposed Steps"`
+		Schemas []registerSchemaInput `json:"schemas,omitempty" jsonschema:"Proposed Schemas"`
 	}
 
 	startFlowInput struct {
 		previewPlanInput
 		Tags api.Tags   `json:"tags,omitempty" jsonschema:"Tags to find the Flow by"`
 		ID   api.FlowID `json:"id,omitempty" jsonschema:"Leave out for a fresh ID"`
+	}
+
+	previewPlanInput struct {
+		Init    api.InitArgs `json:"init,omitempty" jsonschema:"Initial Attribute values"`
+		SpaceID api.SpaceID  `json:"space_id,omitempty" jsonschema:"Omit to plan with all Steps"`
+		Goals   api.Goals    `json:"goals" jsonschema:"Goal sets to reach"`
 	}
 
 	startPlanInput struct {
@@ -76,13 +77,22 @@ const (
 		"output names. Gate on one value with match beside role on a required or Feed input. " +
 		"Give match language argyll and a source that tests the candidate as value. " +
 		"Use predicate for cross-input conditions or per-item filtering after expansion"
-	registeredShape = "Registered Steps join existing_steps unless include_registered is false"
+	registeredShape = "Registered Steps join existing_steps unless include_registered is false. " +
+		"attributes groups the JSON Schemas found for each Attribute name beside its registered " +
+		"Schema, and conflict marks names whose Schemas differ. attribute_names decides how " +
+		"service fields become Attribute names: auto (default) adds the resource to ambiguous " +
+		"names, qualified adds it to every name, and ask reports ambiguous names in " +
+		"name_conflict for the user to resolve"
+	proposedSchemasShape = "schemas proposes a Schema for each Attribute name the Steps declare, " +
+		"in the form register_schema takes. The Steps proposed here count as known, so " +
+		"existing_steps lists the other Steps that declare the name"
 )
 
 var (
 	ErrInvalidParams   = errors.New("invalid params")
 	ErrToolSchema      = errors.New("could not build tool schema")
 	ErrDuplicateStepID = errors.New("duplicate proposed step ID")
+	ErrDuplicateSchema = errors.New("duplicate proposed schema name")
 )
 
 func (s *Server) registerTools(reg *toolRegistry) {
@@ -171,14 +181,17 @@ func (s *Server) registerStepTools(reg *toolRegistry) {
 		Name: "diff_proposed_steps",
 		Description: "Compare proposals with the catalog, normalizing tag order and duplicates. " +
 			"Work config is compared as supplied; omitted defaults can appear as changes. " +
-			"Requires canonical IDs. Does not validate registration or execution",
+			"Requires canonical IDs. Does not validate registration or execution. " +
+			proposedSchemasShape + ". blocked marks a Schema whose affected_steps differ from " +
+			"existing_steps, and untyped_attributes lists names left without a Schema",
 	}, s.diffProposedSteps)
 	addTool(reg, &mcp.Tool{
 		Name: "apply_proposed_steps",
-		Description: "Apply proposed Step registrations using existing register/update " +
-			"operations. Set skip_updates to true to register new Steps only. Not atomic: errors " +
-			"report applied, skipped, failed, and pending operations. Read the catalog before " +
-			"retrying; a failed request may have committed. Verification covers Mappings, " +
+		Description: "Apply proposed Schemas, then proposed Steps, using register/update " +
+			"operations. " + proposedSchemasShape + ". Set skip_updates to true to register new " +
+			"Schemas and Steps only; changed Steps then belong in existing_steps. Not atomic: " +
+			"errors report applied, skipped, failed, and pending operations. Read the catalog " +
+			"before retrying; a failed request may have committed. Verification covers Mappings, " +
 			"Matches, and Metric Selectors, not runtime behavior",
 	}, s.applyProposedSteps)
 }

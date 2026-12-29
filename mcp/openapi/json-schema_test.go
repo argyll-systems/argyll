@@ -1,6 +1,7 @@
 package openapi_test
 
 import (
+	_ "embed"
 	"testing"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -10,45 +11,16 @@ import (
 	"github.com/argyll-systems/argyll/mcp/openapi"
 )
 
-const nodesSpec = `
-openapi: 3.0.3
-info: {title: Nodes, version: "1"}
-paths:
-  /nodes/{id}:
-    get:
-      operationId: getNode
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: {type: integer, minimum: 1}
-      responses:
-        "200":
-          description: found
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Node"}
-components:
-  schemas:
-    Node:
-      type: object
-      properties:
-        label: {type: string, nullable: true, maxLength: 20, example: root}
-        parent: {$ref: "#/components/schemas/Node"}
-        weight: {type: number, minimum: 0, exclusiveMinimum: true}
-        tags:
-          type: array
-          minItems: 1
-          items: {type: string}
-        address:
-          type: object
-          additionalProperties: false
-          properties:
-            city: {type: string}
-`
+var (
+	//go:embed testdata/nodes-openapi.yaml
+	nodesSpec string
+
+	//go:embed testdata/nested-reference-openapi.yaml
+	nestedReferenceSpec string
+)
 
 func TestJSONSchema(t *testing.T) {
-	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: catalogSpec}, nil, nil)
+	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: catalogSpec}, nil, nil, nil)
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -76,8 +48,24 @@ func TestJSONSchema(t *testing.T) {
 	}, ops["search-companies"].Outputs[0].JSONSchema)
 }
 
+func TestNestedSchemaReference(t *testing.T) {
+	res, err := openapi.AnalyzeContract(
+		openapi.ContractInput{SpecText: nestedReferenceSpec}, nil, nil, nil,
+	)
+	if !assert.NoError(t, err) || !assert.Len(t, res.Operations[0].Outputs, 1) {
+		return
+	}
+	c := jsonschema.NewCompiler()
+	assert.NoError(t, c.AddResource("urn:detail", res.Operations[0].Outputs[0].JSONSchema))
+	schema, err := c.Compile("urn:detail")
+	if assert.NoError(t, err) {
+		assert.NoError(t, schema.Validate(map[string]any{"code": float64(1)}))
+		assert.Error(t, schema.Validate(map[string]any{"code": "one"}))
+	}
+}
+
 func TestJSONSchemaConversion(t *testing.T) {
-	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: nodesSpec}, nil, nil)
+	res, err := openapi.AnalyzeContract(openapi.ContractInput{SpecText: nodesSpec}, nil, nil, nil)
 	if !assert.NoError(t, err) || !assert.Len(t, res.Operations, 1) {
 		return
 	}

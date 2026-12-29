@@ -1,0 +1,15 @@
+let reason = case {
+	age < 18: "age below minimum (18)",
+	age > 75: "age above maximum (75)",
+	income < 30000: "income below minimum ($30,000)",
+	credit_score < 600: "credit score below minimum (600)",
+	"all criteria met",
+}: {
+	eligible: reason == "all criteria met",
+	reason: reason,
+	risk_level: case {
+		credit_score >= 750: "low",
+		credit_score >= 650: "medium",
+		"high",
+	},
+}

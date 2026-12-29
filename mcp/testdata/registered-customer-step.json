@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "id": "lookup-customer-by-email",
+      "name": "Lookup Customer By Email",
+      "attributes": {
+        "customer_email": {
+          "role": "required"
+        },
+        "customer_id": {
+          "role": "output"
+        }
+      }
+    }
+  ],
+  "count": 1
+}

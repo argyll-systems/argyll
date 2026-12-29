@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	_ "embed"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,49 +15,19 @@ import (
 	"github.com/argyll-systems/argyll/workers/agent/internal/worker"
 )
 
-const (
-	catalogPage = `
-## Image
-- [Image](/api/docs/models/image.md)
-## Realtime & audio
-- [Voice](/api/docs/models/voice.md)
-## Embedding models
-- [Embedding](/api/docs/models/embedding.md)
-## ChatGPT models
-- [Chat Latest](/api/docs/models/chat-latest.md)
-## Flagship models
-- [Chat](/api/docs/models/example.md)
-- [Long Context](/api/docs/models/long-context.md)
-`
-	pricingPage = "\n### Standard pricing data\n" +
-		"| Model | Short context input | Short context output | Short context cached input |" +
-		" Short context 30m write | Short context 12h write | Long context input |" +
-		" Long context output | Long context cached input | Long context 30m write |" +
-		" Long context 12h write |\n" + `
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| example (<272K context length) | $2 | $10 | $0.1 | $2.5 | $5 | $4 | $15 | $0.2 | $5 | $10 |
-| long-context | $3 | $12 | $0.3 | - | - | $6 | $18 | $0.6 | - | - |
-
-| Model | Input | Output | Cached input |
-| --- | --- | --- | --- |
-| ordinary | $1 | $5 | $0.05 |
-
-### Batch pricing data
-| Model | Input | Output | Cached input |
-| example | $1 | $5 | $0.05 |
-
-| Category | Model | Input | Output | Cached input | 30m write | 12h write |
-| --- | --- | --- | --- | --- | --- | --- |
-| ChatGPT | chat-latest | $5 | $30 | $0.50 | - | - |
-| Restricted | unavailable (short context) | $10 | $20 | $1 | - | - |
-| Restricted | unavailable (long context) | $20 | $30 | $2 | - | - |
-`
-	modelPage = "## Model details\n- Output modalities: text\n\n" +
-		"| Responses | `v1/responses` | Supported |\n" +
-		"Reasoning.effort supports: low and high.\n\n## Snapshots\n- `example-2026-01-01`\n"
-)
-
 var (
+	//go:embed testdata/catalog.md
+	catalogPage string
+
+	//go:embed testdata/pricing.md
+	pricingPage string
+
+	//go:embed testdata/model.md
+	modelPage string
+
+	//go:embed testdata/model-capabilities.json
+	modelCapabilities string
+
 	errMissingFixture = errors.New("missing fixture")
 )
 
@@ -75,17 +46,7 @@ func TestRefresh(t *testing.T) {
 	assert.NoError(t, err)
 	data, err := os.ReadFile(path)
 	assert.NoError(t, err)
-	want := `{
-		"openai/image": {"hidden":true},
-		"openai/voice": {"hidden":true},
-		"openai/embedding": {"hidden":true},
-		"openai/legacy-voice": {"hidden":true},
-		"openai/chat-latest": {"hidden":true},
-		"openai/example": {"endpoint":"responses","efforts":["low","high"]},
-		"openai/example-2026-01-01": {"endpoint":"responses","efforts":["low","high"]},
-		"openai/long-context": {"endpoint":"chat_completions"}
-	}`
-	assert.JSONEq(t, want, string(data))
+	assert.JSONEq(t, modelCapabilities, string(data))
 	prices, err := catalog.ReadTable[worker.Price](
 		filepath.Join(filepath.Dir(path), "model-prices.json"),
 	)

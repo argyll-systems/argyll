@@ -2,7 +2,7 @@ Use the Argyll MCP output below to ingest custom REST services into Argyll. Inge
 
 Your responsibility is to infer the business flow represented by the operations, existing Steps, names, descriptions, schemas, examples, enum values, and request/response shapes.
 
-Start with `analyze_openapi_contract` to extract neutral OpenAPI facts, then use those facts to author Step registrations.
+Start with `analyze_openapi_contract` to extract neutral OpenAPI facts, then use those facts to author Step registrations and the catalog Schemas of the Attributes they declare.
 
 ## Step JSON schema
 
@@ -91,13 +91,38 @@ Omit a role sub-object only when it would be empty. A `feed` sub-object always c
 
 ## Mapping and match guidance
 
+An Attribute name identifies one business concept across the whole catalog. A qualified name adds the resource the value belongs to, such as `customer_id` and `order_id` for two service fields named `id`. The OpenAPI field name stays in `mapping.name`:
+
+```json
+"order_id": {
+  "role": "output",
+  "output": { "mapping": { "name": "id" } }
+}
+```
+
+The user decides how names are chosen. Pass their choice as `attribute_names` to every analysis tool:
+
+- `auto` keeps a service field name, even a bare `id`, while it is unambiguous, and qualifies it when different resources produce it. Merge names the analysis separated when the business meaning is the same. A name that one resource produces and another consumes stays linked, and `ambiguities` asks you to confirm that it means the same value. Settle each of those before authoring Steps, and use distinct names when the meanings differ.
+- `qualified` qualifies every name. Names that already identify a known resource, such as `customer_id` when the contracts or the catalog include `/customers`, stay as they are. Use it when the user wants names that are always unique, for example "always use fully qualified names". Keep the qualified names when authoring Steps.
+- `ask` keeps the service field names and reports each ambiguous one in the `name_conflict` of its `attributes` entry, with suggested names and the operations they suit. Use it when the user wants to resolve conflicts personally. Show the user every conflict with its suggestions, and wait for their answers before calling `apply_proposed_steps`.
+
+Choice given with this prompt: "{{attribute_names}}". When that is blank, follow what the user says in their request, and use `auto` when they say nothing about naming. In every mode, a remaining `name_conflict` needs the user's decision.
+
+The last resource in a path names the value, so `id` on both `/orders` and `/customers/{customerId}/orders` becomes `order_id`. Parent resources join the name when the same resource name has different parents, such as `customer_address_id` and `warehouse_address_id`.
+
+If separate services use the same resource path and field, confirm whether they mean the same thing. When multiple service fields normalize to one name, inspect each original `service_name` and assign distinct Attributes with Mappings. Repeated inputs in different locations can share an Attribute when their service field names, origins and types agree. When a path uses `customerId` and the body uses `id`, check whether they need distinct values and preserve both wire names. An output marked `echo` returns the same field as an input, or the resource's own key, such as `id` returned by `GET /customers/{customerId}`. For a POST that can allocate a new key, resolve the input and output separately. Review any Schema `conflict` between the two sides. Each Step can declare only one role per Attribute, so keep the input and omit the echoed output. When the service returns a new value in that field, give the output a distinct name. The landscape excludes unresolved fields from dependencies and lists unresolved required inputs in `missing_attributes`. Recheck these dependencies after resolving names.
+
+In `auto`, preserve an existing bare primary key across operations for its resource. If several registered resources produce that key, review each existing consumer before applying changes. When a producer takes an established qualified name in `auto`, check that its consumers use the same name. For example, a customer service returning `email` can supply both `email` and `customerEmail` inputs through the Attribute `customer_email`. When `ambiguities` says that a registered Attribute may supply a field, use that name only after confirming that it means the same value. Review any Schema conflicts on that shared Attribute. For a collection such as `orders`, use the whole array when the receiving Step expects the collection.
+
+`replaces` lists the registered Steps that an operation matches, by endpoint or by Step ID. Verify the service and route before reusing an ID, especially when several specs share a gateway. Check `ambiguities` for ties and IDs already used at another endpoint. When it asks whether a registered Step belongs to the same service, ask the user before reusing the ID, because applying a Step under that ID overwrites the registered one. If the operation replaces a Step, author it under the registered ID so that applying it updates that Step, and keep the Attribute names it reports, which come from the registered Mappings. When you choose a different ID, the registered Step stays in the catalog as a second provider until it is unregistered, so ask the user whether to remove it.
+
+Each input and output carries the Attribute `name` beside the OpenAPI `service_name`, so add a Mapping wherever the two differ. Analyze related specs together with `analyze_service_landscape`, which resolves names across all of them.
+
 If two service-specific fields represent the same business value, choose one planner Attribute name for the Flow and keep each service field name in the `mapping.name` for that Step Attribute.
 
 If the planner Attribute and service field name are the same, omit Mapping and use the default pass-through.
 
 Use `required.mapping` or `optional.mapping` for service input renames. Use `output.mapping` only when an output field must be renamed or extracted from a JSON path.
-
-Each input and output may carry a `json_schema`: a self-contained JSON Schema 2020-12 document for its value, with the components it references under `$defs`. Follow the catalog-wide checks in `/engine/semantics` before applying Steps. Reuse compatible Schemas. For a new Attribute carrying the value unchanged, call `register_schema` before `apply_proposed_steps`. If a Selector reshapes the value, derive the Schema from the mapped value. When Steps disagree on the shape, resolve the difference through Mappings or distinct names before registering a Schema.
 
 The MCP may report enum values as schema facts. Do not treat every narrowed enum as a required Match. Use the operation names, descriptions, shapes, enum values, and surrounding business flow to decide whether an Attribute is a true discriminator.
 
@@ -116,9 +141,29 @@ Keep each Step's required inputs minimal. A Step should declare only the values 
 
 Treat missing inputs as graph diagnostics. Do not invent bridge Steps or synthetic services to hide missing business Mappings.
 
+## Attribute Schemas
+
+Give every Attribute the Steps declare a catalog Schema when the contract describes its value. Each input and output may carry a `json_schema`: a self-contained JSON Schema 2020-12 document for its value, with the components it references under `$defs`. The `attributes` list groups those documents by extracted name:
+
+- `candidates` holds each distinct JSON Schema and the operations that use it. Documents that differ only in annotations, such as descriptions, count as one.
+- `registered` is the Schema the catalog already holds for the name.
+- `conflict` marks a name whose candidates differ from each other or from the registered Schema.
+
+A matching Schema does not prove a matching meaning, so confirm that every operation listed for a name uses the same concept. Carry each Schema over to the planner Attribute name you choose:
+
+- Attribute carrying the service value unchanged: propose its candidate.
+- Attribute reshaped by a Selector: derive the Schema from the planner value. An input Selector takes that value in, and an output Selector returns it.
+- Input with `collect` set to `some` or `all`, or with `for_each`: describe one upstream value, not the collected array.
+- Conflict between operations: when the values mean the same thing, propose one Schema that fits them all or align them through Mappings. When they differ in meaning, use distinct names.
+- Name with a registered Schema: reuse it when compatible, and leave it out of the proposal. Otherwise choose a distinct name.
+
+Pass the Schemas to `diff_proposed_steps` and `apply_proposed_steps` beside the Steps, as `"schemas": [{"name": "order_id", "schema": {"type": "string"}}]`. Apply registers the Schemas first. A name declared by a registered Step outside the proposal is `blocked`: follow the catalog-wide checks in `/engine/semantics`, and choose a distinct name unless the user asked to change that Attribute's type. With `skip_updates`, the changed Steps keep their registered definitions, so they count as outside the proposal. Use `register_schema` to type an Attribute separately from a Step proposal.
+
 ## Workflow
 
-Before applying registrations, inspect the contract operations and existing Steps, author refined Argyll Step definitions, then use diff/apply tools and preview a plan.
+Before applying registrations, inspect the contract operations, existing Steps, and existing Schemas. Author refined Argyll Step definitions and the Schemas of their Attributes, then use diff/apply tools and preview a plan.
+
+Review the diff before applying it. Confirm that the user has settled every `name_conflict`, and resolve every `blocked` Schema. For each name in `untyped_attributes`, add a Schema when the contract describes the value, and otherwise report it to the user as untyped.
 
 Do not apply the raw OpenAPI extraction when service field names appear in required Attributes used by the planner. First produce refined Argyll Step definitions with consistent planner Attributes, role-specific `mapping`, and any inferred `match` discriminators.
 

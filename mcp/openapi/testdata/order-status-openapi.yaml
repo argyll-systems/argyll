@@ -1,0 +1,24 @@
+openapi: 3.0.3
+info: {title: Orders, version: "1"}
+paths:
+  /orders:
+    get:
+      operationId: getOrder
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {type: object, properties: {status: {type: string}}}
+    post:
+      operationId: addOrder
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {status: {type: string}}}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {type: object, properties: {status: {type: string}}}

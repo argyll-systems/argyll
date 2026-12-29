@@ -23,5 +23,8 @@ func Prompt(payload any) string {
 	if g == "" {
 		return string(data)
 	}
-	return strings.Replace(g, "{{payload}}", string(data), 1)
+	return strings.NewReplacer(
+		"{{attribute_names}}", "the attribute_names value in the payload below",
+		"{{payload}}", string(data),
+	).Replace(g)
 }

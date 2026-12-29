@@ -1,0 +1,13 @@
+openapi: 3.0.3
+info: {title: %[1]s, version: "1"}
+servers: [{url: https://shop}]
+paths:
+  /%[1]s:
+    post:
+      operationId: %[1]s
+%[2]s      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: %[3]s

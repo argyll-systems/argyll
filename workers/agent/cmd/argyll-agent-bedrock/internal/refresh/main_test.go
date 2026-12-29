@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -29,44 +30,23 @@ type offerRow struct {
 }
 
 const (
-	yes      = "![supported](icon-yes.png)"
-	no       = "![not-supported](icon-no.png)"
-	textOnly = "| **Input Modalities** | **Output Modalities** |\n" +
-		"| --- | --- |\n| " + yes + " Image | " + no + " Image |\n" +
-		"| " + yes + " Text | " + yes + " Text |\n\n"
-
-	modelCards = `| Provider | Supported models |
-| --- | --- |
-| Amazon | [Nova Pro](model-card-amazon-nova-pro.md) |
-| Anthropic | [Claude Opus 5](model-card-anthropic-claude-opus-5.md), ` +
-		"[Retired](model-card-anthropic-retired.md) |\n" +
-		"| Cohere | [Embed v4](model-card-cohere-embed-v4.md) |\n"
-
-	opusCard = textOnly + "| **Messages** | **Responses** | **Converse** | **Invoke** |\n" +
-		"| --- | --- | --- | --- |\n" +
-		"| " + yes + " | " + no + " | " + yes + " | " + yes + " |\n" +
-		"| **Endpoint** | **Model ID** | **In-Region endpoint URL** |" +
-		" **Geo inference ID** | **Global inference ID** |\n" +
-		"| bedrock-runtime | anthropic.claude-opus-5 | N/A |" +
-		" `us.anthropic.claude-opus-5`<br />`eu.anthropic.claude-opus-5` |" +
-		" global.anthropic.claude-opus-5 |\n" +
-		"| bedrock-mantle | anthropic.claude-opus-5 | https://example | N/A | N/A |\n" +
-		"+ **Reasoning:** Supported (effort level configurable — " +
-		"low, medium, high; default: medium)\n" +
-		"![supported](icon-yes.png) [Client-side tool calling](tool-use.html)\n" +
-		"Prompts that exceed 100,000 tokens are billed at higher rates.\n"
-
-	novaCard = textOnly + "| " + yes + " Text | " + yes + " Text | " + yes + " Converse | |\n" +
-		"![supported](icon-yes.png) [Client-side tool calling](tool-use.html)\n" +
-		"| bedrock-runtime | amazon.nova-pro-v1:0 | https://example |" +
-		" Not supported | Not supported |\n"
-
-	embedCard = "| " + yes + " Text | " + no + " Text | " + no + " Converse | |\n" +
-		"| bedrock-runtime | cohere.embed-v4:0 | https://example |" +
-		" `us.cohere.embed-v4:0` | Not supported |\n"
+	yes = "![supported](icon-yes.png)"
+	no  = "![not-supported](icon-no.png)"
 )
 
 var (
+	//go:embed testdata/model-cards.md
+	modelCards string
+
+	//go:embed testdata/opus-card.md
+	opusCard string
+
+	//go:embed testdata/nova-card.md
+	novaCard string
+
+	//go:embed testdata/embed-card.md
+	embedCard string
+
 	errOffline = errors.New("offline")
 )
 

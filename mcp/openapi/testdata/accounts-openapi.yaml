@@ -1,0 +1,25 @@
+openapi: 3.0.3
+info: {title: Accounts, version: "1"}
+paths:
+  /accounts:
+    post:
+      operationId: openAccount
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                region: {type: string}
+      responses:
+        "201":
+          description: opened
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: string}
+                  status: {type: string}
+                  currency: {type: string}
+                  region: {type: string}
