@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/argyll-systems/timebox/raft"
@@ -17,14 +18,21 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/step/builtins"
 )
 
-// HealthChecker monitors the health of registered Step services
-type HealthChecker struct {
-	engine  *engine.Engine
-	workers builtins.AgentWorkers
-	ctx     context.Context
-	cancel  context.CancelFunc
-	client  *http.Client
-}
+type (
+	// HealthChecker monitors the health of registered Step services
+	HealthChecker struct {
+		engine   *engine.Engine
+		workers  builtins.AgentWorkers
+		services builtins.Services
+		ctx      context.Context
+		cancel   context.CancelFunc
+	}
+
+	healthEndpoint struct {
+		url   string
+		agent bool
+	}
+)
 
 const (
 	healthCheckTimeout  = 3 * time.Second
@@ -40,16 +48,16 @@ var (
 
 // NewHealthChecker creates a health checker that periodically monitors HTTP Step service and agent
 // worker availability and updates their health status
-func NewHealthChecker(eng *engine.Engine, workers builtins.AgentWorkers) *HealthChecker {
+func NewHealthChecker(
+	eng *engine.Engine, workers builtins.AgentWorkers, services builtins.Services,
+) *HealthChecker {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &HealthChecker{
-		engine:  eng,
-		workers: workers,
-		ctx:     ctx,
-		cancel:  cancel,
-		client: &http.Client{
-			Timeout: healthCheckTimeout,
-		},
+		engine:   eng,
+		workers:  workers,
+		services: services,
+		ctx:      ctx,
+		cancel:   cancel,
 	}
 }
 
@@ -88,12 +96,12 @@ func (h *HealthChecker) checkAllSteps() {
 	}
 
 	probed := map[api.StepID]api.HealthState{}
-	endpoints := map[string][]api.StepID{}
+	endpoints := map[healthEndpoint][]api.StepID{}
 	for _, st := range cat.Steps {
 		if !probesHealth(st) {
 			continue
 		}
-		url, err := h.healthURL(st)
+		endpoint, err := h.resolveHealthEndpoint(st)
 		if err != nil {
 			probed[st.ID] = api.HealthState{
 				Status: api.HealthUnhealthy,
@@ -101,7 +109,7 @@ func (h *HealthChecker) checkAllSteps() {
 			}
 			continue
 		}
-		endpoints[url] = append(endpoints[url], st.ID)
+		endpoints[endpoint] = append(endpoints[endpoint], st.ID)
 	}
 
 	// The engine derives script and Flow Step health on its own, so a pass with nothing probed
@@ -112,8 +120,11 @@ func (h *HealthChecker) checkAllSteps() {
 	if len(endpoints) > 1 {
 		delay = healthCheckInterval / time.Duration(len(endpoints))
 	}
-	for url, ids := range endpoints {
-		health := h.probe(ids[0], url)
+	for endpoint, ids := range endpoints {
+		health := h.probe(ids[0], endpoint)
+		if h.ctx.Err() != nil {
+			return
+		}
 		for _, sid := range ids {
 			probed[sid] = health
 		}
@@ -124,14 +135,30 @@ func (h *HealthChecker) checkAllSteps() {
 	}
 }
 
+func (h *HealthChecker) resolveHealthEndpoint(st *api.Step) (healthEndpoint, error) {
+	if st.Type == api.StepTypeService {
+		return healthEndpoint{url: st.HTTP.Health}, nil
+	}
+	base, ok := h.workers.URL(st.Agent.Provider)
+	if !ok {
+		return healthEndpoint{}, fmt.Errorf("%w: %s", builtins.ErrNoAgentWorker, st.Agent.Provider)
+	}
+	return healthEndpoint{
+		url:   base + builtins.AgentHealthPath,
+		agent: true,
+	}, nil
+}
+
 func (h *HealthChecker) refresh(probed map[api.StepID]api.HealthState) {
 	if err := h.engine.RefreshStepHealth(probed); err != nil {
 		slog.Error("Failed to refresh step health", log.Error(err))
 	}
 }
 
-func (h *HealthChecker) probe(sid api.StepID, url string) api.HealthState {
-	resp, err := h.client.Get(url)
+func (h *HealthChecker) probe(sid api.StepID, endpoint healthEndpoint) api.HealthState {
+	ctx, cancel := context.WithTimeout(h.ctx, healthCheckTimeout)
+	defer cancel()
+	resp, err := h.checkEndpoint(ctx, endpoint)
 	if err != nil {
 		slog.Error("Health check failed", log.StepID(sid), log.Error(err))
 		return api.HealthState{
@@ -142,26 +169,29 @@ func (h *HealthChecker) probe(sid api.StepID, url string) api.HealthState {
 
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= httpErrorThreshold {
-		slog.Error("Health check failed", log.StepID(sid), log.Status(resp.Status))
+		status := strings.TrimSpace(
+			fmt.Sprintf("%d %s", resp.StatusCode, http.StatusText(resp.StatusCode)),
+		)
+		slog.Error("Health check failed", log.StepID(sid), log.Status(status))
 		return api.HealthState{
 			Status: api.HealthUnhealthy,
-			Error:  "HTTP " + resp.Status,
+			Error:  "HTTP " + status,
 		}
 	}
 	return api.HealthState{Status: api.HealthHealthy}
 }
 
-// healthURL returns where a Step's health is probed: its service's health endpoint, or the health
-// endpoint of the worker serving its agent provider
-func (h *HealthChecker) healthURL(st *api.Step) (string, error) {
-	if st.Type != api.StepTypeAgent {
-		return st.HTTP.Health, nil
+func (h *HealthChecker) checkEndpoint(
+	ctx context.Context, endpoint healthEndpoint,
+) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.url, nil)
+	if err != nil {
+		return nil, builtins.ErrInvalidEndpoint
 	}
-	base, ok := h.workers.URL(st.Agent.Provider)
-	if !ok {
-		return "", fmt.Errorf("%w: %s", builtins.ErrNoAgentWorker, st.Agent.Provider)
+	if endpoint.agent {
+		return builtins.Services{}.Do(http.DefaultClient, endpoint.url, req)
 	}
-	return base + builtins.AgentHealthPath, nil
+	return h.services.Do(http.DefaultClient, endpoint.url, req)
 }
 
 func (s *Server) handleHealth(c *gin.Context) {

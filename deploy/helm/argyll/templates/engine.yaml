@@ -70,6 +70,10 @@ spec:
               value: {{ .Values.engine.logLevel | quote }}
             - name: WEBHOOK_BASE_URL
               value: {{ include "argyll.webhookBaseUrl" . | quote }}
+            {{- with .Values.engine.serviceAuthSecret }}
+            - name: SERVICE_AUTH_FILE
+              value: /run/argyll-services/config.json
+            {{- end }}
             - name: AGENT_WORKERS
               value: {{ include "argyll.agentWorkers" . | quote }}
             - name: RAFT_NODE_ID
@@ -103,6 +107,15 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            {{- with .Values.engine.serviceAuthSecret }}
+            - name: service-auth
+              mountPath: /run/argyll-services
+              readOnly: true
+      volumes:
+        - name: service-auth
+          secret:
+            secretName: {{ . | quote }}
+            {{- end }}
   volumeClaimTemplates:
     - metadata:
         name: data

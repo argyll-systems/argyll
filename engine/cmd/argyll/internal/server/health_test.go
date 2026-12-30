@@ -1,10 +1,12 @@
 package server_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
@@ -22,11 +24,47 @@ const (
 
 func TestStartStop(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		checker := server.NewHealthChecker(env.Engine, nil)
+		checker := server.NewHealthChecker(env.Engine, nil, nil)
 		assert.NotNil(t, checker)
 
 		checker.Start()
 		checker.Stop()
+	})
+}
+
+func TestStopDuringProbe(t *testing.T) {
+	started := make(chan struct{})
+	canceled := make(chan struct{})
+	svc := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-r.Context().Done()
+		close(canceled)
+	}))
+	defer svc.Close()
+
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		st := helpers.NewSimpleStep("slow-health")
+		st.HTTP.Health = svc.URL
+		assert.NoError(t, env.Engine.RegisterStep(st))
+
+		checker := server.NewHealthChecker(env.Engine, nil, nil)
+		defer checker.Stop()
+		await := func(ch <-chan struct{}) {
+			select {
+			case <-ch:
+			case <-time.After(time.Second):
+				t.Error("nothing received")
+			}
+		}
+		checker.Start()
+		await(started)
+		checker.Stop()
+		await(canceled)
+
+		assert.Never(t, func() bool {
+			h, err := env.Engine.GetStepHealth(st.ID)
+			return err != nil || h.Status == api.HealthUnhealthy
+		}, 100*time.Millisecond, 5*time.Millisecond)
 	})
 }
 
@@ -48,6 +86,140 @@ func TestRegisterStepUnknown(t *testing.T) {
 		}
 		assert.Fail(t, "health-test-step not found in any node")
 	})
+}
+
+func TestServiceHealth(t *testing.T) {
+	svc := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer svc.Close()
+
+	for _, tc := range []struct {
+		name     string
+		services builtins.Services
+		want     api.HealthStatus
+	}{
+		{
+			name:     "configured origin",
+			services: builtins.Services{svc.URL: svc.Client().Transport},
+			want:     api.HealthHealthy,
+		},
+		{
+			name: "unconfigured origin",
+			want: api.HealthUnhealthy,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+				st := helpers.NewSimpleStep("protected")
+				st.HTTP = &api.HTTPConfig{
+					Invoke: api.HTTPAction{Endpoint: svc.URL},
+					Health: svc.URL + "/health",
+				}
+				assert.NoError(t, env.Engine.RegisterStep(st))
+				checker := server.NewHealthChecker(env.Engine, nil, tc.services)
+				defer checker.Stop()
+				env.WaitFor(wait.StepHealthChanged(st.ID, tc.want), checker.Start)
+			})
+		})
+	}
+}
+
+func TestHealthReason(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status string
+		want   string
+	}{
+		{name: "known", status: "503 private", want: "HTTP 503 Service Unavailable"},
+		{name: "unknown", status: "599 private", want: "HTTP 599"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := httptest.NewTLSServer(http.HandlerFunc(
+				func(w http.ResponseWriter, _ *http.Request) {
+					conn, _, err := http.NewResponseController(w).Hijack()
+					if !assert.NoError(t, err) {
+						return
+					}
+					_, err = fmt.Fprintf(conn, "HTTP/1.1 %s\r\n\r\n", tc.status)
+					assert.NoError(t, err)
+					assert.NoError(t, conn.Close())
+				},
+			))
+			defer svc.Close()
+			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+				st := helpers.NewSimpleStep("protected")
+				st.HTTP = &api.HTTPConfig{
+					Invoke: api.HTTPAction{Endpoint: svc.URL},
+					Health: svc.URL + "/health",
+				}
+				assert.NoError(t, env.Engine.RegisterStep(st))
+				services := builtins.Services{svc.URL: svc.Client().Transport}
+				checker := server.NewHealthChecker(env.Engine, nil, services)
+				defer checker.Stop()
+				env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthUnhealthy), checker.Start)
+
+				cluster, err := env.Engine.GetClusterState()
+				assert.NoError(t, err)
+				assert.Len(t, cluster.Nodes, 1)
+				for _, node := range cluster.Nodes {
+					assert.Equal(t, tc.want, node.Health[st.ID].Error)
+				}
+			})
+		})
+	}
+}
+
+func TestHealthErrorText(t *testing.T) {
+	svc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/redirect" {
+			w.Header().Set("Location", "https://bad url/?signature=private")
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if assert.NoError(t, err) {
+			assert.NoError(t, conn.Close())
+		}
+	}))
+	defer svc.Close()
+	for _, tc := range []struct {
+		name string
+		url  string
+		want string
+	}{
+		{
+			name: "invalid",
+			url:  "https://bad url/?signature=private",
+			want: builtins.ErrInvalidEndpoint.Error(),
+		},
+		{
+			name: "closed",
+			url:  svc.URL + "/health?signature=private",
+			want: "EOF",
+		},
+		{
+			name: "redirect",
+			url:  svc.URL + "/redirect",
+			want: builtins.ErrServiceRedirect.Error(),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+				st := helpers.NewSimpleStep("unhealthy")
+				st.HTTP.Health = tc.url
+				assert.NoError(t, env.Engine.RegisterStep(st))
+				checker := server.NewHealthChecker(env.Engine, nil, nil)
+				defer checker.Stop()
+				env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthUnhealthy), checker.Start)
+
+				h, err := env.Engine.GetStepHealth(st.ID)
+				assert.NoError(t, err)
+				want := fmt.Sprintf("node %s: %s", env.Engine.LocalNodeID(), tc.want)
+				assert.Equal(t, want, h.Error)
+			})
+		})
+	}
 }
 
 func TestHealthCheckHealthy(t *testing.T) {
@@ -72,7 +244,7 @@ func TestHealthCheckHealthy(t *testing.T) {
 		}
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
-		checker := server.NewHealthChecker(env.Engine, nil)
+		checker := server.NewHealthChecker(env.Engine, nil, nil)
 		defer checker.Stop()
 
 		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthHealthy), func() {
@@ -106,7 +278,7 @@ func TestHealthCheckNetworkFail(t *testing.T) {
 		}
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
-		checker := server.NewHealthChecker(env.Engine, nil)
+		checker := server.NewHealthChecker(env.Engine, nil, nil)
 		defer checker.Stop()
 
 		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthUnhealthy), func() {
@@ -143,7 +315,7 @@ func TestHealthCheckScript(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(st))
 		assert.NoError(t, env.Engine.UpdateStepHealth(st.ID, api.HealthUnknown, ""))
 
-		checker := server.NewHealthChecker(env.Engine, nil)
+		checker := server.NewHealthChecker(env.Engine, nil, nil)
 		defer checker.Stop()
 
 		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthHealthy), func() {
@@ -197,7 +369,7 @@ func TestHealthCheckFlowHealthy(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(goal))
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
-		checker := server.NewHealthChecker(env.Engine, nil)
+		checker := server.NewHealthChecker(env.Engine, nil, nil)
 		defer checker.Stop()
 
 		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthHealthy), func() {
@@ -250,7 +422,7 @@ func TestHealthCheckFlowUnhealthy(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(goal))
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
-		checker := server.NewHealthChecker(env.Engine, nil)
+		checker := server.NewHealthChecker(env.Engine, nil, nil)
 		defer checker.Stop()
 
 		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthUnhealthy), func() {
@@ -292,7 +464,7 @@ func TestHealthCheckUnhealthy(t *testing.T) {
 		}
 		assert.NoError(t, env.Engine.RegisterStep(st))
 
-		checker := server.NewHealthChecker(env.Engine, nil)
+		checker := server.NewHealthChecker(env.Engine, nil, nil)
 		defer checker.Stop()
 
 		env.WaitFor(wait.StepHealthChanged(st.ID, api.HealthUnhealthy), func() {
@@ -335,7 +507,7 @@ func TestCheckMultipleHTTPSteps(t *testing.T) {
 			assert.NoError(t, env.Engine.RegisterStep(st))
 		}
 
-		checker := server.NewHealthChecker(env.Engine, nil)
+		checker := server.NewHealthChecker(env.Engine, nil, nil)
 		checker.Start()
 		defer checker.Stop()
 
@@ -379,7 +551,7 @@ func TestAgentHealth(t *testing.T) {
 			)
 			defer worker.Close()
 
-			h := checkAgentHealth(t, builtins.AgentWorkers{"anthropic": worker.URL}, tc.want)
+			h := checkAgentHealth(t, builtins.AgentWorkers{"anthropic": worker.URL}, nil, tc.want)
 			assert.Equal(t, tc.want, h.Status)
 			assert.Contains(t, h.Error, tc.reason)
 			assert.EqualValues(t, 1, calls.Load())
@@ -388,19 +560,31 @@ func TestAgentHealth(t *testing.T) {
 }
 
 func TestAgentHealthNoWorker(t *testing.T) {
-	h := checkAgentHealth(t, builtins.AgentWorkers{}, api.HealthUnhealthy)
+	h := checkAgentHealth(t, builtins.AgentWorkers{}, nil, api.HealthUnhealthy)
 	assert.Equal(t, api.HealthUnhealthy, h.Status)
 	assert.Contains(t, h.Error, builtins.ErrNoAgentWorker.Error())
 }
 
 func TestAgentHealthUnreachable(t *testing.T) {
 	h := checkAgentHealth(t,
-		builtins.AgentWorkers{"anthropic": helpers.AgentWorkerURL}, api.HealthUnhealthy)
+		builtins.AgentWorkers{"anthropic": helpers.AgentWorkerURL}, nil, api.HealthUnhealthy)
 	assert.Equal(t, api.HealthUnhealthy, h.Status)
 }
 
+func TestAgentHealthTransport(t *testing.T) {
+	var calls atomic.Int32
+	worker := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		calls.Add(1)
+	}))
+	defer worker.Close()
+	services := builtins.Services{worker.URL: worker.Client().Transport}
+	checkAgentHealth(t,
+		builtins.AgentWorkers{"anthropic": worker.URL}, services, api.HealthUnhealthy)
+	assert.Zero(t, calls.Load())
+}
+
 func checkAgentHealth(
-	t *testing.T, workers builtins.AgentWorkers, want api.HealthStatus,
+	t *testing.T, workers builtins.AgentWorkers, services builtins.Services, want api.HealthStatus,
 ) api.HealthState {
 	t.Helper()
 	var res api.HealthState
@@ -423,7 +607,7 @@ func checkAgentHealth(
 		second.ID = secondAgentStepID
 		assert.NoError(t, env.Engine.RegisterStep(second))
 
-		checker := server.NewHealthChecker(env.Engine, workers)
+		checker := server.NewHealthChecker(env.Engine, workers, services)
 		defer checker.Stop()
 		env.WaitForCount(2, wait.And(
 			wait.Type(api.EventTypeStepHealthChanged),

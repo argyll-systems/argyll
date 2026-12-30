@@ -676,10 +676,10 @@ func TestSuccess(t *testing.T) {
 		}
 
 		body, _ := json.Marshal(api.Args{"result": "completed"})
-		req := httptest.NewRequest("POST",
-			"/callbacks/webhook-wf/async-step/"+string(tkn)+"/invoke/"+
-				dispatchedSecret(t, testEnv, "async-step"),
-			bytes.NewReader(body))
+		req := httptest.NewRequest(
+			"POST", "/callbacks/webhook-wf/async-step/"+string(tkn)+"/invoke/"+
+				dispatchedSecret(t, testEnv, "async-step"), bytes.NewReader(body),
+		)
 		req.Header.Set("Content-Type", api.JSONContentType)
 		w := httptest.NewRecorder()
 
@@ -693,9 +693,9 @@ func TestSuccess(t *testing.T) {
 func TestHookFlowNotFound(t *testing.T) {
 	withTestServerEnv(t, func(testEnv *testServerEnv) {
 		body, _ := json.Marshal(api.Args{"result": "completed"})
-		req := httptest.NewRequest("POST",
-			"/callbacks/nonexistent-wf/step-id/token/invoke/secret",
-			bytes.NewReader(body))
+		req := httptest.NewRequest(
+			"POST", "/callbacks/nonexistent-wf/step-id/token/invoke/secret", bytes.NewReader(body),
+		)
 		req.Header.Set("Content-Type", api.JSONContentType)
 		w := httptest.NewRecorder()
 
@@ -737,9 +737,10 @@ func TestHookStepNotFound(t *testing.T) {
 		assert.NoError(t, err)
 
 		body, _ := json.Marshal(api.Args{})
-		req := httptest.NewRequest("POST",
-			"/callbacks/webhook-wf/nonexistent-step/token/invoke/secret",
-			bytes.NewReader(body))
+		req := httptest.NewRequest(
+			"POST", "/callbacks/webhook-wf/nonexistent-step/token/invoke/secret",
+			bytes.NewReader(body),
+		)
 		req.Header.Set("Content-Type", api.JSONContentType)
 		w := httptest.NewRecorder()
 
@@ -792,9 +793,10 @@ func TestHookInvalidToken(t *testing.T) {
 		)
 
 		body, _ := json.Marshal(api.Args{})
-		req := httptest.NewRequest("POST",
-			"/callbacks/webhook-wf/async-step/wrong-token/invoke/secret",
-			bytes.NewReader(body))
+		req := httptest.NewRequest(
+			"POST", "/callbacks/webhook-wf/async-step/wrong-token/invoke/secret",
+			bytes.NewReader(body),
+		)
 		req.Header.Set("Content-Type", api.JSONContentType)
 		w := httptest.NewRecorder()
 
@@ -856,10 +858,10 @@ func TestHookInvalidJSONRoute(t *testing.T) {
 			break
 		}
 
-		req := httptest.NewRequest("POST",
-			"/callbacks/webhook-wf/async-step/"+string(tkn)+"/invoke/"+
-				dispatchedSecret(t, testEnv, "async-step"),
-			bytes.NewReader([]byte("invalid json")))
+		req := httptest.NewRequest(
+			"POST", "/callbacks/webhook-wf/async-step/"+string(tkn)+"/invoke/"+
+				dispatchedSecret(t, testEnv, "async-step"), bytes.NewReader([]byte("invalid json")),
+		)
 		req.Header.Set("Content-Type", api.JSONContentType)
 		w := httptest.NewRecorder()
 
@@ -921,10 +923,10 @@ func TestHookFailurePath(t *testing.T) {
 		}
 
 		body, _ := json.Marshal(api.NewProblem(http.StatusUnprocessableEntity, "boom"))
-		req := httptest.NewRequest("POST",
-			"/callbacks/wf-fail-path/async-step/"+string(tkn)+"/invoke/"+
-				dispatchedSecret(t, testEnv, "async-step"),
-			bytes.NewReader(body))
+		req := httptest.NewRequest(
+			"POST", "/callbacks/wf-fail-path/async-step/"+string(tkn)+"/invoke/"+
+				dispatchedSecret(t, testEnv, "async-step"), bytes.NewReader(body),
+		)
 		req.Header.Set("Content-Type", api.ProblemJSONContentType)
 		w := httptest.NewRecorder()
 
@@ -1187,7 +1189,7 @@ func TestEngineHealthUnknownSteps(t *testing.T) {
 		if peer != nil {
 			defer func() { _ = peer.Stop() }()
 		}
-		checker := server.NewHealthChecker(peer, nil)
+		checker := server.NewHealthChecker(peer, nil, nil)
 		defer checker.Stop()
 
 		testEnv.WaitFor(
@@ -1922,10 +1924,10 @@ func TestHookSuccessRoute(t *testing.T) {
 		}
 
 		body, _ := json.Marshal(api.Args{"output": "value"})
-		req := httptest.NewRequest("POST",
-			"/callbacks/webhook-flow/"+string(st.ID)+"/"+
-				string(tkn)+"/invoke/"+dispatchedSecret(t, testEnv, st.ID),
-			bytes.NewReader(body))
+		req := httptest.NewRequest(
+			"POST", "/callbacks/webhook-flow/"+string(st.ID)+"/"+string(tkn)+"/invoke/"+
+				dispatchedSecret(t, testEnv, st.ID), bytes.NewReader(body),
+		)
 		req.Header.Set("Content-Type", api.JSONContentType)
 		w := httptest.NewRecorder()
 

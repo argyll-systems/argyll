@@ -2,6 +2,7 @@ package builtins
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,8 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/argyll-systems/argyll/engine"
@@ -20,25 +23,51 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
-type httpClient struct {
-	httpClient *http.Client
-	timeout    time.Duration
-}
+type (
+	// Services maps trusted HTTPS URLs to authenticated transports for the paths beneath them
+	Services map[string]http.RoundTripper
 
-var _ Client = (*httpClient)(nil)
+	httpClient struct {
+		httpClient *http.Client
+		services   Services
+		timeout    time.Duration
+	}
+
+	redirectTransport struct{ http.RoundTripper }
+)
 
 var (
+	_ Client            = (*httpClient)(nil)
+	_ http.RoundTripper = redirectTransport{}
+)
+
+var (
+	ErrServiceRedirect    = errors.New("service returned an invalid redirect location")
+	ErrInvalidEndpoint    = errors.New("invalid endpoint URL")
 	ErrHTTPError          = errors.New("step returned HTTP error")
 	ErrNoHTTPConfig       = errors.New("step has no HTTP configuration")
 	ErrMissingEndpointArg = errors.New("missing endpoint argument")
+	ErrEmptyEndpointArg   = errors.New("endpoint argument leaves a path segment empty")
+	ErrRelativeEndpoint   = errors.New("endpoint path contains a relative segment")
 	ErrInvalidOutputJSON  = errors.New("invalid output JSON")
 )
 
-var endpointParamPattern = regexp.MustCompile(`\{([^{}]+)\}`)
+var (
+	endpointParamPattern = regexp.MustCompile(`\{([^{}]+)\}`)
+
+	reservedEscapePattern = regexp.MustCompile(`(?i)%(2[1346-9a-cf]|3[abdf]|40|5[bd])`)
+)
 
 // NewHTTPClient creates a new HTTP client with the specified request timeout
 func NewHTTPClient(timeout time.Duration) Client {
+	return NewHTTPClientWithServices(timeout, nil)
+}
+
+// NewHTTPClientWithServices creates an HTTP client that calls the supplied services through their
+// authenticated transports
+func NewHTTPClientWithServices(timeout time.Duration, services Services) Client {
 	return &httpClient{
+		services: services,
 		httpClient: &http.Client{
 			CheckRedirect: func(r *http.Request, via []*http.Request) error {
 				callback := via[0].Header.Get(api.HeaderWebhookURL) != ""
@@ -52,8 +81,61 @@ func NewHTTPClient(timeout time.Duration) Client {
 	}
 }
 
-// Invoke sends an HTTP POST request to the Step's endpoint with the provided arguments and
-// metadata, returning the Step's output arguments or an error
+// Do sends a request through the transport whose URL most closely covers its endpoint template, or
+// through the anonymous client when none does
+func (s Services) Do(
+	anonymous *http.Client, endpoint string, req *http.Request,
+) (*http.Response, error) {
+	svc := s.match(endpointParamPattern.ReplaceAllLiteralString(endpoint, "{}"))
+	if svc == "" {
+		client := *anonymous
+		client.Transport = redirectTransport{cmp.Or(client.Transport, http.DefaultTransport)}
+		resp, err := client.Do(req)
+		return resp, api.WithoutURL(err)
+	}
+	if req.URL == nil || req.Host != req.URL.Host || !s.covers(svc, req.URL) {
+		return nil, api.ErrServiceEndpoint
+	}
+	normalizeHost(req.URL)
+	req.Host = req.URL.Host
+	client := http.Client{
+		Transport: redirectTransport{s[svc]},
+		CheckRedirect: func(r *http.Request, via []*http.Request) error {
+			normalizeHost(r.URL)
+			if err := api.SameOriginRedirect(r, via); err != nil {
+				return err
+			}
+			if !s.covers(svc, r.URL) {
+				return ErrServiceRedirect
+			}
+			return nil
+		},
+	}
+	resp, err := client.Do(req)
+	return resp, api.WithoutURL(err)
+}
+
+// RoundTrip refuses a malformed redirect, whose location http.Client would quote in its error
+func (r redirectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := r.RoundTripper.RoundTrip(req)
+	if err != nil {
+		return resp, err
+	}
+	switch resp.StatusCode {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+	default:
+		return resp, nil
+	}
+	if _, err := resp.Location(); err != nil && !errors.Is(err, http.ErrNoLocation) {
+		_ = resp.Body.Close()
+		return nil, ErrServiceRedirect
+	}
+	return resp, nil
+}
+
+// Invoke sends an HTTP request to the Step's endpoint with the provided arguments and metadata,
+// returning the Step's output arguments or an error
 func (c *httpClient) Invoke(st *api.Step, args api.Args, meta api.Metadata) (api.Args, error) {
 	if st.HTTP == nil {
 		return nil, fmt.Errorf("%w: %s", ErrNoHTTPConfig, st.ID)
@@ -91,45 +173,26 @@ func (c *httpClient) Compensate(st *api.Step, args api.Args, meta api.Metadata) 
 	return err
 }
 
-func (c *httpClient) sendRequest(
-	st *api.Step, timeout time.Duration, httpReq *http.Request,
-) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(httpReq.Context(), timeout)
-	defer cancel()
-
-	req := httpReq.Clone(ctx)
-
-	start := scheduler.Now()
-	resp, err := c.httpClient.Do(req)
-	dur := time.Since(start)
-
+func (s Services) match(endpoint string) string {
+	u, err := api.ParseServiceURL(endpoint)
 	if err != nil {
-		slog.Error("HTTP request failed",
-			log.StepID(st.ID),
-			slog.Int("duration_ms", int(dur.Milliseconds())),
-			log.Error(err))
-		return nil, errors.Join(api.ErrWorkNotCompleted, err)
+		return ""
 	}
-	defer func() { _ = resp.Body.Close() }()
-
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		slog.Error("Failed to read response body", log.StepID(st.ID), log.Error(err))
-		return nil, errors.Join(api.ErrWorkNotCompleted, err)
+	svc := u.String()
+	for s[svc] == nil {
+		i := strings.LastIndexByte(svc, '/')
+		if i < len("https://") {
+			return ""
+		}
+		svc = svc[:i]
 	}
-
-	if resp.StatusCode/100 != 2 { // not a 2xx success response
-		return nil, httpError(resp.StatusCode, resp.Header.Get("Content-Type"), respBody)
-	}
-
-	return respBody, nil
+	return svc
 }
 
-func (c *httpClient) requestTimeout(timeoutMS int64) time.Duration {
-	if timeoutMS > 0 {
-		return time.Duration(timeoutMS) * time.Millisecond
-	}
-	return c.timeout
+func (s Services) covers(svc string, u *url.URL) bool {
+	endpoint := u.String()
+	literal := reservedEscapePattern.ReplaceAllString(endpoint, "%25$1")
+	return s.match(endpoint) == svc && s.match(literal) == svc && !hasRelativeSegment(u.Path)
 }
 
 type sendActionArgs struct {
@@ -145,9 +208,7 @@ func (c *httpClient) sendAction(a sendActionArgs) ([]byte, error) {
 	endpoint, err := resolveEndpoint(a.action.Endpoint, a.args)
 	if err != nil {
 		slog.Error("Failed to resolve endpoint",
-			log.StepID(a.step.ID),
-			slog.String("action", a.name),
-			log.Error(err))
+			log.StepID(a.step.ID), slog.String("action", a.name), log.Error(err))
 		return nil, err
 	}
 
@@ -157,9 +218,7 @@ func (c *httpClient) sendAction(a sendActionArgs) ([]byte, error) {
 		data, err := json.Marshal(a.args)
 		if err != nil {
 			slog.Error("Failed to marshal request",
-				log.StepID(a.step.ID),
-				slog.String("action", a.name),
-				log.Error(err))
+				log.StepID(a.step.ID), slog.String("action", a.name), log.Error(err))
 			return nil, err
 		}
 		body = bytes.NewBuffer(data)
@@ -168,14 +227,54 @@ func (c *httpClient) sendAction(a sendActionArgs) ([]byte, error) {
 	httpReq, err := http.NewRequest(method, endpoint, body)
 	if err != nil {
 		slog.Error("Failed to create request",
-			log.StepID(a.step.ID),
-			slog.String("action", a.name),
-			log.Error(err))
-		return nil, err
+			log.StepID(a.step.ID), slog.String("action", a.name), log.Error(ErrInvalidEndpoint))
+		return nil, ErrInvalidEndpoint
 	}
 	setRequestHeaders(httpReq, a.meta)
 
-	return c.sendRequest(a.step, c.requestTimeout(a.timeout), httpReq)
+	return c.sendRequest(a.step, a.action.Endpoint, c.requestTimeout(a.timeout), httpReq)
+}
+
+func (c *httpClient) requestTimeout(timeoutMS int64) time.Duration {
+	if timeoutMS > 0 {
+		return time.Duration(timeoutMS) * time.Millisecond
+	}
+	return c.timeout
+}
+
+func (c *httpClient) sendRequest(
+	st *api.Step, endpoint string, timeout time.Duration, httpReq *http.Request,
+) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(httpReq.Context(), timeout)
+	defer cancel()
+
+	req := httpReq.Clone(ctx)
+
+	start := scheduler.Now()
+	resp, err := c.services.Do(c.httpClient, endpoint, req)
+	dur := time.Since(start)
+	if errors.Is(err, api.ErrServiceEndpoint) {
+		return nil, err
+	}
+
+	if err != nil {
+		slog.Error("HTTP request failed",
+			log.StepID(st.ID), slog.Int("duration_ms", int(dur.Milliseconds())), log.Error(err))
+		return nil, errors.Join(api.ErrWorkNotCompleted, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		slog.Error("Failed to read response body", log.StepID(st.ID), log.Error(err))
+		return nil, errors.Join(api.ErrWorkNotCompleted, err)
+	}
+
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return nil, httpError(resp.StatusCode, resp.Header.Get("Content-Type"), respBody)
+	}
+
+	return respBody, nil
 }
 
 func (c *httpClient) postJSON(st *api.Step, url string, v any, meta api.Metadata) error {
@@ -188,7 +287,7 @@ func (c *httpClient) postJSON(st *api.Step, url string, v any, meta api.Metadata
 		return err
 	}
 	setRequestHeaders(httpReq, meta)
-	_, err = c.sendRequest(st, c.timeout, httpReq)
+	_, err = c.sendRequest(st, url, c.timeout, httpReq)
 	return err
 }
 
@@ -202,17 +301,10 @@ func setRequestHeaders(httpReq *http.Request, meta api.Metadata) {
 }
 
 func resolveEndpoint(endpoint string, args api.Args) (string, error) {
-	matches := endpointParamPattern.FindAllStringSubmatchIndex(endpoint, -1)
-	if len(matches) == 0 {
-		return endpoint, nil
-	}
-
 	var buf bytes.Buffer
 	last := 0
-	for _, match := range matches {
-		if len(match) < 4 {
-			continue
-		}
+	escape := url.PathEscape
+	for _, match := range endpointParamPattern.FindAllStringSubmatchIndex(endpoint, -1) {
 		start := match[0]
 		end := match[1]
 		nameStart := match[2]
@@ -223,11 +315,57 @@ func resolveEndpoint(endpoint string, args api.Args) (string, error) {
 			return "", fmt.Errorf("%w: %s", ErrMissingEndpointArg, name)
 		}
 		buf.WriteString(endpoint[last:start])
-		buf.WriteString(url.PathEscape(endpointValue(value)))
+		if strings.Contains(endpoint[last:start], "?") {
+			escape = url.QueryEscape
+		}
+		buf.WriteString(escape(endpointValue(value)))
 		last = end
 	}
 	buf.WriteString(endpoint[last:])
-	return buf.String(), nil
+	res := buf.String()
+	return res, checkEndpointPath(checkEndpointPathArgs{
+		endpoint: endpoint,
+		resolved: res,
+	})
+}
+
+type checkEndpointPathArgs struct {
+	endpoint string
+	resolved string
+}
+
+func checkEndpointPath(a checkEndpointPathArgs) error {
+	named := splitEndpointPath(endpointParamPattern.ReplaceAllLiteralString(a.endpoint, "x"))
+	for i, seg := range splitEndpointPath(a.resolved) {
+		text, err := url.PathUnescape(seg)
+		if err != nil {
+			return err
+		}
+		if seg != named[i] && strings.Trim(text, "/") == "" {
+			return ErrEmptyEndpointArg
+		}
+		if hasRelativeSegment(text) {
+			return ErrRelativeEndpoint
+		}
+	}
+	return nil
+}
+
+func normalizeHost(u *url.URL) {
+	if res, err := api.ParseServiceURL(u.String()); err == nil {
+		u.Host = res.Host
+	}
+}
+
+func hasRelativeSegment(path string) bool {
+	segs := strings.Split(path, "/")
+	return slices.Contains(segs, ".") || slices.Contains(segs, "..")
+}
+
+func splitEndpointPath(endpoint string) []string {
+	path, _, _ := strings.Cut(endpoint, "?")
+	path, _, _ = strings.Cut(path, "#")
+	return strings.Split(path, "/")
 }
 
 func endpointValue(value any) string {
@@ -253,8 +391,9 @@ func parseResponse(st *api.Step, respBody []byte) (api.Args, error) {
 
 	var outputs api.Args
 	if err := json.Unmarshal(respBody, &outputs); err != nil {
-		slog.Error("Failed to unmarshal response", log.StepID(st.ID), log.Error(err))
-		return nil, fmt.Errorf("%w: %w", ErrInvalidOutputJSON, err)
+		slog.Error("Failed to unmarshal response",
+			log.StepID(st.ID), log.Error(ErrInvalidOutputJSON))
+		return nil, ErrInvalidOutputJSON
 	}
 
 	return outputs, nil

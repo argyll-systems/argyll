@@ -28,11 +28,13 @@ Docker Compose enables Keycloak authentication by default. Sign in through Keycl
 
 With authentication on, Compose starts once `ARGYLL_ADMIN_PASSWORD` is set, in `.env` or the shell. `ARGYLL_ADMIN_USER` names the admin and defaults to `admin`. Keycloak creates that admin, in the Argyll realm and the Keycloak admin console, when it first creates the realm. Sign in as the admin to add people and give them the `reader`, `operator`, `planner`, or `admin` role.
 
-Each role includes the permissions of the preceding roles. Operators can start Flows from catalog Goals. Grant `planner` only to callers trusted to run supplied Step definitions, including scripts and HTTP actions, through `POST /engine/flows/plan`. Only admins can change the catalog. For an existing Keycloak realm, create the `planner` realm role, assign it to the intended users or service accounts, and refresh their tokens. External identity providers must include the same role name in the configured roles claim.
+Each role includes the permissions of the preceding roles. Operators can start Flows from catalog Goals. Grant `planner` only to callers trusted to run supplied Step definitions, including scripts and HTTP actions, through `POST /engine/flows/plan`. Those definitions can use any configured [service credentials](#service-credentials) to call any path an entry covers and read the responses. Only admins can change the catalog. For an existing Keycloak realm, create the `planner` realm role, assign it to the intended users or service accounts, and refresh their tokens. External identity providers must include the same role name in the configured roles claim.
 
 Set `ARGYLL_PUBLIC_URL` to the address people use to reach the stack, such as `https://argyll.example.com`. It sets Keycloak's public address, the token issuer the services accept, and the UI's sign-in redirect. Keycloak reads it when it first creates the realm. To change the address afterward, update the `argyll-web` client's redirect URI in the Keycloak admin console.
 
-The examples use the `demo-services` service account. The engine uses `argyll-engine` to dispatch work, and the Agent workers use `agent-workers` to call MCP. The MCP server forwards the caller's token to the engine. Compose generates each service account's secret on its first start and keeps them in the `secrets` volume.
+The examples use the `demo-services` service account. The engine uses `argyll-engine` with the separate `invoker` role to dispatch Agent work, and the Agent workers use `agent-workers` to call MCP. The MCP server forwards the caller's token to the engine. Compose generates each service account's secret on its first start and keeps them in the `secrets` volume.
+
+For an existing realm, upgrade the Agent workers first. Create the `invoker` realm role, grant it to the `argyll-engine` service account, remove `admin` and any other engine API roles from that account, and renew its tokens. The new role permits only Agent invocation. External identity providers must emit it in the configured roles claim.
 
 Before upgrading a deployment that issued callback URLs without secrets, stop starting new Flows and let outstanding async work settle. Previously issued URLs lack the secret required by the upgraded callback route.
 
@@ -55,6 +57,35 @@ cd engine
 ./start.sh
 ```
 
+## Service credentials
+
+To call services that require OAuth, an API key, or a client certificate, give the engine a credentials file:
+
+1. On your machine, create `~/.argyll/services/config.json` with one entry for each service. See [Create the Credentials File](https://www.argyll.app/docs/api-reference/service-credentials/#create-the-credentials-file) for an example and every field.
+2. Save any PEM files it names in the same directory.
+3. Beside `docker-compose.yml`, create `docker-compose.override.yml`, which Git ignores, to share the directory with every engine node:
+
+```yaml
+x-service-auth: &service-auth
+  environment:
+    SERVICE_AUTH_FILE: /etc/argyll/services/config.json
+  volumes:
+    - "${HOME}/.argyll/services:/etc/argyll/services:ro"
+
+services:
+  engine-1: *service-auth
+  engine-2: *service-auth
+  engine-3: *service-auth
+```
+
+Run `docker compose up` to apply the change. After you edit `config.json` or a PEM file, restart the engine nodes:
+
+```bash
+docker compose restart engine-1 engine-2 engine-3
+```
+
+Then use the service's `https` URL in your Steps. See [Service Credentials](https://www.argyll.app/docs/api-reference/service-credentials/) to connect through a gateway, use a proxy, or fix sign-in problems.
+
 ## Engine environment variables
 
 Local defaults are defined in `docker-compose.yml`. The most important settings are:
@@ -63,6 +94,7 @@ Local defaults are defined in `docker-compose.yml`. The most important settings 
 - `WEBHOOK_BASE_URL` (used for async Step callbacks)
 - `CALLBACK_MAX_BYTES` (largest Step callback body, 10 MiB by default)
 - `ARGYLL_TOKEN_URL`, `ARGYLL_CLIENT_ID`, `ARGYLL_CLIENT_SECRET` (the engine's service account for Agent workers)
+- `SERVICE_AUTH_FILE` (path to the [credentials file](#service-credentials) for services that require OAuth, an API key, or a client certificate)
 - `AGENT_WORKERS` (Agent worker for each provider, as comma-separated `provider=url` pairs, with `*` serving every provider not listed)
 - `RAFT_NODE_ID`, `RAFT_ADDRESS`, and `RAFT_DATA_DIR` (single-node or cluster identity)
 - `RAFT_LOG_TAIL_SIZE` (number of recent write-ahead log entries retained in memory, default `20480`)

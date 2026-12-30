@@ -21,6 +21,7 @@ import (
 type Config struct {
 	Engine          *config.Config
 	AgentWorkers    builtins.AgentWorkers
+	Services        builtins.Services
 	Auth            auth.Authenticator
 	CallbackLimit   int64
 	Raft            raft.Config
@@ -69,6 +70,10 @@ func LoadConfig() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	services, err := auth.LoadServices(os.Getenv("SERVICE_AUTH_FILE"))
+	if err != nil {
+		return Config{}, err
+	}
 	authn, err := auth.LoadAuthenticator()
 	if err != nil {
 		return Config{}, err
@@ -77,6 +82,7 @@ func LoadConfig() (Config, error) {
 	cfg := Config{
 		Engine:          eng,
 		AgentWorkers:    workers,
+		Services:        services,
 		Auth:            authn,
 		CallbackLimit:   server.DefaultCallbackMaxBytes,
 		Raft:            rc,

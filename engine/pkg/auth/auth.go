@@ -24,18 +24,27 @@ type (
 		Roles   []Role
 	}
 
-	// Role grants access to a level of operations, each including the ones below it
+	// Role grants permissions to an authenticated caller
 	Role string
 
 	principalKey struct{}
 )
 
 const (
-	// Roles from least to most access
-	RoleReader   Role = "reader"
+	// RoleReader permits reading engine state and previewing plans
+	RoleReader Role = "reader"
+
+	// RoleOperator permits starting Flows from catalog Goals and using chat
 	RoleOperator Role = "operator"
-	RolePlanner  Role = "planner"
-	RoleAdmin    Role = "admin"
+
+	// RolePlanner permits running supplied Execution Plans
+	RolePlanner Role = "planner"
+
+	// RoleAdmin permits changing the catalog and invoking Agent workers
+	RoleAdmin Role = "admin"
+
+	// RoleInvoker permits invoking Agent workers without granting engine API access
+	RoleInvoker Role = "invoker"
 
 	// WebSocketTokenPrefix marks the WebSocket subprotocol that carries a bearer token
 	WebSocketTokenPrefix = "bearer."
@@ -46,7 +55,7 @@ var (
 	ErrForbidden       = errors.New("not permitted")
 )
 
-// roleOrder ranks Roles so that a higher Role includes every lower one
+// roleOrder ranks engine roles from least to most access
 var roleOrder = []Role{RoleReader, RoleOperator, RolePlanner, RoleAdmin}
 
 // Handler serves next only for callers holding the Role a request requires
@@ -75,8 +84,11 @@ func PrincipalFrom(ctx context.Context) (*Principal, bool) {
 	return p, ok
 }
 
-// Allows reports whether the caller holds the required role or a higher one
+// Allows reports whether the caller has the required permission
 func (p *Principal) Allows(required Role) bool {
+	if required == RoleInvoker {
+		return slices.Contains(p.Roles, RoleInvoker) || slices.Contains(p.Roles, RoleAdmin)
+	}
 	need := slices.Index(roleOrder, required)
 	if need < 0 {
 		return false
@@ -105,7 +117,7 @@ func forbidden(p *Principal, required Role) error {
 func knownRoles(names []string) []Role {
 	var res []Role
 	for _, n := range names {
-		if r := Role(strings.TrimSpace(n)); slices.Contains(roleOrder, r) {
+		if r := Role(strings.TrimSpace(n)); r == RoleInvoker || slices.Contains(roleOrder, r) {
 			res = append(res, r)
 		}
 	}

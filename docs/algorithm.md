@@ -184,8 +184,6 @@ Goal-based starts compare Goals and init, so concurrent requests share the winni
 
 `POST /engine/flows/plan` accepts a complete plan tree, including Steps outside the catalog. The handler calls `ValidatePlan` on the tree, then `StartPlan`, which enters `BEGIN_PLAN` directly. Validation checks each plan's structure, cycles, Schemas, Steps, and Feed Folds, and its wiring under the same match and collection rules as the planner. A child plan must match its parent Step's Goals, and may be absent when that Step's gate is closed. Embedded applications call `ValidatePlan` for plans from other sources, since `StartPlan` trusts its caller.
 
-With authentication enabled, `POST /engine/flows` requires at least `operator`, and `POST /engine/flows/plan` requires at least `planner`. Admins inherit both.
-
 ## Collect policy and Match gates
 
 Sources: [collect.go](../engine/pkg/policy/collect.go), [match.go](../engine/pkg/policy/match.go), [providers.go](../engine/pkg/policy/providers.go).
@@ -488,19 +486,19 @@ ON_DISPATCH_WAKEUP(step):
     ELSE: start eligible pending work and invoke it after commit
 ```
 
-Handlers add the Step's meta Attributes to its inputs. A synchronous handler completes the Work Item with its response. Agent and async HTTP handlers send a callback URL carrying the attempt's secret, and the item waits for that callback or its deadline. An Agent Step goes to the worker serving its provider, or else to the worker serving any provider. A Script Step's outcome also updates its health.
+Handlers add the Step's meta Attributes to its inputs. A synchronous handler completes the Work Item with its response. Agent and async HTTP handlers send a callback URL carrying the attempt's secret, and the item waits for that callback or its deadline. A Script Step's outcome also updates its health.
 
-Transport failures and retryable HTTP statuses (408, 429, and 500 through 599) call `RETRY_WORK`, or `RETRY_COMPENSATION` for a compensator. A stale settlement is ignored. Every other handler error is permanent, and calls `FAIL_WORK` or `SETTLE_COMPENSATION`.
+A retryable handler error calls `RETRY_WORK`, or `RETRY_COMPENSATION` for a compensator. A stale settlement is ignored. Every other handler error is permanent, and calls `FAIL_WORK` or `SETTLE_COMPENSATION`.
 
 ### Callbacks
 
 Sources: [callback.go](../engine/pkg/step/builtins/callback.go), [webhooks.go](../engine/cmd/argyll/internal/server/webhooks.go).
 
-A callback names its Flow, Step, and work token, and its secret must match a hash recorded for the same phase, invocation or compensation. Any earlier attempt in that phase can still settle the item. The Raft leader, or a standalone node, rejects a callback that names an unknown Flow, execution, Work Item, or secret. A follower answers 503, since it may still be applying that item, and the caller retries.
+A callback names its Flow, Step, and work token, and its secret must match a hash recorded for the same phase, invocation or compensation. Any earlier attempt in that phase can still settle the item. The engine rejects a callback that names an unknown Flow, execution, Work Item, or secret.
 
-An invocation callback reports outputs, which complete the item, or a problem, which retries the item when its status is retryable and fails it otherwise. Agent callbacks also report usage. A compensation callback completes the compensation, or fails it with the reported problem.
+An invocation callback reports outputs, which complete the item, or a problem, which retries the item when it is retryable and fails it otherwise. Agent callbacks also report usage. A compensation callback completes the compensation, or fails it with the reported problem.
 
-The engine answers a success with HTTP 409 and problem type `urn:argyll:problem:result-rejected` if the item failed or its result was discarded. The reporting system must undo its work idempotently. An accepted success stays accepted on redelivery, even if a sibling later fails. A discarded success stays rejected. Other stale invocation reports are acknowledged as duplicates.
+The engine rejects a reported success if the item failed or its result was discarded. The reporting system must undo its work idempotently. An accepted success stays accepted on redelivery, even if a sibling later fails. A discarded success stays rejected. Other stale invocation reports are acknowledged as duplicates.
 
 ## Work settlement and retained outputs
 

@@ -3,6 +3,8 @@ package app_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -29,6 +31,12 @@ func TestReaderSpacePreview(t *testing.T) {
 		h.ServeHTTP(w, req)
 		assert.Equal(t, status, w.Code)
 	}
+}
+
+func TestServiceAuthFile(t *testing.T) {
+	t.Setenv("SERVICE_AUTH_FILE", filepath.Join(t.TempDir(), "missing.json"))
+	_, err := app.LoadConfig()
+	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
 func TestLoadConfigAuth(t *testing.T) {

@@ -64,6 +64,16 @@ helm install argyll deploy/helm/argyll -n argyll --create-namespace --set public
 
 `adminPassword` is the password for the first admin, `admin` unless `adminUser` sets another name. The same account signs in to Argyll and the Keycloak admin console. Keycloak reads both when it first creates the realm, so change the password in Keycloak afterward. In production, keep the password out of the command line with `keycloak.existingSecret`, a Secret holding `argyll-admin-password`, `engine-client-secret`, and `agent-client-secret`.
 
+If your Steps call services that require OAuth, an API key, or a client certificate, give the engine the credentials in a Secret. Create a [credentials file](https://www.argyll.app/docs/api-reference/service-credentials/#create-the-credentials-file) named `config.json`. From the directory that holds it, create the Secret with that file and each PEM file it names:
+
+```bash
+kubectl create secret generic argyll-service-auth -n argyll --from-file=config.json --from-file=client.pem --from-file=client.key
+```
+
+Set `engine.serviceAuthSecret` to `argyll-service-auth`. The chart mounts the Secret at `/run/argyll-services` and sets `SERVICE_AUTH_FILE`. Restart the engine pods if you change the Secret later.
+
+For existing realms, upgrade workers, create the `invoker` realm role, then replace the engine service account's `admin` role with it. External providers must grant the engine client only `invoker` and the Agent worker client `operator`.
+
 The install prints the `kubectl port-forward` commands for the gateway and the Keycloak admin console. Forward the gateway, then open `http://localhost:8090`.
 
 Browsers sign in only from a secure origin, so `publicUrl` must use HTTPS or `localhost`.

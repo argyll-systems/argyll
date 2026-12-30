@@ -1,11 +1,16 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"path"
 	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/argyll-systems/argyll/engine/pkg/util"
@@ -127,6 +132,8 @@ const (
 
 	// DefaultHTTPMethod is used when an HTTP action omits its method
 	DefaultHTTPMethod = "POST"
+
+	defaultHTTPSPort = "443"
 )
 
 // Durations in milliseconds
@@ -144,6 +151,7 @@ var (
 	ErrStepNameEmpty         = errors.New("step name empty")
 	ErrTagEmpty              = errors.New("tag empty")
 	ErrStepEndpointEmpty     = errors.New("step endpoint empty")
+	ErrServiceEndpoint       = errors.New("endpoint not allowed for service credentials")
 	ErrInvalidHTTPMethod     = errors.New("invalid HTTP method")
 	ErrInvalidActionMode     = errors.New("invalid action mode")
 	ErrUnknownURLParam       = errors.New("URL contains unknown parameter")
@@ -188,6 +196,28 @@ var (
 
 	endpointParamPattern = regexp.MustCompile(`\{([^{}]+)\}`)
 )
+
+// ParseServiceURL returns the HTTPS URL that selects an endpoint's service credentials, with its
+// host in lowercase, its path decoded and cleaned, and the default port omitted
+func ParseServiceURL(endpoint string) (*url.URL, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		return nil, ErrServiceEndpoint
+	}
+	port, err := strconv.ParseUint(cmp.Or(u.Port(), defaultHTTPSPort), 10, 16)
+	if err != nil || port == 0 {
+		return nil, ErrServiceEndpoint
+	}
+	host := strings.Map(lowerASCII, strings.TrimSuffix(u.Host, ":"+u.Port()))
+	if p := strconv.FormatUint(port, 10); p != defaultHTTPSPort {
+		host += ":" + p
+	}
+	return &url.URL{
+		Scheme: u.Scheme,
+		Host:   host,
+		Path:   strings.TrimSuffix(path.Clean("/"+u.Path), "/"),
+	}, nil
+}
 
 // Validate checks if the Step configuration is valid
 func (s *Step) Validate() error {
@@ -830,6 +860,13 @@ func validateExpression(cfg *ScriptConfig) error {
 		return fmt.Errorf("%w: %s", ErrExpressionLanguage, cfg.Language)
 	}
 	return nil
+}
+
+func lowerASCII(r rune) rune {
+	if 'A' <= r && r <= 'Z' {
+		return r - 'A' + 'a'
+	}
+	return r
 }
 
 func endpointParams(endpoint string) util.Set[string] {

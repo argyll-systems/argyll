@@ -29,6 +29,7 @@
       name: {{ .Values.auth.external.existingSecret }}
       key: engine-client-secret
 {{- end }}
+{{ include "argyll.accountEnv" (dict "root" . "account" "agent") }}
 {{- end -}}
 
 {{- define "argyll.testAccountsScript" -}}
@@ -42,13 +43,19 @@ token_url=$oidc/token
 {{- else }}
 token_url={{ .Values.auth.external.tokenUrl }}
 {{- end }}
-token=$(curl -s -m 10 -d grant_type=client_credentials -d "client_id=$CLIENT_ID" \
-  --data-urlencode "client_secret=$CLIENT_SECRET" "$token_url" \
-  | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+service_token() {
+  curl -s -m 10 -d grant_type=client_credentials -d "client_id=$1" \
+    --data-urlencode "client_secret=$2" "$token_url" \
+    | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4
+}
+token=$(service_token "$CLIENT_ID" "$CLIENT_SECRET")
 [ -n "$token" ] && echo "ok    engine service account signs in" \
   || { echo "FAIL  engine service account signs in"; fail=1; }
 auth="Authorization: Bearer $token"
-expect "engine accepts the service account" 200 "$(code -H "$auth" $gateway/engine/steps)"
+expect "dispatch account cannot read the catalog" 403 "$(code -H "$auth" $gateway/engine/steps)"
+token=$(service_token "$ARGYLL_CLIENT_ID" "$ARGYLL_CLIENT_SECRET")
+auth="Authorization: Bearer $token"
+expect "worker account can read the catalog" 200 "$(code -H "$auth" $gateway/engine/steps)"
 {{- $providers := list }}
 {{- range $provider := list "anthropic" "bedrock" "gemini" "openai" }}
 {{- if (index $.Values.agents $provider).enabled }}

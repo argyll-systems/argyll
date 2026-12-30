@@ -78,9 +78,8 @@ func New(cfg *Config, provider Provider) *Worker {
 // Handler serves the worker's endpoints
 func (w *Worker) Handler() http.Handler {
 	mux := http.NewServeMux()
-	// Invocation carries a Step definition, so it requires the same role as registration
 	mux.Handle("POST "+builtins.AgentInvokePath,
-		auth.Handler(http.HandlerFunc(w.invoke), w.cfg.Auth, auth.RoleAdmin))
+		auth.Handler(http.HandlerFunc(w.invoke), w.cfg.Auth, auth.RoleInvoker))
 	mux.Handle("POST "+contract.Path,
 		auth.Handler(http.HandlerFunc(w.chat), w.cfg.Auth, auth.RoleOperator))
 	mux.HandleFunc("GET "+builtins.AgentHealthPath, func(rw http.ResponseWriter, _ *http.Request) {

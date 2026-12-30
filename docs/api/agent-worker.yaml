@@ -18,8 +18,8 @@ info:
     - Start each attempt with a fresh conversation
 
     When authentication is enabled, the engine calls `/invoke` with a
-    service-account bearer token. The route requires the `admin` role because
-    each attempt carries its own Step definition.
+    service-account bearer token. The `invoker` role permits this call
+    without granting access to the engine API or chat. Admins can also invoke.
 
     `/chat` requires the `operator` role. Each route returns 401 for a missing
     or invalid token and 403 for a valid token without its role. Health and
@@ -65,7 +65,7 @@ paths:
               schema:
                 $ref: "./engine-api.yaml#/components/schemas/ProblemDetails"
         "403":
-          description: The token lacks the `admin` role
+          description: The token lacks both `invoker` and `admin`
           content:
             application/problem+json:
               schema:

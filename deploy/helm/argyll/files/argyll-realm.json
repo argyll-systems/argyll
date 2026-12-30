@@ -22,7 +22,8 @@
       { "name": "reader", "description": "Read engine state" },
       { "name": "operator", "description": "Start Flows from catalog goals" },
       { "name": "planner", "description": "Run supplied execution plans" },
-      { "name": "admin", "description": "Change the catalog" }
+      { "name": "admin", "description": "Change the catalog" },
+      { "name": "invoker", "description": "Dispatch work to Agent workers" }
     ]
   },
   "clientScopes": [
@@ -115,7 +116,7 @@
       "username": "service-account-argyll-engine",
       "enabled": true,
       "serviceAccountClientId": "argyll-engine",
-      "realmRoles": ["admin"]
+      "realmRoles": ["invoker"]
     },
     {
       "username": "service-account-agent-workers",

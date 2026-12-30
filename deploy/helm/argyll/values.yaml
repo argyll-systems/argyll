@@ -24,6 +24,8 @@ engine:
   # Callback address reachable by Agent workers and async HTTP Steps. Defaults to publicUrl,
   # or the in-cluster gateway when publicUrl points to loopback
   webhookBaseUrl: ""
+  # Existing Secret containing the service credentials, as config.json and any PEM files it names
+  serviceAuthSecret: ""
   storage:
     size: 10Gi
     storageClass: ""

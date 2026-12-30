@@ -9,6 +9,11 @@ info:
     responses use HTTP status codes and RFC 9457 Problem Details
     (`application/problem+json`).
 
+    When the engine has credentials configured for an HTTPS endpoint, its
+    invocation, compensation and health requests carry a client certificate,
+    an OAuth bearer token, configured headers such as an API key, or any
+    combination. The service must verify them.
+
     An action with `mode: sync` completes in the initial HTTP response. An
     action with `mode: async` returns a quick 2xx response, then completes later
     by POSTing its result to the action-specific webhook URL provided in
@@ -39,9 +44,11 @@ paths:
 
         An invocation receives the Step's input arguments. The configured method
         may be `GET`, `POST`, `PUT`, or `DELETE`. `GET` and `DELETE` use an
-        empty body and carry their data in endpoint placeholders. An action
-        with `mode: async` also receives `Argyll-Webhook-URL` and completes
-        later by POSTing to that URL.
+        empty body and carry their data in endpoint placeholders. Placeholder
+        values are escaped for the path or query they appear in. A value that
+        leaves a path segment empty, or a path with a `.` or `..` segment,
+        fails the work. An action with `mode: async` also receives
+        `Argyll-Webhook-URL` and completes later by POSTing to that URL.
 
         A compensation call undoes a succeeded Work Item when its Step fails,
         when the Flow rolls back, or when the Step is outside retained Goals

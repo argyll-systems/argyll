@@ -20,6 +20,7 @@ type tokenRoles map[string]auth.Role
 func TestHandlerRoles(t *testing.T) {
 	keys := tokenRoles{
 		"ad": auth.RoleAdmin,
+		"in": auth.RoleInvoker,
 		"op": auth.RoleOperator,
 		"rd": auth.RoleReader,
 	}
@@ -70,6 +71,20 @@ func TestHandlerRoles(t *testing.T) {
 			method: http.MethodPost,
 			path:   builtins.AgentInvokePath,
 			key:    "op",
+			status: http.StatusForbidden,
+		},
+		{
+			name:   "invoker can dispatch work",
+			method: http.MethodPost,
+			path:   builtins.AgentInvokePath,
+			key:    "in",
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "invoker cannot chat",
+			method: http.MethodPost,
+			path:   contract.Path,
+			key:    "in",
 			status: http.StatusForbidden,
 		},
 		{

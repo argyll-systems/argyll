@@ -1600,6 +1600,45 @@ func TestStepEqualEdgeCases(t *testing.T) {
 	})
 }
 
+func TestServiceURL(t *testing.T) {
+	for _, tc := range []struct {
+		endpoint string
+		want     string
+	}{
+		{endpoint: "https://example.com/", want: "https://example.com"},
+		{endpoint: "https://example.com?id={id}#top", want: "https://example.com"},
+		{endpoint: "https://example.com/orders/{id}", want: "https://example.com/orders/{id}"},
+		{endpoint: "https://Example.COM:443/Orders/", want: "https://example.com/Orders"},
+		{endpoint: "https://example.com/%6Frders%2F1", want: "https://example.com/orders/1"},
+		{endpoint: "https://example.com//a/../orders", want: "https://example.com/orders"},
+		{endpoint: "https://example.com:/orders", want: "https://example.com/orders"},
+		{endpoint: "https://example.com:0443", want: "https://example.com"},
+		{endpoint: "https://example.com:8443", want: "https://example.com:8443"},
+		{endpoint: "https://example.com:08443", want: "https://example.com:8443"},
+		{endpoint: "https://[2001:DB8::1]:443", want: "https://[2001:db8::1]"},
+		{endpoint: "https://[::1]:", want: "https://[::1]"},
+		{endpoint: "https://[::1]:8443", want: "https://[::1]:8443"},
+		{endpoint: "https://İ.example.com", want: "https://İ.example.com"},
+		{endpoint: "https://{host}/orders"},
+		{endpoint: "https://example.com:{port}/orders"},
+		{endpoint: "https://example.com:0"},
+		{endpoint: "https://example.com:65536"},
+		{endpoint: "https://user@example.com"},
+		{endpoint: "http://example.com"},
+	} {
+		t.Run(tc.endpoint, func(t *testing.T) {
+			as := assert.New(t)
+			got, err := api.ParseServiceURL(tc.endpoint)
+			if tc.want == "" {
+				as.ErrorIs(err, api.ErrServiceEndpoint)
+				return
+			}
+			as.NoError(err)
+			as.Equal(tc.want, got.Scheme+"://"+got.Host+got.Path)
+		})
+	}
+}
+
 func TestStepHashKey(t *testing.T) {
 	as := assert.New(t)
 
