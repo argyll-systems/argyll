@@ -1,10 +1,15 @@
 package auth_test
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"crypto"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -13,6 +18,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"log/slog"
 	"math/big"
 	"net"
 	"net/http"
@@ -31,6 +38,14 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/auth"
 	"github.com/argyll-systems/argyll/engine/pkg/step/builtins"
+)
+
+type (
+	messageSigner struct{ failedSigner }
+
+	failedSigner struct{ crypto.Signer }
+
+	signerOnly struct{ crypto.Signer }
 )
 
 const (
@@ -134,6 +149,263 @@ func TestServiceAuth(t *testing.T) {
 			assert.NoError(t, client.Compensate(st, nil, nil))
 			assert.Equal(t, int32(wantServiceCalls), calls.Load())
 			assert.Equal(t, tc.tokens, tokens.Load())
+		})
+	}
+}
+
+func TestNewServices(t *testing.T) {
+	dir := t.TempDir()
+	svc := httptest.NewUnstartedServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/token" {
+				assert.Empty(t, r.TLS.PeerCertificates)
+				assert.Empty(t, r.Header.Get("X-Api-Key"))
+				assert.Equal(t, "orders.read", r.FormValue("scope"))
+				w.Header().Set("Content-Type", api.JSONContentType)
+				_, _ = fmt.Fprint(w, `{"access_token":"access"}`)
+				return
+			}
+			assert.NotEmpty(t, r.TLS.VerifiedChains)
+			assert.Equal(t, "staple", string(r.TLS.OCSPResponse))
+			assert.Equal(t, [][]byte{[]byte("stamp")}, r.TLS.SignedCertificateTimestamps)
+			assert.Equal(t, "Bearer access", r.Header.Get("Authorization"))
+			assert.Equal(t, "secret", r.Header.Get("X-Api-Key"))
+		},
+	))
+	svc.TLS = &tls.Config{
+		ClientAuth: tls.VerifyClientCertIfGiven,
+		ClientCAs:  clientCertificate(t, dir),
+	}
+	svc.StartTLS()
+	defer svc.Close()
+	cert := clientKeyPair(t, dir)
+	cert.SupportedSignatureAlgorithms = []tls.SignatureScheme{tls.Ed25519}
+	cert.OCSPStaple = []byte("staple")
+	cert.SignedCertificateTimestamps = [][]byte{[]byte("stamp")}
+	roots := x509.NewCertPool()
+	roots.AddCert(svc.Certificate())
+	scopes := []string{"orders.read"}
+	headers := map[string]string{"X-Api-Key": "secret"}
+	client := credentialsClient(t, auth.ServiceCredentials{
+		URL: svc.URL,
+		OAuth: &auth.ClientCredentials{
+			TokenURL:     svc.URL + "/token",
+			ClientID:     "orders",
+			ClientSecret: "key",
+			Scopes:       scopes,
+		},
+		Headers:     headers,
+		Certificate: cert,
+		RootCAs:     roots,
+	})
+
+	scopes[0] = "orders.write"
+	headers["X-Api-Key"] = "altered"
+	clear(cert.Certificate[0])
+	cert.Certificate[0] = nil
+	cert.PrivateKey = nil
+	cert.SupportedSignatureAlgorithms[0] = tls.PSSWithSHA256
+	clear(cert.OCSPStaple)
+	clear(cert.SignedCertificateTimestamps[0])
+	cert.SignedCertificateTimestamps[0] = nil
+	_, err := client.Invoke(serviceStep(svc.URL), nil, nil)
+	assert.NoError(t, err)
+}
+
+func TestRootIsolation(t *testing.T) {
+	svc := httptest.NewTLSServer(nil)
+	defer svc.Close()
+	roots := x509.NewCertPool()
+	client := credentialsClient(t, auth.ServiceCredentials{
+		URL:     svc.URL,
+		Headers: map[string]string{"X-Api-Key": "secret"},
+		RootCAs: roots,
+	})
+	roots.AddCert(svc.Certificate())
+	_, err := client.Invoke(serviceStep(svc.URL), nil, nil)
+	_, ok := errors.AsType[x509.UnknownAuthorityError](err)
+	assert.True(t, ok)
+}
+
+func TestCertificateSigner(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	defer slog.SetDefault(prev)
+	for _, tc := range []struct {
+		name    string
+		version uint16
+		wrap    func(crypto.Signer) crypto.Signer
+		fails   bool
+	}{
+		{name: "standard 1.2", version: tls.VersionTLS12},
+		{name: "standard 1.3", version: tls.VersionTLS13},
+		{name: "external 1.2", version: tls.VersionTLS12, wrap: externalKey},
+		{name: "external 1.3", version: tls.VersionTLS13, wrap: externalKey},
+		{name: "message 1.2", version: tls.VersionTLS12, wrap: messageKey},
+		{name: "message 1.3", version: tls.VersionTLS13, wrap: messageKey},
+		{name: "failed 1.2", version: tls.VersionTLS12, wrap: failedKey, fails: true},
+		{name: "failed 1.3", version: tls.VersionTLS13, wrap: failedKey, fails: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs.Reset()
+			svc := httptest.NewUnstartedServer(http.HandlerFunc(
+				func(_ http.ResponseWriter, r *http.Request) {
+					assert.Equal(t, tc.version, r.TLS.Version)
+					assert.NotEmpty(t, r.TLS.PeerCertificates)
+				},
+			))
+			svc.Config.ErrorLog = log.New(io.Discard, "", 0)
+			svc.TLS = &tls.Config{
+				ClientAuth: tls.RequireAnyClientCert,
+				MaxVersion: tc.version,
+			}
+			svc.StartTLS()
+			defer svc.Close()
+			roots := x509.NewCertPool()
+			roots.AddCert(svc.Certificate())
+			cert := svc.TLS.Certificates[0]
+			if tc.wrap != nil {
+				cert.PrivateKey = tc.wrap(cert.PrivateKey.(crypto.Signer))
+			}
+			client := credentialsClient(t, auth.ServiceCredentials{
+				URL:         svc.URL,
+				Certificate: &cert,
+				RootCAs:     roots,
+			})
+			_, err := client.Invoke(serviceStep(svc.URL), nil, nil)
+			if !tc.fails {
+				assert.NoError(t, err)
+				return
+			}
+			assert.ErrorIs(t, err, api.ErrWorkNotCompleted)
+			for _, text := range []string{fmt.Sprint(err), logs.String()} {
+				assert.Contains(t, text, auth.ErrServiceSigning.Error())
+				assert.NotContains(t, text, "private")
+			}
+		})
+	}
+}
+
+func TestSigningFailure(t *testing.T) {
+	dir := t.TempDir()
+	clientCertificate(t, dir)
+	pair := clientKeyPair(t, dir)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	assert.NoError(t, err)
+	digest := make([]byte, crypto.SHA256.Size())
+	for _, tc := range []struct {
+		name string
+		key  crypto.Signer
+		hash crypto.Hash
+	}{
+		{name: "error", key: failedKey(key), hash: crypto.SHA256},
+		{name: "empty", key: &rsa.PrivateKey{}, hash: crypto.SHA256},
+		{name: "no scalar", key: &ecdsa.PrivateKey{PublicKey: key.PublicKey}, hash: crypto.SHA256},
+		{name: "short", key: ed25519.PrivateKey{1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			services, err := auth.NewServices(certificateServices(pair.Certificate, tc.key))
+			assert.NoError(t, err)
+			tr, ok := services["https://example.com"].(*http.Transport)
+			if !assert.True(t, ok) {
+				return
+			}
+			cert, err := tr.TLSClientConfig.GetClientCertificate(nil)
+			assert.NoError(t, err)
+			signer, ok := cert.PrivateKey.(crypto.MessageSigner)
+			if !assert.True(t, ok) {
+				return
+			}
+			assert.NotPanics(t, func() {
+				assert.Equal(t, pair.Leaf.PublicKey, signer.Public())
+				_, err := signer.Sign(rand.Reader, digest, tc.hash)
+				assert.Equal(t, auth.ErrServiceSigning, err)
+				_, err = signer.SignMessage(rand.Reader, digest, tc.hash)
+				assert.Equal(t, auth.ErrServiceSigning, err)
+			})
+		})
+	}
+}
+
+func TestIncompletePair(t *testing.T) {
+	dir := t.TempDir()
+	clientCertificate(t, dir)
+	path := filepath.Join(dir, "config.json")
+	for _, field := range []string{
+		`"cert_file":"client.pem"`,
+		`"key_file":"client.key"`,
+	} {
+		t.Run(field, func(t *testing.T) {
+			src := `[{"url":"https://example.com","headers":{"X-Api-Key":"secret"},` + field + `}]`
+			assert.NoError(t, os.WriteFile(path, []byte(src), privateMode))
+			_, err := auth.LoadServices(path)
+			assert.ErrorIs(t, err, auth.ErrServiceIdentity)
+		})
+	}
+}
+
+func TestNewServicesError(t *testing.T) {
+	dir := t.TempDir()
+	clientCertificate(t, dir)
+	pair := clientKeyPair(t, dir)
+	headers := map[string]string{"X-Api-Key": "secret"}
+	for _, tc := range []struct {
+		name     string
+		services []auth.ServiceCredentials
+		err      error
+	}{
+		{
+			name:     "no credentials",
+			services: []auth.ServiceCredentials{{URL: "https://example.com"}},
+			err:      auth.ErrServiceIdentity,
+		},
+		{
+			name:     "no certificate chain",
+			services: certificateServices(nil, pair.PrivateKey),
+			err:      auth.ErrServiceIdentity,
+		},
+		{
+			name:     "empty leaf",
+			services: certificateServices([][]byte{{}}, pair.PrivateKey),
+			err:      auth.ErrServiceConfig,
+		},
+		{
+			name:     "no private key",
+			services: certificateServices(pair.Certificate, nil),
+			err:      auth.ErrServiceIdentity,
+		},
+		{
+			name: "invalid URL",
+			services: []auth.ServiceCredentials{{
+				URL:     "https://user:secret@example.com",
+				Headers: headers,
+			}},
+			err: auth.ErrServiceConfig,
+		},
+		{
+			name: "repeated URL",
+			services: []auth.ServiceCredentials{
+				{
+					URL:     "https://example.com",
+					Headers: headers,
+				},
+				{
+					URL:     "https://Example.com:443",
+					Headers: headers,
+				},
+			},
+			err: auth.ErrServiceConfig,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			services, err := auth.NewServices(tc.services)
+			assert.Nil(t, services)
+			assert.ErrorIs(t, err, auth.ErrServiceConfig)
+			assert.ErrorIs(t, err, tc.err)
+			assert.Equal(t,
+				tc.err == auth.ErrServiceIdentity, errors.Is(err, auth.ErrServiceIdentity))
+			assert.NotContains(t, fmt.Sprint(err), "secret")
 		})
 	}
 }
@@ -718,7 +990,8 @@ func TestServiceProxy(t *testing.T) {
 			assert.ErrorIs(t, err, tc.err)
 			assert.NotContains(t, fmt.Sprint(err), "private")
 			if tc.endpoint != "" {
-				client := builtins.NewHTTPClientWithServices(time.Second, services)
+				client, err := builtins.NewHTTPClientWithServices(time.Second, services)
+				assert.NoError(t, err)
 				_, err = client.Invoke(serviceStep(tc.endpoint), nil, nil)
 				assert.Equal(t, tc.tunnels == 0, err != nil)
 			}
@@ -772,8 +1045,8 @@ func TestUntrustedServer(t *testing.T) {
 				cfg["oauth"] = serviceOAuth(svc.URL + "/token")
 			}
 			_, err := serviceClient(t, dir, svc, cfg).Invoke(serviceStep(svc.URL), nil, nil)
-			_, unknown := errors.AsType[x509.UnknownAuthorityError](err)
-			assert.Equal(t, name == "service", unknown)
+			_, ok := errors.AsType[x509.UnknownAuthorityError](err)
+			assert.Equal(t, name == "service", ok)
 			assert.Equal(t, name == "issuer", errors.Is(err, auth.ErrServiceToken))
 			assert.Equal(t, name == "issuer", errors.Is(err, auth.ErrServiceIssuer))
 			assert.Zero(t, calls.Load())
@@ -854,6 +1127,16 @@ func TestServiceConfig(t *testing.T) {
 	}
 }
 
+func (m messageSigner) SignMessage(
+	random io.Reader, msg []byte, opts crypto.SignerOpts,
+) ([]byte, error) {
+	return crypto.SignMessage(m.Signer, random, msg, opts)
+}
+
+func (failedSigner) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) {
+	return nil, errors.New("signing failed: https://user:private@keys.example.com?token=private")
+}
+
 func serviceOAuth(endpoint string) map[string]any {
 	return map[string]any{
 		"token_url":     endpoint,
@@ -877,7 +1160,40 @@ func serviceClient(
 	cfg["url"] = svc.URL
 	services, err := auth.LoadServices(writeServices(t, dir, svc, cfg))
 	assert.NoError(t, err)
-	return builtins.NewHTTPClientWithServices(time.Second, services)
+	client, err := builtins.NewHTTPClientWithServices(time.Second, services)
+	assert.NoError(t, err)
+	return client
+}
+
+func credentialsClient(t *testing.T, svc auth.ServiceCredentials) builtins.Client {
+	t.Helper()
+	services, err := auth.NewServices([]auth.ServiceCredentials{svc})
+	assert.NoError(t, err)
+	client, err := builtins.NewHTTPClientWithServices(time.Second, services)
+	assert.NoError(t, err)
+	return client
+}
+
+func certificateServices(chain [][]byte, key crypto.PrivateKey) []auth.ServiceCredentials {
+	return []auth.ServiceCredentials{{
+		URL: "https://example.com",
+		Certificate: &tls.Certificate{
+			Certificate: chain,
+			PrivateKey:  key,
+		},
+	}}
+}
+
+func externalKey(key crypto.Signer) crypto.Signer {
+	return signerOnly{key}
+}
+
+func messageKey(key crypto.Signer) crypto.Signer {
+	return messageSigner{Signer: key}
+}
+
+func failedKey(key crypto.Signer) crypto.Signer {
+	return failedSigner{key}
 }
 
 func writeServices(t *testing.T, dir string, svc *httptest.Server, cfg map[string]any) string {
@@ -961,6 +1277,15 @@ func clientCertificate(t *testing.T, dir string) *x509.CertPool {
 		Bytes: data,
 	})
 	return pool
+}
+
+func clientKeyPair(t *testing.T, dir string) *tls.Certificate {
+	t.Helper()
+	cert, err := tls.LoadX509KeyPair(
+		filepath.Join(dir, "client.pem"), filepath.Join(dir, "client.key"),
+	)
+	assert.NoError(t, err)
+	return &cert
 }
 
 func writePEM(t *testing.T, path string, block *pem.Block) {

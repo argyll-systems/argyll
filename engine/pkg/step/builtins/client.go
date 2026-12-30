@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -42,6 +43,8 @@ var (
 )
 
 var (
+	ErrInvalidServiceURL  = errors.New("invalid service URL")
+	ErrNoServiceTransport = errors.New("service has no transport")
 	ErrServiceRedirect    = errors.New("service returned an invalid redirect location")
 	ErrInvalidEndpoint    = errors.New("invalid endpoint URL")
 	ErrHTTPError          = errors.New("step returned HTTP error")
@@ -60,25 +63,16 @@ var (
 
 // NewHTTPClient creates a new HTTP client with the specified request timeout
 func NewHTTPClient(timeout time.Duration) Client {
-	return NewHTTPClientWithServices(timeout, nil)
+	return newHTTPClient(timeout, nil)
 }
 
 // NewHTTPClientWithServices creates an HTTP client that calls the supplied services through their
 // authenticated transports
-func NewHTTPClientWithServices(timeout time.Duration, services Services) Client {
-	return &httpClient{
-		services: services,
-		httpClient: &http.Client{
-			CheckRedirect: func(r *http.Request, via []*http.Request) error {
-				callback := via[0].Header.Get(api.HeaderWebhookURL) != ""
-				if callback || len(via) >= api.MaxHTTPRedirects {
-					return api.SameOriginRedirect(r, via)
-				}
-				return nil
-			},
-		},
-		timeout: timeout,
+func NewHTTPClientWithServices(timeout time.Duration, services Services) (Client, error) {
+	if err := services.validate(); err != nil {
+		return nil, err
 	}
+	return newHTTPClient(timeout, maps.Clone(services)), nil
 }
 
 // Do sends a request through the transport whose URL most closely covers its endpoint template, or
@@ -171,6 +165,22 @@ func (c *httpClient) Compensate(st *api.Step, args api.Args, meta api.Metadata) 
 		timeout: st.HTTP.CompensateTimeout(),
 	})
 	return err
+}
+
+func (s Services) validate() error {
+	for svc, tr := range s {
+		u, err := api.ParseServiceURL(svc)
+		if err != nil || strings.ContainsAny(u.Path, "?#") {
+			return ErrInvalidServiceURL
+		}
+		if u.String() != svc {
+			return fmt.Errorf("%w: expected %s", ErrInvalidServiceURL, u)
+		}
+		if tr == nil {
+			return fmt.Errorf("%w: %s", ErrNoServiceTransport, svc)
+		}
+	}
+	return nil
 }
 
 func (s Services) match(endpoint string) string {
@@ -289,6 +299,22 @@ func (c *httpClient) postJSON(st *api.Step, url string, v any, meta api.Metadata
 	setRequestHeaders(httpReq, meta)
 	_, err = c.sendRequest(st, url, c.timeout, httpReq)
 	return err
+}
+
+func newHTTPClient(timeout time.Duration, services Services) *httpClient {
+	return &httpClient{
+		services: services,
+		httpClient: &http.Client{
+			CheckRedirect: func(r *http.Request, via []*http.Request) error {
+				callback := via[0].Header.Get(api.HeaderWebhookURL) != ""
+				if callback || len(via) >= api.MaxHTTPRedirects {
+					return api.SameOriginRedirect(r, via)
+				}
+				return nil
+			},
+		},
+		timeout: timeout,
+	}
 }
 
 func setRequestHeaders(httpReq *http.Request, meta api.Metadata) {

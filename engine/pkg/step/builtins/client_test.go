@@ -32,16 +32,6 @@ type (
 	transportFunc func(*http.Request) (*http.Response, error)
 )
 
-func (f transportFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
-}
-
-func (a authorizedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	r := req.Clone(req.Context())
-	r.Header.Set("Authorization", "Bearer "+a.token)
-	return a.RoundTripper.RoundTrip(r)
-}
-
 func TestTruncatedResponse(t *testing.T) {
 	body := "{"
 	srv := httptest.NewServer(http.HandlerFunc(
@@ -128,6 +118,86 @@ func TestSuccess(t *testing.T) {
 	out, err := cl.Invoke(st, args, meta)
 	assert.NoError(t, err)
 	assert.Equal(t, "test-output", out["result"])
+}
+
+func TestServiceIsolation(t *testing.T) {
+	var got string
+	record := func(name string) http.RoundTripper {
+		return transportFunc(func(*http.Request) (*http.Response, error) {
+			got = name
+			return httptest.NewRecorder().Result(), nil
+		})
+	}
+	services := builtins.Services{
+		"https://example.invalid":        record("default"),
+		"https://example.invalid/orders": record("orders"),
+	}
+	client, err := builtins.NewHTTPClientWithServices(time.Second, services)
+	assert.NoError(t, err)
+	delete(services, "https://example.invalid/orders")
+	_, err = client.Invoke(serviceStep("https://example.invalid/orders/1"), nil, nil)
+	assert.NoError(t, err)
+	assert.Equal(t, "orders", got)
+}
+
+func TestServiceTransport(t *testing.T) {
+	_, err := builtins.NewHTTPClientWithServices(time.Second, builtins.Services{
+		"https://example.com": nil,
+	})
+	assert.ErrorIs(t, err, builtins.ErrNoServiceTransport)
+}
+
+func TestServiceMatch(t *testing.T) {
+	for _, svc := range []string{
+		"https://example.com",
+		"https://example.com:8443/Orders",
+		"https://example.com/a%20b",
+		"https://example.com/caf%C3%A9",
+		"https://[::1]:8443/orders",
+	} {
+		t.Run(svc, func(t *testing.T) {
+			var got string
+			tr := transportFunc(func(req *http.Request) (*http.Response, error) {
+				got = req.URL.String()
+				return httptest.NewRecorder().Result(), nil
+			})
+			client, err := builtins.NewHTTPClientWithServices(time.Second, builtins.Services{
+				svc: tr,
+			})
+			assert.NoError(t, err)
+			_, err = client.Invoke(serviceStep(svc+"/1"), nil, nil)
+			assert.NoError(t, err)
+			assert.Equal(t, svc+"/1", got)
+		})
+	}
+}
+
+func TestServiceURL(t *testing.T) {
+	for _, tc := range []struct {
+		url  string
+		text string
+	}{
+		{url: "https://Example.com", text: ": expected https://example.com"},
+		{url: "https://example.com/", text: ": expected https://example.com"},
+		{url: "https://example.com:443", text: ": expected https://example.com"},
+		{url: "https://example.com?secret", text: ": expected https://example.com"},
+		{url: "https://example.com/*", text: ": expected https://example.com/%2A"},
+		{url: "https://example.com/a%3Fb"},
+		{url: "https://example.com/a%23b"},
+		{url: "https://user:secret@example.com"},
+		{url: "http://example.com"},
+		{url: "example.com"},
+		{url: ""},
+	} {
+		t.Run(tc.url, func(t *testing.T) {
+			client, err := builtins.NewHTTPClientWithServices(time.Second, builtins.Services{
+				tc.url: http.DefaultTransport,
+			})
+			assert.Nil(t, client)
+			assert.ErrorIs(t, err, builtins.ErrInvalidServiceURL)
+			assert.EqualError(t, err, builtins.ErrInvalidServiceURL.Error()+tc.text)
+		})
+	}
 }
 
 func TestServiceOrigin(t *testing.T) {
@@ -247,7 +317,8 @@ func TestServicePath(t *testing.T) {
 			token:        token,
 		}
 	}
-	client := builtins.NewHTTPClientWithServices(time.Second, gateway)
+	client, err := builtins.NewHTTPClientWithServices(time.Second, gateway)
+	assert.NoError(t, err)
 	for _, tc := range []struct {
 		name string
 		path string
@@ -444,8 +515,8 @@ func TestServicePath(t *testing.T) {
 			got = nil
 			st := serviceStep("https://{" + string(name) + "}/payments/1")
 			_, err := client.Invoke(st, api.Args{name: host}, nil)
-			_, untrusted := errors.AsType[*tls.CertificateVerificationError](err)
-			assert.True(t, untrusted)
+			_, ok := errors.AsType[*tls.CertificateVerificationError](err)
+			assert.True(t, ok)
 			assert.Empty(t, got)
 		})
 	}
@@ -466,7 +537,8 @@ func TestServiceReserved(t *testing.T) {
 				"https://example.com": tr,
 				svc.String():          tr,
 			}
-			client := builtins.NewHTTPClientWithServices(time.Second, services)
+			client, err := builtins.NewHTTPClientWithServices(time.Second, services)
+			assert.NoError(t, err)
 			escaped := fmt.Sprintf("%%%02X", c)
 			_, err = client.Invoke(serviceStep(entry+"/x"+escaped), nil, nil)
 			assert.NoError(t, err)
@@ -578,13 +650,14 @@ func TestRedirectOrigin(t *testing.T) {
 				}
 				return w.Result(), nil
 			})
-			client := builtins.NewHTTPClientWithServices(time.Second, builtins.Services{
+			client, err := builtins.NewHTTPClientWithServices(time.Second, builtins.Services{
 				"https://example.com":       tr,
 				"https://example.com/admin": tr,
 				"https://example.com:8443":  tr,
 				"https://localhost":         tr,
 			})
-			_, err := client.Invoke(serviceStep(tc.endpoint), nil, nil)
+			assert.NoError(t, err)
+			_, err = client.Invoke(serviceStep(tc.endpoint), nil, nil)
 			assert.ErrorIs(t, err, tc.err)
 			assert.Equal(t, tc.want, got)
 		})
@@ -696,9 +769,10 @@ func TestServiceRedirect(t *testing.T) {
 				},
 			))
 			defer svc.Close()
-			client := builtins.NewHTTPClientWithServices(time.Second, builtins.Services{
+			client, err := builtins.NewHTTPClientWithServices(time.Second, builtins.Services{
 				svc.URL: svc.Client().Transport,
 			})
+			assert.NoError(t, err)
 			invoke := func(path string) error {
 				_, err := client.Invoke(&api.Step{HTTP: &api.HTTPConfig{
 					Invoke: api.HTTPAction{Endpoint: svc.URL + path},
@@ -707,7 +781,7 @@ func TestServiceRedirect(t *testing.T) {
 			}
 			followed := errors.Is(tc.err, builtins.ErrServiceRedirect)
 
-			err := invoke("/malformed")
+			err = invoke("/malformed")
 			assert.ErrorIs(t, err, tc.err)
 			assert.Equal(t, followed, errors.Is(err, api.ErrWorkNotCompleted))
 			assert.NotContains(t, fmt.Sprint(err), "private")
@@ -1438,6 +1512,16 @@ func TestCompensateMissing(t *testing.T) {
 
 	err := cl.Compensate(st, nil, nil)
 	assert.ErrorIs(t, err, builtins.ErrNoHTTPConfig)
+}
+
+func (f transportFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func (a authorizedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	r := req.Clone(req.Context())
+	r.Header.Set("Authorization", "Bearer "+a.token)
+	return a.RoundTripper.RoundTrip(r)
 }
 
 func serviceStep(endpoint string) *api.Step {

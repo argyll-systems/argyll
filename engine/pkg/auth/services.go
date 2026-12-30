@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -30,23 +32,31 @@ import (
 )
 
 type (
-	service struct {
-		URL      string            `json:"url"`
-		CAFile   string            `json:"ca_file"`
-		CertFile string            `json:"cert_file"`
-		KeyFile  string            `json:"key_file"`
-		OAuth    *credentials      `json:"oauth"`
-		Headers  map[string]string `json:"headers"`
+	// ServiceCredentials authenticates calls to an HTTPS URL and the paths beneath it
+	ServiceCredentials struct {
+		URL         string             `json:"url"`
+		OAuth       *ClientCredentials `json:"oauth"`
+		Headers     map[string]string  `json:"headers"`
+		Certificate *tls.Certificate   `json:"-"`
+		RootCAs     *x509.CertPool     `json:"-"`
 	}
 
-	credentials struct {
+	// ClientCredentials identifies an OAuth client to the token endpoint that issues its tokens
+	ClientCredentials struct {
 		TokenURL     string   `json:"token_url"`
 		ClientID     string   `json:"client_id"`
 		ClientSecret string   `json:"client_secret"`
 		Scopes       []string `json:"scopes"`
 	}
 
-	serviceTransport struct {
+	serviceEntry struct {
+		ServiceCredentials
+		CAFile   string `json:"ca_file"`
+		CertFile string `json:"cert_file"`
+		KeyFile  string `json:"key_file"`
+	}
+
+	oauthTransport struct {
 		base        *http.Transport
 		issuer      *http.Client
 		credentials *clientcredentials.Config
@@ -58,6 +68,11 @@ type (
 		http.RoundTripper
 		headers map[string]string
 	}
+
+	certificateSigner struct {
+		crypto.Signer
+		public crypto.PublicKey
+	}
 )
 
 const (
@@ -67,8 +82,9 @@ const (
 )
 
 var (
-	_ http.RoundTripper = (*serviceTransport)(nil)
-	_ http.RoundTripper = (*headerTransport)(nil)
+	_ http.RoundTripper    = (*oauthTransport)(nil)
+	_ http.RoundTripper    = (*headerTransport)(nil)
+	_ crypto.MessageSigner = certificateSigner{}
 
 	ErrServiceConfig   = errors.New("invalid service authentication configuration")
 	ErrServiceCA       = errors.New("no certificates in ca_file")
@@ -76,6 +92,7 @@ var (
 	ErrServiceHeader   = errors.New("header name or value not allowed")
 	ErrServiceOAuth    = errors.New("expected HTTPS token URL, client ID and client secret")
 	ErrServiceProxy    = errors.New("client certificate not allowed with an HTTPS proxy")
+	ErrServiceSigning  = errors.New("could not sign with client certificate key")
 	ErrServiceToken    = errors.New("could not obtain service token")
 	ErrServiceIssuer   = errors.New("token endpoint certificate not trusted")
 	ErrServiceLookup   = errors.New("token endpoint or proxy host not resolved")
@@ -95,7 +112,29 @@ var (
 	)
 )
 
-// LoadServices builds a separate transport for each trusted service URL. An empty path disables
+// NewServices builds a separate transport for each service, keyed by its normalized URL. Private
+// keys, CA certificates and CA constraints stay shared, so keep them unchanged and safe for
+// concurrent use. Constraint errors reach logs and Flow state
+func NewServices(services []ServiceCredentials) (map[string]http.RoundTripper, error) {
+	if err := checkProxyAddress(); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrServiceConfig, err)
+	}
+	res := make(map[string]http.RoundTripper, len(services))
+	for i, svc := range services {
+		err := svc.normalizeURL()
+		if _, ok := res[svc.URL]; err != nil || ok {
+			return nil, fmt.Errorf("%w: url at index %d", ErrServiceConfig, i)
+		}
+		tr, err := svc.newTransport()
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s: %w", ErrServiceConfig, svc.URL, err)
+		}
+		res[svc.URL] = tr
+	}
+	return res, nil
+}
+
+// LoadServices builds the transports for the services in a credentials file. An empty path disables
 // authenticated service dispatch
 func LoadServices(path string) (map[string]http.RoundTripper, error) {
 	if path == "" {
@@ -105,35 +144,27 @@ func LoadServices(path string) (map[string]http.RoundTripper, error) {
 	if err != nil {
 		return nil, err
 	}
-	var services []service
+	var entries []serviceEntry
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&services) != nil || services == nil || dec.Decode(new(any)) != io.EOF {
+	if dec.Decode(&entries) != nil || entries == nil || dec.Decode(new(any)) != io.EOF {
 		return nil, ErrServiceConfig
 	}
-	if err := checkProxyAddress(); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrServiceConfig, err)
-	}
-	res := make(map[string]http.RoundTripper, len(services))
+	services := make([]ServiceCredentials, len(entries))
 	dir := filepath.Dir(path)
-	for i := range services {
-		svc := &services[i]
-		err := svc.normalizeURL()
-		if _, ok := res[svc.URL]; err != nil || ok {
-			return nil, fmt.Errorf("%w: url at index %d", ErrServiceConfig, i)
+	for i := range entries {
+		e := &entries[i]
+		if err := e.loadFiles(dir); err != nil {
+			return nil, fmt.Errorf("%w: files at index %d: %w", ErrServiceConfig, i, err)
 		}
-		tr, err := svc.newTransport(dir)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %s: %w", ErrServiceConfig, svc.URL, err)
-		}
-		res[svc.URL] = tr
+		services[i] = e.ServiceCredentials
 	}
-	return res, nil
+	return NewServices(services)
 }
 
 // RoundTrip sends a service request with a bearer token obtained within the request deadline
-func (s *serviceTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	token, err := s.fetchToken(req.Context())
+func (o *oauthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	token, err := o.fetchToken(req.Context())
 	if err != nil {
 		if req.Body != nil {
 			_ = req.Body.Close()
@@ -142,9 +173,9 @@ func (s *serviceTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	}
 	r := req.Clone(req.Context())
 	token.SetAuthHeader(r)
-	resp, err := s.base.RoundTrip(r)
+	resp, err := o.base.RoundTrip(r)
 	if err == nil && resp.StatusCode == http.StatusUnauthorized {
-		s.token.CompareAndSwap(token, nil)
+		o.token.CompareAndSwap(token, nil)
 	}
 	return resp, err
 }
@@ -158,26 +189,73 @@ func (h *headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return h.RoundTripper.RoundTrip(r)
 }
 
+// Public returns the certificate's public key, since a malformed private key panics when asked
+func (c certificateSigner) Public() crypto.PublicKey {
+	return c.public
+}
+
+// Sign signs a digest, reporting any error or panic from the key as ErrServiceSigning
+func (c certificateSigner) Sign(
+	random io.Reader, digest []byte, opts crypto.SignerOpts,
+) (sig []byte, err error) {
+	defer maskSigningError(&err)
+	return c.Signer.Sign(random, digest, opts)
+}
+
+// SignMessage signs a message, reporting any error or panic from the key as ErrServiceSigning
+func (c certificateSigner) SignMessage(
+	random io.Reader, msg []byte, opts crypto.SignerOpts,
+) (sig []byte, err error) {
+	defer maskSigningError(&err)
+	return crypto.SignMessage(c.Signer, random, msg, opts)
+}
+
 // A health probe or Work Item can time out while another request refreshes the shared token
-func (s *serviceTransport) fetchToken(ctx context.Context) (*oauth2.Token, error) {
+func (o *oauthTransport) fetchToken(ctx context.Context) (*oauth2.Token, error) {
 	select {
-	case s.refresh <- struct{}{}:
-		defer func() { <-s.refresh }()
+	case o.refresh <- struct{}{}:
+		defer func() { <-o.refresh }()
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	if token := s.token.Load(); token.Valid() {
+	if token := o.token.Load(); token.Valid() {
 		return token, nil
 	}
-	token, err := s.credentials.Token(context.WithValue(ctx, oauth2.HTTPClient, s.issuer))
+	token, err := o.credentials.Token(context.WithValue(ctx, oauth2.HTTPClient, o.issuer))
 	if err != nil {
 		return nil, tokenError(errors.Join(ctx.Err(), err))
 	}
-	s.token.Store(token)
+	o.token.Store(token)
 	return token, nil
 }
 
-func (s *service) normalizeURL() error {
+func (s *serviceEntry) loadFiles(dir string) error {
+	path := func(name string) string {
+		if name == "" || filepath.IsAbs(name) {
+			return name
+		}
+		return filepath.Join(dir, name)
+	}
+	roots, err := loadRoots(path(s.CAFile))
+	if err != nil {
+		return err
+	}
+	s.RootCAs = roots
+	if s.CertFile == "" && s.KeyFile == "" {
+		return nil
+	}
+	if s.CertFile == "" || s.KeyFile == "" {
+		return ErrServiceIdentity
+	}
+	cert, err := tls.LoadX509KeyPair(path(s.CertFile), path(s.KeyFile))
+	if err != nil {
+		return err
+	}
+	s.Certificate = &cert
+	return nil
+}
+
+func (s *ServiceCredentials) normalizeURL() error {
 	res, err := api.ParseServiceURL(s.URL)
 	if err != nil {
 		return err
@@ -190,8 +268,8 @@ func (s *service) normalizeURL() error {
 	return nil
 }
 
-func (s *service) newTransport(dir string) (http.RoundTripper, error) {
-	cfg, err := s.loadTLSConfig(dir)
+func (s *ServiceCredentials) newTransport() (http.RoundTripper, error) {
+	cfg, err := s.newTLSConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +301,7 @@ func (s *service) newTransport(dir string) (http.RoundTripper, error) {
 	}, nil
 }
 
-func (s *service) parseHeaders() (map[string]string, error) {
+func (s *ServiceCredentials) parseHeaders() (map[string]string, error) {
 	res := make(map[string]string, len(s.Headers))
 	for name, value := range s.Headers {
 		key := http.CanonicalHeaderKey(name)
@@ -241,41 +319,30 @@ func (s *service) parseHeaders() (map[string]string, error) {
 	return res, nil
 }
 
-func (s *service) loadTLSConfig(dir string) (*tls.Config, error) {
-	if (s.CertFile == "") != (s.KeyFile == "") ||
-		s.CertFile == "" && s.OAuth == nil && len(s.Headers) == 0 {
-		return nil, ErrServiceIdentity
+func (s *ServiceCredentials) newTLSConfig() (*tls.Config, error) {
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if s.RootCAs != nil {
+		cfg.RootCAs = s.RootCAs.Clone()
 	}
-	path := func(name string) string {
-		if name == "" || filepath.IsAbs(name) {
-			return name
+	if s.Certificate == nil {
+		if s.OAuth == nil && len(s.Headers) == 0 {
+			return nil, ErrServiceIdentity
 		}
-		return filepath.Join(dir, name)
-	}
-	roots, err := loadRoots(path(s.CAFile))
-	if err != nil {
-		return nil, err
-	}
-	cfg := &tls.Config{
-		MinVersion: tls.VersionTLS12,
-		RootCAs:    roots,
-	}
-	if s.CertFile == "" {
 		return cfg, nil
 	}
-	cert, err := tls.LoadX509KeyPair(path(s.CertFile), path(s.KeyFile))
+	cert, err := copyCertificate(s.Certificate)
 	if err != nil {
 		return nil, err
 	}
 	cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
-		return &cert, nil
+		return cert, nil
 	}
 	return cfg, nil
 }
 
 // An HTTPS proxy can request the certificate in its own handshake before the service does
-func (s *service) checkProxy() error {
-	if s.CertFile == "" {
+func (s *ServiceCredentials) checkProxy() error {
+	if s.Certificate == nil {
 		return nil
 	}
 	req, err := http.NewRequest(http.MethodGet, s.URL, nil)
@@ -289,7 +356,7 @@ func (s *service) checkProxy() error {
 	return nil
 }
 
-func (c *credentials) newTransport(base *http.Transport) (http.RoundTripper, error) {
+func (c *ClientCredentials) newTransport(base *http.Transport) (http.RoundTripper, error) {
 	_, err := api.ParseServiceURL(c.TokenURL)
 	if err != nil || c.ClientID == "" || c.ClientSecret == "" {
 		return nil, ErrServiceOAuth
@@ -305,9 +372,9 @@ func (c *credentials) newTransport(base *http.Transport) (http.RoundTripper, err
 		TokenURL:     c.TokenURL,
 		ClientID:     c.ClientID,
 		ClientSecret: c.ClientSecret,
-		Scopes:       c.Scopes,
+		Scopes:       slices.Clone(c.Scopes),
 	}
-	return &serviceTransport{
+	return &oauthTransport{
 		base:        base,
 		issuer:      client,
 		credentials: cfg,
@@ -328,6 +395,12 @@ func checkProxyAddress() error {
 		return ErrProxyAddress
 	}
 	return nil
+}
+
+func maskSigningError(err *error) {
+	if recover() != nil || *err != nil {
+		*err = ErrServiceSigning
+	}
 }
 
 // tokenError reports only fixed text, since OAuth, redirect and certificate errors can quote what
@@ -373,4 +446,35 @@ func loadRoots(path string) (*x509.CertPool, error) {
 		return nil, ErrServiceCA
 	}
 	return roots, nil
+}
+
+func copyCertificate(src *tls.Certificate) (*tls.Certificate, error) {
+	key, ok := src.PrivateKey.(crypto.Signer)
+	if !ok || len(src.Certificate) == 0 {
+		return nil, ErrServiceIdentity
+	}
+	chain := copyBytes(src.Certificate)
+	leaf, err := x509.ParseCertificate(chain[0])
+	if err != nil {
+		return nil, err
+	}
+	signer := certificateSigner{
+		Signer: key,
+		public: leaf.PublicKey,
+	}
+	return &tls.Certificate{
+		Certificate:                  chain,
+		PrivateKey:                   signer,
+		SupportedSignatureAlgorithms: slices.Clone(src.SupportedSignatureAlgorithms),
+		OCSPStaple:                   bytes.Clone(src.OCSPStaple),
+		SignedCertificateTimestamps:  copyBytes(src.SignedCertificateTimestamps),
+	}, nil
+}
+
+func copyBytes(src [][]byte) [][]byte {
+	res := make([][]byte, len(src))
+	for i, b := range src {
+		res[i] = bytes.Clone(b)
+	}
+	return res
 }

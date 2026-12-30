@@ -125,7 +125,10 @@ func (a *App) Shutdown() {
 func (a *App) startEngine() error {
 	timeout := time.Duration(a.cfg.Engine.StepTimeout) * time.Millisecond
 	callback := builtins.BaseCallbackURL(a.cfg.WebhookBaseURL)
-	client := builtins.NewHTTPClientWithServices(timeout, a.cfg.Services)
+	client, err := builtins.NewHTTPClientWithServices(timeout, a.cfg.Services)
+	if err != nil {
+		return err
+	}
 	steps := step.NewRegistry(builtins.All(client, callback).With(
 		step.Handlers{
 			api.StepTypeAgent: builtins.AgentWithClient(
