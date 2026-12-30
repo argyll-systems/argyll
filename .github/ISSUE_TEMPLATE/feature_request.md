@@ -8,16 +8,8 @@ assignees: ''
 
 ## Problem
 
-Describe the problem or use case this feature would address.
+Who runs into this, and where does Argyll fall short today?
 
-## Proposed Solution
+## Outcome
 
-A clear description of what you want to happen.
-
-## Alternatives Considered
-
-Any alternative solutions or features you've considered.
-
-## Additional Context
-
-Any other context, examples, or references.
+What would solving it look like?

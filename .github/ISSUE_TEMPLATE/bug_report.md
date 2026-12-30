@@ -6,31 +6,14 @@ labels: bug
 assignees: ''
 ---
 
-## Description
+## Problem
 
-A clear description of what the bug is.
+What happened, and what did you expect?
 
 ## Steps to Reproduce
 
 1.
-2.
-3.
-
-## Expected Behavior
-
-What you expected to happen.
-
-## Actual Behavior
-
-What actually happened.
 
 ## Environment
 
-- Argyll Version:
-- Go Version:
-- OS:
-- Deployment: (single-instance / multi-instance / docker-compose)
-
-## Additional Context
-
-Any other relevant information, logs, or screenshots.
+Argyll version, OS, and deployment (single-instance / multi-instance / docker-compose).
