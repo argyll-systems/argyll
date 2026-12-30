@@ -5,6 +5,10 @@
   --edge-gap-length: 4;
   --edge-dash-pattern: var(--edge-dash-length) var(--edge-gap-length);
   --edge-dash-period: calc(var(--edge-dash-length) + var(--edge-gap-length));
+  /* Keep dots nonzero so WebKit includes them in the stroke. */
+  --edge-dot-length: 0.01;
+  --edge-dot-pattern: var(--edge-dot-length)
+    calc(var(--edge-dash-period) / 2 - var(--edge-dot-length));
   --edge-flow-duration: 0.45s;
   --edge-settle-duration: 0.5s;
 }

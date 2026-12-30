@@ -128,18 +128,19 @@ describe("useEdgeCalculation", () => {
     expect(result.current).toEqual([]);
   });
 
-  test("applies dashed style to optional dependencies", () => {
+  test("draws optional edges with round dots", () => {
     const step1 = createStep("step1", [], [], ["out1"]);
     const step2 = createStep("step2", [], ["out1"], []);
 
     const { result } = renderHook(() => useEdgeCalculation([step1, step2]));
 
-    expect(result.current[0].style?.strokeDasharray).toBe(
-      "var(--edge-dash-pattern)"
-    );
+    expect(result.current[0].style).toMatchObject({
+      strokeDasharray: "var(--edge-dot-pattern)",
+      strokeLinecap: "round",
+    });
   });
 
-  test("does not apply dashed style to required dependencies", () => {
+  test("keeps required edges solid at rest", () => {
     const step1 = createStep("step1", [], [], ["out1"]);
     const step2 = createStep("step2", ["out1"], [], []);
 

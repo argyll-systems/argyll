@@ -102,9 +102,8 @@ const buildEdge = (
     style: {
       stroke: strokeColor,
       strokeWidth: STEP_LAYOUT.EDGE_WIDTH,
-      strokeDasharray: input.isOptional
-        ? "var(--edge-dash-pattern)"
-        : undefined,
+      strokeDasharray: input.isOptional ? "var(--edge-dot-pattern)" : undefined,
+      strokeLinecap: input.isOptional ? "round" : undefined,
     },
     markerEnd: {
       type: "arrow" as const,
