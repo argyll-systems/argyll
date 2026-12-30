@@ -10,7 +10,7 @@
   --edge-dot-pattern: var(--edge-dot-length)
     calc(var(--edge-dash-period) / 2 - var(--edge-dot-length));
   --edge-flow-duration: 0.45s;
-  --edge-settle-duration: 0.5s;
+  --edge-settle-duration: calc(2 * var(--edge-flow-duration));
 }
 
 /* Base Step Widget - Used across multiple components */
