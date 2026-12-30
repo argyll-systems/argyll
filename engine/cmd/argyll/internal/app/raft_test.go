@@ -98,18 +98,19 @@ func TestLoadRaftConfig(t *testing.T) {
 }
 
 func TestRaftStatus(t *testing.T) {
-	addr := availableAddress(t)
-	nid := "node-" + strconv.Itoa(availablePort(t))
+	port := availablePorts(t, 1)[0]
+	addr := loopbackAddress(port)
+	nid := "node-" + strconv.Itoa(port)
 	b, err := raft.Open(raft.DefaultConfig().With(raft.Config{
 		LocalID: nid,
 		Address: addr,
 		DataDir: t.TempDir(),
 		Servers: []raft.Server{{ID: nid, Address: addr}},
 	}))
-	assert.NoError(t, err)
-	if b != nil {
-		defer func() { _ = b.Close() }()
+	if !assert.NoError(t, err) {
+		return
 	}
+	defer func() { _ = b.Close() }()
 
 	st := app.NewRaftStatusProvider(b)()
 	if assert.Contains(t, st, "backend") {

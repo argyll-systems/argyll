@@ -96,19 +96,8 @@ func TestFollowerWriteStartup(t *testing.T) {
 	start(inits[1])
 	start(inits[2])
 
-	var nodes []*raftNode
 	st := newScriptStep()
-	for range len(inits) {
-		res := <-started
-		assert.NoError(t, res.err)
-
-		n := res.node
-		nodes = append(nodes, n)
-	}
-
-	t.Cleanup(func() {
-		closeRaftNodes(nodes)
-	})
+	nodes := collectRaftNodes(t, started, len(inits))
 
 	// A node can be up but unable to propose during staggered startup, so try the current followers
 	// in turn
@@ -154,17 +143,26 @@ func newRaftCluster(t *testing.T, n int) []*raftNode {
 		}(init)
 	}
 
-	nodes := make([]*raftNode, 0, len(inits))
-	for range len(inits) {
-		res := <-started
-		assert.NoError(t, res.err)
-		nodes = append(nodes, res.node)
-	}
+	return collectRaftNodes(t, started, len(inits))
+}
 
+func collectRaftNodes(t *testing.T, started <-chan raftBoot, n int) []*raftNode {
+	t.Helper()
+
+	nodes := make([]*raftNode, 0, n)
 	t.Cleanup(func() {
 		closeRaftNodes(nodes)
 	})
 
+	for range n {
+		res := <-started
+		if assert.NoError(t, res.err) {
+			nodes = append(nodes, res.node)
+		}
+	}
+	if len(nodes) != n {
+		t.Fatal("raft cluster did not start")
+	}
 	return nodes
 }
 
@@ -173,11 +171,11 @@ func newRaftInits(t *testing.T, n int) []*raftInit {
 
 	srvs := make([]raft.Server, 0, n)
 	inits := make([]*raftInit, 0, n)
-	for i := range n {
+	for i, port := range availablePorts(t, n) {
 		id := fmt.Sprintf("node-%d", i+1)
 		srvs = append(srvs, raft.Server{
 			ID:      id,
-			Address: availableAddress(t),
+			Address: loopbackAddress(port),
 		})
 		inits = append(inits, &raftInit{id: id})
 	}
@@ -242,7 +240,7 @@ func findFollower(t *testing.T, nodes []*raftNode) findFollowerRes {
 	t.Helper()
 
 	var leader *raftNode
-	assert.Eventually(t, func() bool {
+	if !assert.Eventually(t, func() bool {
 		for _, n := range nodes {
 			if n.backend.State() == raft.StateLeader {
 				leader = n
@@ -250,7 +248,9 @@ func findFollower(t *testing.T, nodes []*raftNode) findFollowerRes {
 			}
 		}
 		return false
-	}, 15*time.Second, 100*time.Millisecond)
+	}, 15*time.Second, 100*time.Millisecond) {
+		t.Fatal("no leader elected")
+	}
 
 	for _, n := range nodes {
 		if n.id != leader.id {

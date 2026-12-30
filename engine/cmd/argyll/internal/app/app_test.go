@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"strconv"
@@ -17,6 +18,12 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/engine"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/config"
+)
+
+const (
+	minTestPort     = 20000
+	maxTestPort     = 30000
+	maxPortAttempts = 100
 )
 
 func TestStartInvalidRaftConfig(t *testing.T) {
@@ -115,33 +122,37 @@ func TestRun(t *testing.T) {
 	}
 }
 
-func availablePort(t *testing.T) int {
+func availablePorts(t *testing.T, n int) []int {
 	t.Helper()
 
-	ln, err := net.Listen("tcp", "localhost:0")
-	assert.NoError(t, err)
-	defer func() { _ = ln.Close() }()
+	res := make([]int, 0, n)
+	for range maxPortAttempts {
+		port := minTestPort + rand.IntN(maxTestPort-minTestPort)
+		ln, err := net.Listen("tcp", ":"+strconv.Itoa(port))
+		if err != nil {
+			continue
+		}
+		defer func() { _ = ln.Close() }()
 
-	addr, ok := ln.Addr().(*net.TCPAddr)
-	assert.True(t, ok)
-	return addr.Port
+		res = append(res, port)
+		if len(res) == n {
+			return res
+		}
+	}
+	t.Fatal("no available ports")
+	return nil
 }
 
-func availableAddress(t *testing.T) string {
-	t.Helper()
-
-	ln, err := net.Listen("tcp", "localhost:0")
-	assert.NoError(t, err)
-	defer func() { _ = ln.Close() }()
-
-	return ln.Addr().String()
+func loopbackAddress(port int) string {
+	return net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 }
 
 func newRaftTestConfig(t *testing.T) app.Config {
 	t.Helper()
 
-	addr := availableAddress(t)
-	port := availablePort(t)
+	ports := availablePorts(t, 2)
+	addr := loopbackAddress(ports[0])
+	port := ports[1]
 	nid := "test-node-" + strconv.Itoa(port)
 
 	cfg := config.NewDefaultConfig()
