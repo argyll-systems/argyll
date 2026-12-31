@@ -110,7 +110,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
       - name: Install dependencies
         run: cd web && npm ci
       - name: Type check
@@ -197,7 +197,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Install Python SDK dependencies
         run: cd sdk/python && make install
@@ -223,6 +223,9 @@ jobs:
       - name: Run Python SDK tests with coverage
         run: cd sdk/python && make test-cov
 
+      - name: Normalize Python SDK coverage paths
+        run: cd sdk/python && sed -i "s|^SF:|SF:sdk/python/|" coverage.lcov
+
       - name: Run web tests with coverage
         run: cd web && npm run test:coverage
 
@@ -230,7 +233,7 @@ jobs:
         run: cd web && sed -i "s|^SF:|SF:web/|" coverage/lcov.info
 
       - name: Upload combined coverage to Qlty
-        uses: qltysh/qlty-action/coverage@v1
+        uses: qltysh/qlty-action/coverage@v2
         with:
           token: ${{ secrets.QLTY_COVERAGE_TOKEN }}
           strip-prefix: |
