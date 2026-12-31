@@ -30,33 +30,18 @@ describe("ManagerListItem", () => {
     expect(onClick).toHaveBeenCalled();
   });
 
-  test("scrolls to a highlighted row", () => {
-    const scrollIntoView = jest.fn();
-    HTMLElement.prototype.scrollIntoView = scrollIntoView;
-    const { rerender } = render(
-      <ManagerListItem name="Risk" onClick={jest.fn()} />
-    );
-    expect(screen.getByRole("button")).not.toHaveClass("highlighted");
-    expect(scrollIntoView).not.toHaveBeenCalled();
-
-    rerender(<ManagerListItem name="Risk" onClick={jest.fn()} isHighlighted />);
-    expect(screen.getByRole("button")).toHaveClass("highlighted");
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
-  });
-
-  test("scrolls to the first of several highlighted rows", () => {
-    const scrollIntoView = jest.fn();
-    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+  test("marks a highlighted row for autofocus", () => {
     render(
       <>
         <ManagerListItem name="Risk" onClick={jest.fn()} />
         <ManagerListItem name="Sales" onClick={jest.fn()} isHighlighted />
-        <ManagerListItem name="Tax" onClick={jest.fn()} isHighlighted />
       </>
     );
-    expect(scrollIntoView.mock.contexts).toEqual([
-      screen.getByRole("button", { name: /Sales/ }),
-    ]);
+    const [plain, highlighted] = screen.getAllByRole("button");
+    expect(plain).not.toHaveClass("highlighted");
+    expect(plain).not.toHaveAttribute("autofocus");
+    expect(highlighted).toHaveClass("highlighted");
+    expect(highlighted).toHaveAttribute("autofocus");
   });
 
   test("renders trailing content", () => {

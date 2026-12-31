@@ -11,9 +11,8 @@ export interface ManagerListItemProps {
   children?: React.ReactNode;
 }
 
-const scrollToFirst = (row: HTMLButtonElement | null) => {
-  const first = row?.parentElement?.querySelector("[data-highlighted]");
-  if (first === row) row?.scrollIntoView({ block: "nearest" });
+const markAutofocus = (row: HTMLButtonElement | null) => {
+  if (row) row.autofocus = true;
 };
 
 const ManagerListItem: React.FC<ManagerListItemProps> = ({
@@ -26,9 +25,9 @@ const ManagerListItem: React.FC<ManagerListItemProps> = ({
   children,
 }) => (
   <button
-    ref={isHighlighted ? scrollToFirst : undefined}
+    ref={isHighlighted ? markAutofocus : undefined}
     type="button"
-    data-highlighted={isHighlighted || undefined}
+    data-arrow-focus-item="true"
     className={[styles.item, isHighlighted && styles.highlighted, className]
       .filter(Boolean)
       .join(" ")}

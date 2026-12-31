@@ -1,4 +1,5 @@
 import React from "react";
+import ManagerList from "@/app/components/molecules/ManagerList";
 import ManagerListItem from "@/app/components/molecules/ManagerListItem";
 import Modal from "@/app/components/molecules/Modal";
 import { useT } from "@/app/i18n";
@@ -43,7 +44,7 @@ const SpaceManager: React.FC<SpaceManagerProps> = ({
       width={760}
       footer={<SpaceManagerFooter editor={editor} />}
     >
-      {isEditing ? (
+      {isEditing && (
         <div className={styles.editor}>
           <ol className={styles.stepper}>
             {EDITOR_STEPS.map((label, idx) => (
@@ -101,23 +102,23 @@ const SpaceManager: React.FC<SpaceManagerProps> = ({
 
           {error && <div className={styles.error}>{error}</div>}
         </div>
-      ) : (
-        <div className={styles.list}>
-          {editor.spaces.length === 0 && (
-            <div className={styles.empty}>{t("spaceManager.empty")}</div>
-          )}
-          {editor.spaces.map((space) => (
-            <ManagerListItem
-              key={space.id}
-              name={space.name}
-              id={space.id}
-              description={space.description}
-              isHighlighted={highlightedIds?.includes(space.id)}
-              onClick={() => editor.openEditor(space)}
-            />
-          ))}
-        </div>
       )}
+      <ManagerList
+        count={editor.spaces.length}
+        emptyLabel={t("spaceManager.empty")}
+        isHidden={isEditing}
+      >
+        {editor.spaces.map((space) => (
+          <ManagerListItem
+            key={space.id}
+            name={space.name}
+            id={space.id}
+            description={space.description}
+            isHighlighted={highlightedIds?.includes(space.id)}
+            onClick={() => editor.openEditor(space)}
+          />
+        ))}
+      </ManagerList>
     </Modal>
   );
 };

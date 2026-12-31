@@ -15,6 +15,7 @@ const previewHookState = {
   clearActiveSet: jest.fn(),
   highlightedStepIds: [] as string[],
   setHighlightedStepIds: jest.fn(),
+  cancelHighlight: jest.fn(),
   spaceId: null as string | null,
   setSpaceId: jest.fn(),
 };
@@ -77,6 +78,7 @@ jest.mock("@/app/contexts/UIContext", () => ({
     panelRef: { current: null },
     highlightedStepIds: previewHookState.highlightedStepIds,
     setHighlightedStepIds: previewHookState.setHighlightedStepIds,
+    cancelHighlight: previewHookState.cancelHighlight,
     spaceId: previewHookState.spaceId,
     setSpaceId: previewHookState.setSpaceId,
   }),
@@ -307,6 +309,18 @@ describe("OverviewDiagramView", () => {
     expect(
       screen.queryByText(t("overview.previewGoals", { count: 1 }))
     ).not.toBeInTheDocument();
+  });
+
+  it("clears highlighted Steps when a drag starts", () => {
+    render(
+      <DiagramSelectionProvider
+        value={{ goalSteps: [], setGoalSteps: jest.fn() }}
+      >
+        <OverviewDiagramView steps={[]} />
+      </DiagramSelectionProvider>
+    );
+    reactFlowMock.mock.calls[0][0].onNodeDragStart();
+    expect(previewHookState.cancelHighlight).toHaveBeenCalled();
   });
 
   it("re-enters the element under the pointer after a drag", () => {

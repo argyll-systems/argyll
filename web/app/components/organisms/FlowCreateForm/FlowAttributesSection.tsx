@@ -3,7 +3,7 @@ import { IconAttributes } from "@/utils/iconRegistry";
 import ScriptEditor from "@/app/components/molecules/ScriptEditor";
 import TextField from "@/app/components/molecules/TextField";
 import EditorModeToggle from "@/app/components/atoms/EditorModeToggle";
-import useArrowFocus from "@/app/hooks/useArrowFocus";
+import { handleArrowFocus } from "@/utils/arrowFocus";
 import { useT } from "@/app/i18n";
 import { useTheme } from "@/app/store/themeStore";
 import { FlowInputOption } from "@/utils/flowPlanAttributeOptions";
@@ -43,7 +43,6 @@ const FlowAttributesSection: React.FC<FlowAttributesSectionProps> = ({
 }) => {
   const t = useT();
   const theme = useTheme();
-  const handleArrowFocus = useArrowFocus();
 
   const rows = useFlowInputRows(
     flowInputOptions,
@@ -75,11 +74,11 @@ const FlowAttributesSection: React.FC<FlowAttributesSectionProps> = ({
                 {emptyAttributesLabel}
               </div>
             ) : (
-              <div className={styles.attributeTableScroll}>
-                <div
-                  className={styles.attributeList}
-                  onKeyDown={handleArrowFocus}
-                >
+              <div
+                className={styles.attributeTableScroll}
+                onKeyDown={handleArrowFocus}
+              >
+                <div className={styles.attributeList}>
                   {rows.map(({ option, value, Icon, className, label }) => {
                     return (
                       <div

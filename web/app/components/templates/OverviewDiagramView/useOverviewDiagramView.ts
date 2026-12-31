@@ -68,11 +68,13 @@ export const useOverviewDiagramView = (steps: Step[]) => {
     setHoveredPreviewAttribute,
     hoveredGoalSet,
     highlightedStepIds,
+    cancelHighlight,
   } = useUI();
   const handleNodeDragStart = React.useCallback(() => {
     hideTooltips();
     setHoveredPreviewAttribute(null);
-  }, [setHoveredPreviewAttribute]);
+    cancelHighlight();
+  }, [setHoveredPreviewAttribute, cancelHighlight]);
   const handleNodeDragStop = React.useCallback((e: MouseEvent | TouchEvent) => {
     const point = "changedTouches" in e ? e.changedTouches[0] : e;
     document

@@ -28,7 +28,7 @@ function mockManager(name: string) {
     return isOpen ? (
       <button onClick={onClose}>
         {name} open{at ? ` at ${at}` : ""}
-        {highlighted ? ` with ${highlighted.join(" and ")}` : ""}
+        {highlighted?.length ? ` with ${highlighted.join(" and ")}` : ""}
       </button>
     ) : null;
   };
@@ -144,10 +144,10 @@ describe("CatalogMenu", () => {
     expect(screen.getByText(opened)).toBeInTheDocument();
   });
 
-  test("a click clears highlighted rows", () => {
-    show("feed", ["rates", "fees"]);
-    fireEvent.click(document.body);
-    expect(screen.getByText("Feeds open")).toBeInTheDocument();
+  test("an arrow key clears highlighted rows", () => {
+    show("schema", ["amount", "order"]);
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    expect(screen.getByText("Schemas open")).toBeInTheDocument();
   });
 
   test.each([

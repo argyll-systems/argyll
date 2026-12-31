@@ -1,4 +1,5 @@
 import React from "react";
+import ManagerList from "@/app/components/molecules/ManagerList";
 import ManagerListItem from "@/app/components/molecules/ManagerListItem";
 import Modal from "@/app/components/molecules/Modal";
 import TagList from "@/app/components/molecules/TagList";
@@ -57,7 +58,6 @@ const SchemaManagerFooter: React.FC<SchemaManagerFooterProps> = ({
     return (
       <>
         <button
-          autoFocus
           type="button"
           className={styles.buttonPrimary}
           onClick={() => editor.openEditor()}
@@ -118,25 +118,28 @@ const SchemaManager: React.FC<SchemaManagerProps> = ({
       width={760}
       footer={<SchemaManagerFooter editor={editor} />}
     >
-      <div className={isEditing ? styles.editor : styles.list}>
-        {isEditing ? (
+      {isEditing && (
+        <div className={styles.editor}>
           <SchemaManagerForm editor={editor} />
-        ) : schemas.length === 0 ? (
-          <div className={styles.empty}>{t("schemaManager.empty")}</div>
-        ) : (
-          schemas.map((schema) => (
-            <ManagerListItem
-              key={schema.name}
-              name={schema.name}
-              id={schemaDescription(schema.schema)}
-              description={stepLine(t, schemaSteps(steps, schema.name))}
-              isHighlighted={highlightedNames?.includes(schema.name)}
-              onClick={() => editor.openEditor(schema)}
-            />
-          ))
-        )}
-        {error && <div className={styles.error}>{error}</div>}
-      </div>
+          {error && <div className={styles.error}>{error}</div>}
+        </div>
+      )}
+      <ManagerList
+        count={schemas.length}
+        emptyLabel={t("schemaManager.empty")}
+        isHidden={isEditing}
+      >
+        {schemas.map((schema) => (
+          <ManagerListItem
+            key={schema.name}
+            name={schema.name}
+            id={schemaDescription(schema.schema)}
+            description={stepLine(t, schemaSteps(steps, schema.name))}
+            isHighlighted={highlightedNames?.includes(schema.name)}
+            onClick={() => editor.openEditor(schema)}
+          />
+        ))}
+      </ManagerList>
     </Modal>
   );
 };

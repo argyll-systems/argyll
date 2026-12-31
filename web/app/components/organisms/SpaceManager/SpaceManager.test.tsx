@@ -673,12 +673,7 @@ describe("SpaceManager", () => {
 
     expect(
       screen.getByRole("button", { name: "Risk (risk) Risk steps" })
-    ).toBeInTheDocument();
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: t("spaceManager.new") })
-      ).toHaveFocus()
-    );
+    ).toHaveFocus();
     expect(
       screen.queryByRole("button", { name: t("spaceManager.back") })
     ).not.toBeInTheDocument();

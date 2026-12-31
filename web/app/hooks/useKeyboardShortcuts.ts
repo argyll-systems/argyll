@@ -1,4 +1,5 @@
 import { useEffect, useCallback } from "react";
+import { isTextField } from "@/utils/domUtils";
 
 export interface KeyboardShortcut {
   key: string;
@@ -58,11 +59,7 @@ export const useKeyboardShortcuts = (
       if (document.querySelector('[data-ui-overlay="modal"]')) return;
       const shortcutsBlocked =
         document.querySelector("[data-ui-overlay]") !== null;
-      const activeElement = document.activeElement;
-      const isInputFocused =
-        activeElement?.tagName === "INPUT" ||
-        activeElement?.tagName === "TEXTAREA" ||
-        activeElement?.getAttribute("contenteditable") === "true";
+      const isInputFocused = isTextField(document.activeElement);
 
       for (const shortcut of shortcuts) {
         if (modifiersMatch(event, shortcut)) {

@@ -1,11 +1,3 @@
-.list {
-  composes: list from "@/app/styles/components/manager.module.css";
-}
-
-.empty {
-  composes: empty from "@/app/styles/components/manager.module.css";
-}
-
 .editor {
   composes: editor from "@/app/styles/components/manager.module.css";
 }

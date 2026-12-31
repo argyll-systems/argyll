@@ -1,9 +1,9 @@
 import React from "react";
 import { useUI } from "@/app/contexts/UIContext";
 import { useAnchoredList } from "@/app/hooks/useAnchoredList";
-import { useCancelHighlight } from "@/app/hooks/useCancelHighlight";
 import { useChatAction } from "@/app/hooks/useChatAction";
 import useDropdown from "@/app/hooks/useDropdown";
+import { useHighlight } from "@/app/hooks/useHighlight";
 import { useSpaces } from "@/app/store/flowStore";
 import { IconFeed, IconSchema, IconSpace } from "@/utils/iconRegistry";
 
@@ -12,7 +12,6 @@ export type CatalogManager = "spaces" | "feeds" | "schemas";
 interface CatalogTarget {
   manager: CatalogManager;
   id?: string;
-  highlightedIds?: string[];
 }
 
 export const CATALOG_ITEMS = [
@@ -26,8 +25,10 @@ export const useCatalogMenu = () => {
   const { spaceId, setSpaceId } = useUI();
   const [target, setTarget] = React.useState<CatalogTarget | null>(null);
   const [serial, setSerial] = React.useState(0);
-  const openManager = (next: CatalogTarget) => {
+  const { highlightedIds, setHighlightedIds } = useHighlight();
+  const openManager = (next: CatalogTarget, highlighted: string[] = []) => {
     setTarget(next);
+    setHighlightedIds(highlighted);
     setSerial((prev) => prev + 1);
   };
   const dropdown = useDropdown([...CATALOG_ITEMS], "", (value) =>
@@ -35,17 +36,9 @@ export const useCatalogMenu = () => {
   );
 
   const showIn = (manager: CatalogManager, ids: string[]) =>
-    openManager(
-      ids.length > 1
-        ? { manager, highlightedIds: ids }
-        : { manager, id: ids[0] }
-    );
-
-  const cancelHighlight = React.useCallback(
-    () => setTarget((prev) => prev && { ...prev, highlightedIds: undefined }),
-    []
-  );
-  useCancelHighlight(!!target?.highlightedIds, cancelHighlight);
+    ids.length > 1
+      ? openManager({ manager }, ids)
+      : openManager({ manager, id: ids[0] });
 
   useChatAction({
     space: (ids) => {
@@ -76,6 +69,7 @@ export const useCatalogMenu = () => {
     ...dropdown,
     listRef,
     target,
+    highlightedIds,
     serial,
     selectManager: selectValue,
     closeManager,

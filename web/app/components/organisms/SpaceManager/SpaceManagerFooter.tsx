@@ -34,7 +34,6 @@ const SpaceManagerFooter: React.FC<SpaceManagerFooterProps> = ({ editor }) => {
     return (
       <>
         <button
-          autoFocus
           type="button"
           className={styles.buttonPrimary}
           onClick={() => openEditor()}

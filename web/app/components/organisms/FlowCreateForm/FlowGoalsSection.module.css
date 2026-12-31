@@ -75,6 +75,7 @@
 .sidebarList {
   height: 100%;
   padding-bottom: var(--spacing-3xl);
+  scroll-padding-block: var(--spacing-3xl);
   box-sizing: border-box;
   overflow-y: auto;
   scrollbar-width: none;

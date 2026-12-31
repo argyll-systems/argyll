@@ -19,6 +19,7 @@ const CatalogMenu: React.FC = () => {
     handleKeyDown,
     listRef,
     target,
+    highlightedIds,
     serial,
     selectManager,
     closeManager,
@@ -72,7 +73,7 @@ const CatalogMenu: React.FC = () => {
           key={serial}
           isOpen
           onClose={closeManager}
-          highlightedIds={target.highlightedIds}
+          highlightedIds={highlightedIds}
         />
       )}
       {target?.manager === "feeds" && (
@@ -81,7 +82,7 @@ const CatalogMenu: React.FC = () => {
           isOpen
           onClose={closeManager}
           feedId={target.id}
-          highlightedIds={target.highlightedIds}
+          highlightedIds={highlightedIds}
         />
       )}
       {target?.manager === "schemas" && (
@@ -90,7 +91,7 @@ const CatalogMenu: React.FC = () => {
           isOpen
           onClose={closeManager}
           schemaName={target.id}
-          highlightedNames={target.highlightedIds}
+          highlightedNames={highlightedIds}
         />
       )}
     </>

@@ -8,7 +8,7 @@ import {
   IconStepTypeFlow,
 } from "@/utils/iconRegistry";
 import StepTypeLabel from "@/app/components/atoms/StepTypeLabel";
-import useArrowFocus from "@/app/hooks/useArrowFocus";
+import { handleArrowFocus } from "@/utils/arrowFocus";
 import { useT } from "@/app/i18n";
 import { useLocale } from "@/app/store/i18nStore";
 import styles from "./FlowGoalsSection.module.css";
@@ -48,7 +48,6 @@ const FlowGoalsSection: React.FC<FlowGoalsSectionProps> = ({
 }) => {
   const t = useT();
   const locale = useLocale();
-  const handleArrowFocus = useArrowFocus();
   const {
     setShiftHeld,
     activeSet,

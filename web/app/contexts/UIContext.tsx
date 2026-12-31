@@ -8,7 +8,7 @@ import React, {
   useState,
 } from "react";
 import { GoalSets } from "@/app/api";
-import { useCancelHighlight } from "@/app/hooks/useCancelHighlight";
+import { useHighlight } from "@/app/hooks/useHighlight";
 import { usePlanPreview } from "@/app/hooks/usePlanPreview";
 import {
   useSelectedSpaceId,
@@ -30,6 +30,7 @@ interface UIContextType extends ReturnType<typeof usePlanPreview> {
   setGoalSteps: (goals: GoalSets) => void;
   highlightedStepIds: string[];
   setHighlightedStepIds: (stepIds: string[]) => void;
+  cancelHighlight: () => void;
   spaceId: string | null;
   setSpaceId: (spaceId: string | null) => void;
   flowInit: Record<string, any>;
@@ -49,7 +50,11 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
   >(null);
   const [goalSteps, setGoalStepsState] = useState<GoalSets>([]);
   const [hoveredGoalSet, setHoveredGoalSet] = useState<number | null>(null);
-  const [highlightedStepIds, setHighlightedStepIds] = useState<string[]>([]);
+  const {
+    highlightedIds: highlightedStepIds,
+    setHighlightedIds: setHighlightedStepIds,
+    cancelHighlight,
+  } = useHighlight();
   const [flowInit, setFlowInit] = useState<Record<string, any>>({});
   const spaceId = useSelectedSpaceId();
   const selectSpace = useSetSelectedSpaceId();
@@ -60,26 +65,24 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
   const { previewPlan, updatePreviewPlan, clearPreviewPlan } =
     usePlanPreview(spaceId);
   const previousSpaceIdsRef = useRef(new Set(spaces.map((space) => space.id)));
-  const setGoalSteps = useCallback((goals: GoalSets) => {
-    setGoalStepsState(goals);
-    setHoveredGoalSet(null);
-    setHighlightedStepIds([]);
-  }, []);
-
-  const cancelHighlight = useCallback(() => setHighlightedStepIds([]), []);
-  useCancelHighlight(highlightedStepIds.length > 0, cancelHighlight);
+  const setGoalSteps = useCallback(
+    (goals: GoalSets) => {
+      setGoalStepsState(goals);
+      setHoveredGoalSet(null);
+      cancelHighlight();
+    },
+    [cancelHighlight]
+  );
 
   const setSpaceId = useCallback(
     (nextSpaceId: string | null) => {
       clearPreviewPlan();
       selectSpace(nextSpaceId);
-      setGoalStepsState([]);
-      setHoveredGoalSet(null);
-      setHighlightedStepIds([]);
+      setGoalSteps([]);
       setFocusedPreviewAttribute(null);
       setHoveredPreviewAttribute(null);
     },
-    [clearPreviewPlan, selectSpace]
+    [clearPreviewPlan, selectSpace, setGoalSteps]
   );
 
   // Clear a selected Space when it disappears, but allow a new selection to
@@ -111,6 +114,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
       setGoalSteps,
       highlightedStepIds,
       setHighlightedStepIds,
+      cancelHighlight,
       spaceId,
       setSpaceId,
       flowInit,
@@ -127,6 +131,8 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
       clearPreviewPlan,
       setGoalSteps,
       highlightedStepIds,
+      setHighlightedStepIds,
+      cancelHighlight,
       spaceId,
       setSpaceId,
       flowInit,

@@ -1,4 +1,5 @@
 import React from "react";
+import ManagerList from "@/app/components/molecules/ManagerList";
 import ManagerListItem from "@/app/components/molecules/ManagerListItem";
 import Modal from "@/app/components/molecules/Modal";
 import ValuePreview from "@/app/components/molecules/ValuePreview";
@@ -35,7 +36,6 @@ const FeedManagerFooter: React.FC<FeedManagerFooterProps> = ({ editor }) => {
     return (
       <>
         <button
-          autoFocus
           type="button"
           className={styles.buttonPrimary}
           onClick={() => editor.openEditor()}
@@ -88,6 +88,7 @@ const FeedManager: React.FC<FeedManagerProps> = ({
   const editor = useFeedEditor(onClose, feedId);
   const { editingId, error, feeds, isEditing } = editor;
   const watchedFeeds = useWatchedFeeds();
+  const errorLine = error && <div className={styles.error}>{error}</div>;
 
   return (
     <Modal
@@ -97,44 +98,48 @@ const FeedManager: React.FC<FeedManagerProps> = ({
       width={760}
       footer={<FeedManagerFooter editor={editor} />}
     >
-      <div className={isEditing ? styles.editor : styles.list}>
-        {isEditing ? (
+      {isEditing && (
+        <div className={styles.editor}>
           <FeedManagerForm editor={editor} />
-        ) : feeds.length === 0 ? (
-          <div className={styles.empty}>{t("feedManager.empty")}</div>
-        ) : (
-          <div className={feedStyles.table}>
-            <div className={feedStyles.header}>
-              <span className={styles.label}>{t("feedManager.nameLabel")}</span>
-              <span className={styles.label}>
-                {t("feedManager.currentValueLabel")}
-              </span>
-            </div>
-            {feeds.map((feed) => (
-              <ManagerListItem
-                key={feed.id}
-                name={feed.name}
-                id={feed.id}
-                description={feed.description}
-                className={feedStyles.row}
-                isHighlighted={highlightedIds?.includes(feed.id)}
-                onClick={() => editor.openEditor(feed)}
-              >
-                {feed.id in watchedFeeds ? (
-                  <ValuePreview
-                    title={t("feedManager.currentValueLabel")}
-                    value={watchedFeeds[feed.id].value}
-                    icon={<IconFeed />}
-                  />
-                ) : (
-                  <span />
-                )}
-              </ManagerListItem>
-            ))}
+          {errorLine}
+        </div>
+      )}
+      <ManagerList
+        count={feeds.length}
+        emptyLabel={t("feedManager.empty")}
+        isHidden={isEditing}
+      >
+        <div className={feedStyles.table}>
+          <div className={feedStyles.header}>
+            <span className={styles.label}>{t("feedManager.nameLabel")}</span>
+            <span className={styles.label}>
+              {t("feedManager.currentValueLabel")}
+            </span>
           </div>
-        )}
-        {error && <div className={styles.error}>{error}</div>}
-      </div>
+          {feeds.map((feed) => (
+            <ManagerListItem
+              key={feed.id}
+              name={feed.name}
+              id={feed.id}
+              description={feed.description}
+              className={feedStyles.row}
+              isHighlighted={highlightedIds?.includes(feed.id)}
+              onClick={() => editor.openEditor(feed)}
+            >
+              {feed.id in watchedFeeds ? (
+                <ValuePreview
+                  title={t("feedManager.currentValueLabel")}
+                  value={watchedFeeds[feed.id].value}
+                  icon={<IconFeed />}
+                />
+              ) : (
+                <span />
+              )}
+            </ManagerListItem>
+          ))}
+        </div>
+        {errorLine}
+      </ManagerList>
     </Modal>
   );
 };
