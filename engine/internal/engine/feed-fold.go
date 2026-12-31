@@ -83,8 +83,8 @@ func (tx *flowTx) foldSettledFeeds() error {
 	return nil
 }
 
-// foldFlowStepMetrics folds a finished Flow Step's Metrics once every child Flow it started has
-// deactivated, since only then has every child reported its usage
+// foldFlowStepMetrics folds a finished Flow Step's Metrics once every Flow beneath it has
+// deactivated, since only then has every descendant reported its usage
 func (tx *flowTx) foldFlowStepMetrics(sid api.StepID) error {
 	fl := tx.Value()
 	if fl.Plan == nil || len(fl.Plan.Feeds) == 0 {
@@ -95,14 +95,14 @@ func (tx *flowTx) foldFlowStepMetrics(sid api.StepID) error {
 	if !ok {
 		return nil
 	}
-	done, err := tx.childrenDeactivated(sid, ex.WorkItems)
+	done, err := tx.descendantsDeactivated(sid)
 	if err != nil || !done {
 		return err
 	}
 	return tx.foldFeeds(sid, tx.stepMetrics(fl.Plan.Steps[sid], outcome))
 }
 
-func (tx *flowTx) foldParentStepMetrics() error {
+func (tx *flowTx) foldAncestorStepMetrics() error {
 	fl := tx.Value()
 	target := &parentWork{}
 	ok, err := parentMeta(&fl, target)
@@ -110,27 +110,51 @@ func (tx *flowTx) foldParentStepMetrics() error {
 		return err
 	}
 	_, err = tx.flowTx(target.fs.FlowID, func(parentTx *flowTx) error {
-		return parentTx.foldFlowStepMetrics(target.fs.StepID)
+		if err := parentTx.foldFlowStepMetrics(target.fs.StepID); err != nil {
+			return err
+		}
+		if parentTx.Value().DeactivatedAt.IsZero() {
+			return nil
+		}
+		return parentTx.foldAncestorStepMetrics()
 	})
 	return err
 }
 
-func (tx *flowTx) childrenDeactivated(sid api.StepID, items api.WorkItems) (bool, error) {
+func (tx *flowTx) descendantsDeactivated(sid api.StepID) (bool, error) {
 	fs := api.FlowStep{
 		FlowID: tx.flowID,
 		StepID: sid,
 	}
-	for tkn := range items {
-		child, err := tx.flowTx(childFlowID(fs, tkn), func(*flowTx) error {
-			return nil
+	for tkn := range tx.Value().Executions[sid].WorkItems {
+		var done bool
+		_, err := tx.flowTx(childFlowID(fs, tkn), func(child *flowTx) error {
+			var err error
+			done, err = child.treeDeactivated()
+			return err
 		})
-		if err != nil {
+		if err != nil || !done {
 			return false, err
 		}
-		if child.ID == "" || !child.DeactivatedAt.IsZero() {
+	}
+	return true, nil
+}
+
+func (tx *flowTx) treeDeactivated() (bool, error) {
+	fl := tx.Value()
+	if fl.ID == "" {
+		return true, nil
+	}
+	if fl.DeactivatedAt.IsZero() {
+		return false, nil
+	}
+	for sid, st := range fl.Plan.Steps {
+		if st.Type != api.StepTypeFlow {
 			continue
 		}
-		return false, nil
+		if done, err := tx.descendantsDeactivated(sid); err != nil || !done {
+			return false, err
+		}
 	}
 	return true, nil
 }

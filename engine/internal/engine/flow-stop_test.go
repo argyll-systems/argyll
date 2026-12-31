@@ -3,6 +3,8 @@ package engine_test
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -20,13 +22,31 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
-type parentWriteBackend struct {
-	timebox.Backend
-	beforeAppend func(timebox.AppendRequest) error
-}
+type (
+	parentWriteBackend struct {
+		timebox.Backend
+		beforeAppend func(timebox.AppendRequest) error
+	}
+
+	barrierBackend struct {
+		timebox.Backend
+		release chan struct{}
+		writers []timebox.AggregateID
+		commits []commitAttempt
+		pending int
+		mu      sync.Mutex
+	}
+
+	commitAttempt struct {
+		err    error
+		writes []timebox.AggregateID
+		reads  []timebox.AggregateID
+	}
+)
 
 var (
-	ErrParentWrite = errors.New("parent write unavailable")
+	ErrParentWrite   = errors.New("parent write unavailable")
+	ErrCommitBarrier = errors.New("timeout waiting for competing commits")
 
 	errLeafDeclined = errors.New("agent declined: unsure")
 )
@@ -782,6 +802,245 @@ func TestFlowStepMetricsFoldAfterChildDeactivates(t *testing.T) {
 	})
 }
 
+func TestLateUsageFolds(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		nested []api.StepID
+		finish func(*helpers.TestEngineEnv, api.WorkStartedEvent, api.Usage) error
+	}{
+		{
+			name:   "failure",
+			nested: []api.StepID{"outer", "inner"},
+			finish: failLeaf,
+		},
+		{
+			name:   "success",
+			nested: []api.StepID{"outer", "inner"},
+			finish: completeLeaf,
+		},
+		{
+			name:   "retry",
+			nested: []api.StepID{"outer", "inner"},
+			finish: retryLeaf,
+		},
+		{
+			name:   "deeper nesting",
+			nested: []api.StepID{"outer", "middle", "inner"},
+			finish: failLeaf,
+		},
+		{
+			name:   "restart",
+			nested: []api.StepID{"outer", "inner"},
+			finish: func(
+				env *helpers.TestEngineEnv, work api.WorkStartedEvent, usage api.Usage,
+			) error {
+				restartEngine(env)
+				return failLeaf(env, work, usage)
+			},
+		},
+		{
+			name:   "transaction retry",
+			nested: []api.StepID{"outer", "inner"},
+			finish: func(
+				env *helpers.TestEngineEnv, work api.WorkStartedEvent, usage api.Usage,
+			) error {
+				env.ConflictOnNextAppend(work.FlowID)
+				err := failLeaf(env, work, usage)
+				testify.True(env.T, env.ConflictFired())
+				return err
+			},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+				testify.NoError(t, env.Engine.Start())
+				testify.NoError(t, env.Engine.RegisterStep(newAsyncLeafStep("leaf")))
+				testify.NoError(t, env.Engine.RegisterStep(newAsyncLeafStep("leaf-slow")))
+				registerSpendFlows(env, []api.StepID{"leaf", "leaf-slow"}, tt.nested...)
+
+				works := startLeafWork(t, env, "late", "outer")
+				slow := works["leaf-slow"]
+				testify.NoError(t, failLeaf(env, works["leaf"], api.Usage{"input_tokens": 3}))
+				fl, err := env.Engine.GetFlowState("late")
+				testify.NoError(t, err)
+				testify.Equal(t, api.FlowFailed, fl.Status)
+				testify.False(t, fl.DeactivatedAt.IsZero())
+				testify.Equal(t, map[string]any{}, feedTotal(t, env))
+
+				testify.NoError(t, tt.finish(env, slow, api.Usage{"input_tokens": 4}))
+				want := map[string]any{}
+				for _, sid := range tt.nested {
+					want[string(sid)] = map[string]any{
+						"count":  1.0,
+						"tokens": 7.0,
+					}
+				}
+				testify.EqualValues(t, want, feedTotal(t, env))
+				grandchild, err := env.Engine.GetFlowState(slow.FlowID)
+				testify.NoError(t, err)
+				testify.False(t, grandchild.DeactivatedAt.IsZero())
+
+				restartEngine(env)
+				testify.NoError(t, env.Engine.RecoverFlow(slow.FlowID))
+				testify.EqualValues(t, want, feedTotal(t, env))
+			})
+		})
+	}
+}
+
+func TestSiblingUsageFolds(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		testify.NoError(t, env.Engine.Start())
+		testify.NoError(t, env.Engine.RegisterStep(newAsyncLeafStep("leaf")))
+		testify.NoError(t, env.Engine.RegisterStep(newAsyncLeafStep("leaf-slow")))
+		registerSpendFlows(env, []api.StepID{"leaf", "leaf-slow"}, "outer", "inner")
+		slow := failSiblingLeaves(env, "siblings", 1, 2, 3)
+		testify.Len(t, slow, 3)
+		settleTogether(env, slow, api.Usage{"input_tokens": 4})
+		want := map[string]any{
+			"outer": map[string]any{
+				"count":  1.0,
+				"tokens": 21.0,
+			},
+			"inner": map[string]any{
+				"count":  3.0,
+				"tokens": 21.0,
+			},
+		}
+		testify.EqualValues(t, want, feedTotal(t, env))
+	})
+}
+
+func TestSiblingReadConflict(t *testing.T) {
+	backend := &barrierBackend{Backend: memory.Open()}
+	helpers.WithTestBackend(t, backend, func(env *helpers.TestEngineEnv) {
+		testify.NoError(t, env.Engine.Start())
+		testify.NoError(t, env.Engine.RegisterStep(newAsyncLeafStep("leaf")))
+		testify.NoError(t, env.Engine.RegisterStep(newAsyncLeafStep("leaf-slow")))
+		inner := newSubFlowStep("inner", "leaf", "leaf-slow")
+		testify.NoError(t, env.Engine.RegisterStep(inner))
+		registerSpendFlows(env, []api.StepID{"inner"}, "outer")
+		slow := failSiblingLeaves(env, "siblings", 1, 2)
+		if !testify.Len(t, slow, 2) {
+			return
+		}
+		first := events.FlowKey(slow[0].FlowID)
+		second := events.FlowKey(slow[1].FlowID)
+		siblings := map[timebox.AggregateID]timebox.AggregateID{
+			first:  second,
+			second: first,
+		}
+		backend.arm(first, second)
+		settleTogether(env, slow, nil)
+
+		if !testify.Len(t, backend.commits, 3) {
+			return
+		}
+		var writers []timebox.AggregateID
+		var retried timebox.AggregateID
+		for _, commit := range backend.commits[:2] {
+			if !testify.Len(t, commit.writes, 1) {
+				return
+			}
+			writer := commit.writes[0]
+			writers = append(writers, writer)
+			testify.Contains(t, commit.reads, siblings[writer])
+			if commit.err == nil {
+				continue
+			}
+			retried = writer
+			var conflict *timebox.VersionConflictError
+			if testify.ErrorAs(t, commit.err, &conflict) {
+				testify.Equal(t, siblings[writer], conflict.ID)
+			}
+		}
+		testify.ElementsMatch(t, []timebox.AggregateID{first, second}, writers)
+		retry := backend.commits[2]
+		testify.NoError(t, retry.err)
+		testify.Len(t, retry.writes, 2)
+		testify.Contains(t, retry.writes, retried)
+		testify.True(t, slices.ContainsFunc(retry.writes, events.IsFeedEventID))
+
+		want := map[string]any{
+			"outer": map[string]any{
+				"count":  1.0,
+				"tokens": 6.0,
+			},
+		}
+		testify.EqualValues(t, want, feedTotal(t, env))
+		for _, work := range slow {
+			fl, err := env.Engine.GetFlowState(work.FlowID)
+			testify.NoError(t, err)
+			testify.False(t, fl.DeactivatedAt.IsZero())
+			fl, err = env.Engine.GetFlowState(metaFlowID(fl.Metadata))
+			testify.NoError(t, err)
+			testify.False(t, fl.DeactivatedAt.IsZero())
+		}
+
+		restartEngine(env)
+		for _, work := range slow {
+			testify.NoError(t, env.Engine.RecoverFlow(work.FlowID))
+		}
+		testify.NoError(t, env.Engine.RecoverFlow("siblings"))
+		testify.EqualValues(t, want, feedTotal(t, env))
+	})
+}
+
+func TestCompletedUsageFolds(t *testing.T) {
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		testify.NoError(t, env.Engine.Start())
+		slow := newAsyncLeafStep("leaf-slow")
+		slow.WorkConfig = &api.WorkConfig{Parallelism: 2}
+		slow.Attributes = api.AttributeSpecs{
+			"item":   newForEachSpec(),
+			"result": {Role: api.RoleOutput},
+		}
+		leaf := newAsyncLeafStep("leaf")
+		leaf.Attributes = api.AttributeSpecs{
+			"result": {
+				Role:     api.RoleOptional,
+				Optional: &api.OptionalConfig{Deadline: api.Minute},
+			},
+		}
+		itemA := helpers.NewScriptStep("item-a", helpers.Lua("return {item = 1}"), "item")
+		itemB := helpers.NewScriptStep("item-b", helpers.Lua("return {item = 2}"), "item")
+		testify.NoError(t, env.Engine.RegisterSteps(itemA, itemB, slow, leaf))
+		registerSpendFlows(env, []api.StepID{leaf.ID}, "outer", "inner")
+
+		err := env.Engine.StartFlow(api.CreateFlowRequest{
+			ID:    "completed",
+			Goals: api.Goals{Steps: []api.StepID{"outer"}},
+		})
+		testify.NoError(t, err)
+		parallel := leafWork(env, "completed")
+		if !testify.Len(t, parallel, 2) {
+			return
+		}
+		testify.NoError(t, failLeaf(env, parallel[0], api.Usage{"input_tokens": 3}))
+		for _, work := range leafWork(env, "completed") {
+			if work.StepID == leaf.ID {
+				testify.NoError(t, completeLeaf(env, work, nil))
+			}
+		}
+		fl, err := env.Engine.GetFlowState("completed")
+		testify.NoError(t, err)
+		testify.Equal(t, api.FlowCompleted, fl.Status)
+		testify.False(t, fl.DeactivatedAt.IsZero())
+		testify.Equal(t, map[string]any{}, feedTotal(t, env))
+
+		testify.NoError(t, completeLeaf(env, parallel[1], api.Usage{"input_tokens": 4}))
+		spend := map[string]any{
+			"count":  1.0,
+			"tokens": 7.0,
+		}
+		want := map[string]any{
+			"outer": spend,
+			"inner": spend,
+		}
+		testify.EqualValues(t, want, feedTotal(t, env))
+	})
+}
+
 // Append runs the parent write check before committing the batch
 func (b *parentWriteBackend) Append(reqs ...timebox.AppendRequest) error {
 	for _, req := range reqs {
@@ -790,6 +1049,57 @@ func (b *parentWriteBackend) Append(reqs ...timebox.AppendRequest) error {
 		}
 	}
 	return b.Backend.Append(reqs...)
+}
+
+func (b *barrierBackend) Append(reqs ...timebox.AppendRequest) error {
+	var res commitAttempt
+	for _, req := range reqs {
+		if len(req.Events) == 0 {
+			res.reads = append(res.reads, req.ID)
+			continue
+		}
+		res.writes = append(res.writes, req.ID)
+	}
+	if !slices.ContainsFunc(res.writes, b.contends) {
+		return b.Backend.Append(reqs...)
+	}
+	if err := b.await(); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	res.err = b.Backend.Append(reqs...)
+	b.commits = append(b.commits, res)
+	return res.err
+}
+
+func (b *barrierBackend) arm(ids ...timebox.AggregateID) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.release = make(chan struct{})
+	b.writers = ids
+	b.pending = len(ids)
+}
+
+func (b *barrierBackend) contends(id timebox.AggregateID) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Contains(b.writers, id)
+}
+
+func (b *barrierBackend) await() error {
+	b.mu.Lock()
+	b.pending--
+	if b.pending == 0 {
+		close(b.release)
+	}
+	b.mu.Unlock()
+	select {
+	case <-b.release:
+		return nil
+	case <-time.After(wait.DefaultTimeout):
+		return ErrCommitBarrier
+	}
 }
 
 func metaFlowID(meta api.Metadata) api.FlowID {
@@ -857,6 +1167,114 @@ func completeLeaf(env *helpers.TestEngineEnv, work api.WorkStartedEvent, usage a
 
 func failLeaf(env *helpers.TestEngineEnv, work api.WorkStartedEvent, usage api.Usage) error {
 	return env.Engine.FailWork(leafStep(work), work.Token, errLeafDeclined, usage)
+}
+
+func retryLeaf(env *helpers.TestEngineEnv, work api.WorkStartedEvent, usage api.Usage) error {
+	return env.Engine.RetryWork(leafStep(work), work.Token, errLeafDeclined, usage)
+}
+
+func leafWork(env *helpers.TestEngineEnv, fid api.FlowID) []api.WorkStartedEvent {
+	env.T.Helper()
+	fl, err := env.Engine.GetFlowState(fid)
+	testify.NoError(env.T, err)
+	var res []api.WorkStartedEvent
+	for sid, ex := range fl.Executions {
+		for tkn := range ex.WorkItems {
+			if isLeaf(sid) {
+				res = append(res, api.WorkStartedEvent{
+					FlowID: fid,
+					StepID: sid,
+					Token:  tkn,
+				})
+				continue
+			}
+			if fl.Plan.Steps[sid].Type == api.StepTypeFlow {
+				child := api.FlowID(fmt.Sprintf("%s:%s:%s", fid, sid, tkn))
+				res = append(res, leafWork(env, child)...)
+			}
+		}
+	}
+	return res
+}
+
+func registerSpendFlows(env *helpers.TestEngineEnv, goals []api.StepID, nested ...api.StepID) {
+	env.T.Helper()
+	for _, sid := range slices.Backward(nested) {
+		st := newSubFlowStep(sid, goals...)
+		st.Attributes = api.AttributeSpecs{"spend": metricSpec("work.usage")}
+		testify.NoError(env.T, env.Engine.RegisterStep(st))
+		goals = []api.StepID{sid}
+	}
+	fold := helpers.ArgEx(`{
+		...feed,
+		[spend.step]: {
+			count: (feed?.[spend.step]?.count ?? 0) + 1,
+			tokens: (feed?.[spend.step]?.tokens ?? 0) + spend.value.input_tokens,
+		},
+	}`)
+	testify.NoError(env.T, env.Engine.RegisterFeed(newMetricFeed("spend", "{}", fold)))
+}
+
+func failSiblingLeaves(
+	env *helpers.TestEngineEnv, fid api.FlowID, items ...any,
+) []api.WorkStartedEvent {
+	env.T.Helper()
+	outer := newSubFlowStep("outer", "inner")
+	outer.WorkConfig = &api.WorkConfig{Parallelism: len(items)}
+	outer.Attributes = api.AttributeSpecs{
+		"spend": metricSpec("work.usage"),
+		"item":  newForEachSpec(),
+	}
+	testify.NoError(env.T, env.Engine.UpdateStep(outer))
+	err := env.Engine.StartFlow(api.CreateFlowRequest{
+		ID:    fid,
+		Goals: api.Goals{Steps: []api.StepID{outer.ID}},
+		Init:  api.InitArgs{"item": items},
+	})
+	testify.NoError(env.T, err)
+	var slow []api.WorkStartedEvent
+	for _, work := range leafWork(env, fid) {
+		if work.StepID == "leaf-slow" {
+			slow = append(slow, work)
+			continue
+		}
+		testify.NoError(env.T, failLeaf(env, work, api.Usage{"input_tokens": 3}))
+	}
+	fl, err := env.Engine.GetFlowState(fid)
+	testify.NoError(env.T, err)
+	testify.False(env.T, fl.DeactivatedAt.IsZero())
+	testify.Equal(env.T, map[string]any{}, feedTotal(env.T, env))
+	return slow
+}
+
+func settleTogether(env *helpers.TestEngineEnv, works []api.WorkStartedEvent, usage api.Usage) {
+	env.T.Helper()
+	var wg sync.WaitGroup
+	for _, work := range works {
+		wg.Go(func() {
+			testify.NoError(env.T, failLeaf(env, work, usage))
+		})
+	}
+	wg.Wait()
+}
+
+func restartEngine(env *helpers.TestEngineEnv) {
+	env.T.Helper()
+	testify.NoError(env.T, env.Engine.Stop())
+	eng, err := env.NewEngineInstance()
+	testify.NoError(env.T, err)
+	env.Engine = eng
+	testify.NoError(env.T, eng.Start())
+}
+
+func newForEachSpec() *api.AttributeSpec {
+	return &api.AttributeSpec{
+		Role: api.RoleRequired,
+		Required: &api.RequiredConfig{
+			Collect: api.InputCollectAll,
+			ForEach: true,
+		},
+	}
 }
 
 func leafStep(work api.WorkStartedEvent) api.FlowStep {

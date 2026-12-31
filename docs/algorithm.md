@@ -644,8 +644,10 @@ Source: [flow-stop.go](../engine/internal/engine/flow-stop.go).
 
 ```text
 FAIL_ABANDONED_WORK():
-    FOR each PENDING or NOT_COMPLETED work item whose step or flow is terminal:
-        EMIT work_failed("execution no longer active")
+    FOR each step, skipping nonterminal steps while flow is nonterminal:
+        FOR each PENDING or NOT_COMPLETED work item of step:
+            EMIT work_failed("execution no longer active")
+        IF step is ACTIVE and an item failed above: CHECK_STEP_COMPLETION(step)
 
 CHECK_TERMINAL():
     FAIL_ABANDONED_WORK()
@@ -666,11 +668,13 @@ MAYBE_DEACTIVATE():
     COMPLETE_PARENT_WORK(this flow)
     IF any work item is PENDING, ACTIVE, COMP_PENDING, or COMPENSATING: RETURN
     IF any SUCCEEDED item still requires compensation: RETURN
+    IF COMPLETE_PARENT_WORK deactivated the parent, and with it this flow: RETURN
     IF this flow has a parent that has not deactivated, and the parent item is not
         FAILED, COMPENSATED, or COMP_FAILED: RETURN
     EMIT flow_deactivated
     FOLD_SETTLED_FEEDS()
-    IF this flow has a parent: FOLD_FLOW_STEP_METRICS(parent step)
+    FOR each ancestor step, from the parent step up, through the first flow still to deactivate:
+        FOLD_FLOW_STEP_METRICS(ancestor step)
     FOR each child flow: MAYBE_DEACTIVATE(child)
 ```
 
@@ -705,7 +709,7 @@ FOLD_SETTLED_FEEDS():
         FOLD_FEEDS(step, COLLECT_STEP_OUTPUTS over its SUCCEEDED and COMP_FAILED items)
 
 FOLD_FLOW_STEP_METRICS(step):
-    IF step is COMPLETED or FAILED and every child flow it started has deactivated:
+    IF step is COMPLETED or FAILED and every flow beneath it has deactivated:
         FOLD_FEEDS(step, STEP_METRICS(step, its outcome))
 
 DELIVER_METRICS(step, outcome):
@@ -730,7 +734,7 @@ STEP_METRICS(step, outcome):
 
 Folds are permanent. A Feed folds accepted outputs independently of downstream use. Standard and memoized Steps fold outputs at completion. Completed Steps with compensated handling fold outputs at deactivation for work that remains in effect, including work whose compensation failed. A failed Fold preserves the current value and the Flow continues. Contributions apply in commit order, which can differ from Step completion order, so a Fold suits Feeds best when its result is independent of that order.
 
-A Metric Attribute is a producer like an output, and its Selector is an Argyll Expression. Outputs come from completed Steps, while Metrics come from completed Steps, Steps whose work failed, and Steps a Predicate or Match gate skipped at runtime. A Step can therefore handle another's failure or skip by reading its Metrics. A nested-flow Step folds its Metrics after its children deactivate, since a child can still report usage after the Step settles.
+A Metric Attribute is a producer like an output, and its Selector is an Argyll Expression. Outputs come from completed Steps, while Metrics come from completed Steps, Steps whose work failed, and Steps a Predicate or Match gate skipped at runtime. A Step can therefore handle another's failure or skip by reading its Metrics. A nested-flow Step folds its Metrics once, as soon as it has finished and every Flow beneath it has deactivated, since any descendant can still report usage after the Step settles. A Step that started no child Flow meets that condition when it settles.
 
 ## Compensation
 

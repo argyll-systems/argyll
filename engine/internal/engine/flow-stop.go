@@ -86,6 +86,7 @@ func (tx *flowTx) failAbandonedWork() error {
 		if !policy.FlowTerminal(fl.Status) && !policy.StepTerminal(ex.Status) {
 			continue
 		}
+		abandoned := false
 		for tkn, work := range ex.WorkItems {
 			if !policy.WorkClaimableForRetry(work.Status) {
 				continue
@@ -94,6 +95,13 @@ func (tx *flowTx) failAbandonedWork() error {
 			if err != nil {
 				return err
 			}
+			abandoned = true
+		}
+		if !abandoned || !policy.StepActive(ex.Status) {
+			continue
+		}
+		if _, err := tx.checkStepCompletion(sid); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -119,7 +127,7 @@ func (tx *flowTx) deactivate(parent api.FlowState) error {
 	); err != nil {
 		return err
 	}
-	if err := call.Perform(tx.foldSettledFeeds, tx.foldParentStepMetrics); err != nil {
+	if err := call.Perform(tx.foldSettledFeeds, tx.foldAncestorStepMetrics); err != nil {
 		return err
 	}
 	return tx.releaseChildFlows()

@@ -1,7 +1,10 @@
 package tests
 
 import (
+	"encoding/json"
+	"net/http"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,6 +18,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/engine"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/config"
+	"github.com/argyll-systems/argyll/engine/pkg/step/builtins"
 )
 
 type run struct {
@@ -495,6 +499,7 @@ func TestTerminalRetry(t *testing.T) {
 	assert.NoError(t, r.environment.Engine.RecoverFlow(r.flowID))
 	r.undo("a")
 	r.check("b", api.WorkFailed)
+	assert.Equal(t, api.StepFailed, r.step("b").Status)
 	assert.Equal(t, api.FlowFailed, r.state().Status)
 	deactivated := r.state().DeactivatedAt
 	assert.False(t, deactivated.IsZero())
@@ -502,7 +507,187 @@ func TestTerminalRetry(t *testing.T) {
 	err := r.environment.Engine.CompleteWork(fs, token, api.Args{"y": "late"}, nil)
 	assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
 	r.check("b", api.WorkFailed)
+	assert.Equal(t, api.StepFailed, r.step("b").Status)
 	assert.Equal(t, deactivated, r.state().DeactivatedAt)
+}
+
+func TestTerminalPendingRetry(t *testing.T) {
+	r := start(t, goals("b", "g"), nil, service("b"), service("g"))
+	fs, token := r.item("b")
+	assert.NoError(t, r.environment.Engine.RetryWork(fs, token, assert.AnError, nil))
+	r.check("b", api.WorkPending)
+	r.fail("g")
+	r.check("b", api.WorkFailed)
+	assert.Equal(t, api.StepFailed, r.step("b").Status)
+	assert.Equal(t, api.FlowFailed, r.state().Status)
+	r.deactivated()
+}
+
+func TestTerminalParallel(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		handling api.Handling
+		problem  *api.ProblemDetails
+		status   api.WorkStatus
+		err      error
+	}{
+		{
+			name:     "compensated success",
+			handling: api.HandlingCompensated,
+			status:   api.WorkCompensating,
+		},
+		{
+			name:     "compensated retry",
+			handling: api.HandlingCompensated,
+			problem:  &api.ProblemDetails{Status: http.StatusServiceUnavailable},
+			status:   api.WorkFailed,
+		},
+		{
+			name:     "compensated failure",
+			handling: api.HandlingCompensated,
+			problem:  &api.ProblemDetails{Status: http.StatusUnprocessableEntity},
+			status:   api.WorkFailed,
+		},
+		{
+			name:     "standard success",
+			handling: api.HandlingStandard,
+			status:   api.WorkSucceeded,
+			err:      builtins.ErrCallbackRejected,
+		},
+		{
+			name:     "standard retry",
+			handling: api.HandlingStandard,
+			problem:  &api.ProblemDetails{Status: http.StatusServiceUnavailable},
+			status:   api.WorkFailed,
+		},
+		{
+			name:     "standard failure",
+			handling: api.HandlingStandard,
+			problem:  &api.ProblemDetails{Status: http.StatusUnprocessableEntity},
+			status:   api.WorkFailed,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := service("b", "y")
+			if tt.handling == api.HandlingCompensated {
+				b = provider("b", "y")
+			}
+			b.WorkConfig = &api.WorkConfig{Parallelism: parallelItems}
+			b.Attributes["x"] = &api.AttributeSpec{Role: api.RoleRequired}
+			b.Attributes["items"] = &api.AttributeSpec{
+				Role: api.RoleRequired,
+				Required: &api.RequiredConfig{
+					Collect: api.InputCollectAll,
+					ForEach: true,
+				},
+			}
+			b.Attributes["result"] = &api.AttributeSpec{
+				Role: api.RoleMetric,
+				Metric: &api.MetricConfig{
+					Selector: helpers.ArgEx("{ok: succeeded, cost: work.usage.cost}"),
+				},
+			}
+			r := prepare(t, provider("a", "x"), b, service("g"))
+			err := r.environment.Engine.RegisterFeed(&api.Feed{
+				ID:         "results",
+				Name:       "Results",
+				Seed:       "[]",
+				Fold:       helpers.ArgEx("[...feed, result.value]"),
+				Attributes: api.Slice[api.Name]{"result"},
+			})
+			assert.NoError(t, err)
+			urls := make(chan string, parallelItems)
+			r.environment.MockClient.SetInvoke("b",
+				func(_ *api.Step, _ api.Args, md api.Metadata) (api.Args, error) {
+					url, _ := md[api.MetaWebhookURL].(string)
+					urls <- url
+					return nil, nil
+				},
+			)
+			r.begin(goals("b", "g"), api.InitArgs{"items": {"one", "two"}})
+			r.complete("a", api.Args{"x": "a"})
+			fs := api.FlowStep{
+				FlowID: r.flowID,
+				StepID: "b",
+			}
+			waiting, waitingSecret := callback(t, urls)
+			late, secret := callback(t, urls)
+			assert.NoError(t,
+				r.environment.Engine.RetryWork(fs, waiting, assert.AnError, api.Usage{"cost": 3}))
+			assert.Equal(t, api.WorkPending, r.step("b").WorkItems[waiting].Status)
+
+			r.fail("g")
+			assert.Equal(t, api.FlowFailed, r.state().Status)
+			assert.True(t, r.state().DeactivatedAt.IsZero())
+			assert.Equal(t, api.WorkFailed, r.step("b").WorkItems[waiting].Status)
+			assert.Equal(t, api.WorkActive, r.step("b").WorkItems[late].Status)
+			assert.Equal(t, api.StepFailed, r.step("b").Status)
+			failure := []any{
+				map[string]any{
+					"ok":   false,
+					"cost": 3.0,
+				},
+			}
+			assert.EqualValues(t, failure, r.feed("results"))
+			abandoned := &builtins.CallbackRequest{
+				FlowStep: fs,
+				Token:    waiting,
+				Action:   api.ActionInvoke,
+				Secret:   waitingSecret,
+				Outputs:  api.Args{"y": "abandoned"},
+				Usage:    api.Usage{"cost": 10},
+			}
+			reject := func() {
+				t.Helper()
+				err := builtins.Callback(r.environment.Engine, abandoned)
+				assert.ErrorIs(t, err, builtins.ErrCallbackRejected)
+				ex := r.step("b")
+				assert.Equal(t, api.StepFailed, ex.Status)
+				assert.Equal(t, api.WorkFailed, ex.WorkItems[waiting].Status)
+				assert.Equal(t, api.Usage{"cost": 3}, ex.WorkItems[waiting].Usage)
+				assert.False(t, r.compensated("b", waiting))
+				assert.Equal(t, 1, r.stepFailures("b"))
+				assert.EqualValues(t, failure, r.feed("results"))
+			}
+			reject()
+			r.restart()
+			reject()
+			assert.Equal(t, api.WorkActive, r.step("b").WorkItems[late].Status)
+			r.check("a", api.WorkSucceeded)
+
+			req := &builtins.CallbackRequest{
+				FlowStep: fs,
+				Token:    late,
+				Action:   api.ActionInvoke,
+				Secret:   secret,
+				Problem:  tt.problem,
+				Usage:    api.Usage{"cost": 4},
+			}
+			if tt.problem == nil {
+				req.Outputs = api.Args{"y": "late"}
+			}
+			assert.ErrorIs(t, builtins.Callback(r.environment.Engine, req), tt.err)
+			r.restart()
+			assert.ErrorIs(t, builtins.Callback(r.environment.Engine, req), tt.err)
+			reject()
+			item := r.step("b").WorkItems[late]
+			assert.Equal(t, tt.status, item.Status)
+			assert.Equal(t, api.Usage{"cost": 4}, item.Usage)
+			assert.Equal(t, tt.status == api.WorkCompensating, r.compensated("b", late))
+
+			if tt.status == api.WorkCompensating {
+				r.check("a", api.WorkSucceeded)
+				assert.True(t, r.state().DeactivatedAt.IsZero())
+				assert.NoError(t, r.environment.Engine.CompleteCompensation(fs, late))
+			}
+			r.undo("a")
+			r.deactivated()
+			r.restart()
+			reject()
+			assert.Equal(t, api.FlowFailed, r.state().Status)
+			r.deactivated()
+		})
+	}
 }
 
 func TestTerminalOrder(t *testing.T) {
@@ -520,7 +705,7 @@ func TestTerminalOrder(t *testing.T) {
 	r.check("a", api.WorkSucceeded)
 	r.undo("b")
 	r.undo("a")
-	assert.False(t, r.state().DeactivatedAt.IsZero())
+	r.deactivated()
 }
 
 func TestFallbackUsage(t *testing.T) {
@@ -705,7 +890,7 @@ func TestNoneUsage(t *testing.T) {
 		assert.Equal(t, api.StepFailed, r.step("goal").Status)
 		r.undo("a")
 		assert.Equal(t, api.FlowFailed, r.state().Status)
-		assert.False(t, r.state().DeactivatedAt.IsZero())
+		r.deactivated()
 	})
 	t.Run("expiry does not establish absence", func(t *testing.T) {
 		g := optional("goal", "x", api.InputCollectNone)
@@ -792,12 +977,81 @@ func (r *run) undo(sid api.StepID) {
 
 func (r *run) settled() {
 	r.test.Helper()
+	assert.Equal(r.test, api.FlowCompleted, r.state().Status)
+	r.deactivated()
+}
+
+func (r *run) deactivated() {
+	r.test.Helper()
 	fl := r.state()
-	assert.Equal(r.test, api.FlowCompleted, fl.Status)
 	assert.False(r.test, fl.DeactivatedAt.IsZero())
+	for _, ex := range fl.Executions {
+		assert.NotEqual(r.test, api.StepActive, ex.Status)
+	}
+}
+
+func (r *run) begin(targets api.Goals, init api.InitArgs) {
+	r.test.Helper()
+	err := r.environment.Engine.StartFlow(api.CreateFlowRequest{
+		ID:    r.flowID,
+		Goals: targets,
+		Init:  init,
+	})
+	assert.NoError(r.test, err)
+}
+
+func (r *run) stepFailures(sid api.StepID) int {
+	r.test.Helper()
+	var n int
+	for _, ev := range r.events[api.StepFailedEvent](api.EventTypeStepFailed) {
+		if ev.StepID == sid {
+			n++
+		}
+	}
+	return n
+}
+
+func (r *run) compensated(sid api.StepID, tkn api.Token) bool {
+	r.test.Helper()
+	for _, ev := range r.events[api.CompStartedEvent](api.EventTypeCompStarted) {
+		if ev.StepID == sid && ev.Token == tkn {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *run) events[T any](typ api.EventType) []T {
+	r.test.Helper()
+	evs, err := r.environment.Engine.GetFlowEvents(r.flowID)
+	assert.NoError(r.test, err)
+	var res []T
+	for _, ev := range evs {
+		if api.EventType(ev.Type) != typ {
+			continue
+		}
+		var data T
+		assert.NoError(r.test, json.Unmarshal(ev.Data, &data))
+		res = append(res, data)
+	}
+	return res
+}
+
+func (r *run) feed(id api.FeedID) any {
+	r.test.Helper()
+	res, err := r.environment.Engine.GetFeed(id)
+	assert.NoError(r.test, err)
+	return res.State.Value
 }
 
 func start(t *testing.T, targets api.Goals, init api.InitArgs, steps ...*api.Step) *run {
+	t.Helper()
+	r := prepare(t, steps...)
+	r.begin(targets, init)
+	return r
+}
+
+func prepare(t *testing.T, steps ...*api.Step) *run {
 	t.Helper()
 	elapsed := &atomic.Int64{}
 	base := time.Now().UTC()
@@ -808,18 +1062,25 @@ func start(t *testing.T, targets api.Goals, init api.InitArgs, steps ...*api.Ste
 	})
 	t.Cleanup(env.Cleanup)
 	assert.NoError(t, env.Engine.RegisterSteps(steps...))
-	r := &run{
+	return &run{
 		test:        t,
 		environment: env,
 		flowID:      "usage",
 		elapsed:     elapsed,
 	}
-	assert.NoError(t, r.environment.Engine.StartFlow(api.CreateFlowRequest{
-		ID:    r.flowID,
-		Goals: targets,
-		Init:  init,
-	}))
-	return r
+}
+
+func callback(t *testing.T, urls <-chan string) (api.Token, string) {
+	t.Helper()
+	select {
+	case url := <-urls:
+		path, secret, ok := strings.Cut(url, "/invoke/")
+		assert.True(t, ok)
+		return api.Token(path[strings.LastIndexByte(path, '/')+1:]), secret
+	case <-time.After(wait.DefaultTimeout):
+		t.Fatal("timeout waiting for invocation")
+		return "", ""
+	}
 }
 
 func goals(ids ...api.StepID) api.Goals {
