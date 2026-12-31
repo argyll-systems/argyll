@@ -3,6 +3,7 @@ module github.com/argyll-systems/argyll/mcp
 go 1.27.4
 
 require (
+	github.com/argyll-systems/argex v0.2.1-0.20261214133930-7d0715a3c6cb
 	github.com/argyll-systems/argyll/engine v0.0.0-20261214084029-22126abc77d5
 	github.com/getkin/kin-openapi v0.153.0
 	github.com/google/jsonschema-go v0.4.3
@@ -14,7 +15,9 @@ require (
 
 require (
 	github.com/BurntSushi/toml v1.6.0 // indirect
-	github.com/argyll-systems/argex v0.2.1-0.20261214133930-7d0715a3c6cb // indirect
+	github.com/Shopify/go-lua v0.0.0-20261007132305-3f823f845ff9 // indirect
+	github.com/argyll-systems/lru v0.1.0 // indirect
+	github.com/argyll-systems/timebox v0.6.0 // indirect
 	github.com/coreos/go-oidc/v3 v3.21.0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/go-openapi/jsonpointer v1.0.3 // indirect

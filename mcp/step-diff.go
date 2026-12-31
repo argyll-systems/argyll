@@ -298,6 +298,9 @@ func proposedSteps(steps []map[string]any) ([]map[string]any, error) {
 		if seen.Contains(id) {
 			return nil, fmt.Errorf("%w: %s", ErrDuplicateStepID, id)
 		}
+		if err := checkMatchPlacement(st); err != nil {
+			return nil, fmt.Errorf("%w: steps[%d]", err, i)
+		}
 		seen.Add(id)
 	}
 	return steps, nil

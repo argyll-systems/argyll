@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -18,6 +19,7 @@ type Server struct {
 	client    *http.Client
 	baseURL   string
 	flowIDSeq atomic.Uint64
+	editing   sync.Map
 }
 
 const (

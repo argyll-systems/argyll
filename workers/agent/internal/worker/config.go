@@ -54,10 +54,11 @@ type (
 
 	// Capabilities describes a model's availability, effort options, and API endpoint
 	Capabilities struct {
-		Efforts    []api.Effort `json:"efforts,omitempty"`
-		Hidden     bool         `json:"hidden,omitempty"`
-		Endpoint   string       `json:"endpoint,omitempty"`
-		TypedTools bool         `json:"typed_tools,omitempty"`
+		Efforts      []api.Effort `json:"efforts,omitempty"`
+		Hidden       bool         `json:"hidden,omitempty"`
+		Orchestrator bool         `json:"orchestrator,omitempty"`
+		Endpoint     string       `json:"endpoint,omitempty"`
+		TypedTools   bool         `json:"typed_tools,omitempty"`
 	}
 
 	// ModelKey identifies a model by its provider and model ID

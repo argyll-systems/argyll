@@ -4,6 +4,26 @@ Read `/engine/api` for the full registration contract. Use `agent_capabilities` 
 
 ## Wiring Steps
 
+First find the information a Step needs. `find_attribute` locates Attributes and nested fields and lists the Steps that produce them.
+
+Then create the Step with the tool for its type:
+
+- `create_agent_step` for judgment or unstructured text. Ask the user which provider and model to use unless they named one.
+- `create_script_step` for deterministic calculations.
+- `create_service_step` to call an existing HTTP endpoint.
+- `create_flow_step` to run existing Steps as a child Flow.
+- `clone_step` to copy an existing Step.
+
+These tools check the wiring before writing. All but `clone_step` take a name and schema for each output and register new Schemas. List an input in `external_inputs` only when the caller is meant to provide it.
+
+To run an existing Step only when an output passes a comparison, use `gate_step`. If a new Agent Step produces that output, pass the comparison as `gate` to `create_agent_step` instead. Try sample values with `test_condition`.
+
+To preview an Agent Step and its gate without writing, call `validate_proposal` with the creation fields under `agent`, the comparison under `gate`, and `space_id` at the top level.
+
+To change an existing Step, use `connect_steps` to wire an input to another Step's output, `configure_retry` for retry settings, and `set_fallback` for a Flow Step's alternative Goals. Before removing a Step, check `assess_impact`.
+
+To explain behavior, use `explain_plan` for why a Step is or isn't selected and `explain_failure` for what went wrong in a Flow.
+
 The planner works backwards from Goal Steps. An input connects to upstream outputs by exact Attribute name. A required input with no provider needs an external value in `init`. Before adding one, inspect existing outputs and their Schemas (`list_schemas` or `get_schema`). When an existing output contains the information in a nested field, consume that Attribute and read the field in the Step. A Mapping can rename or transform an input for invocation while keeping its upstream Attribute name.
 
 Schemas apply across all Spaces. Before `register_step`, `update_step` or `apply_proposed_steps`, check `list_schemas` and use `list_steps` across the whole catalog to find every producer and consumer of proposed Attribute names, including untyped ones. Reuse compatible Schemas. If a name means something different elsewhere, choose a distinct name and use it consistently in the new wiring. If compatibility is unclear, resolve the business meaning before changing a shared contract. Leave existing Schemas and unrelated untyped Attributes alone unless the user asks to change them.

@@ -68,7 +68,7 @@ func (w *Worker) converse(
 	ctx context.Context, req *api.AgentRequest, usage api.Usage,
 ) (api.Args, error) {
 	cfg := req.Step.Agent
-	box, err := openToolbox(ctx, cfg.MCP, w.cfg.Servers)
+	box, err := openToolbox(ctx, cfg.MCP, w.cfg.Servers, true)
 	if err != nil {
 		return nil, err
 	}

@@ -131,6 +131,10 @@ func Refresh(args RefreshArgs) error {
 	if err != nil {
 		return err
 	}
+	for key, c := range publishedCaps {
+		c.Orchestrator = caps[key].Orchestrator
+		publishedCaps[key] = c
+	}
 	pricesPath := filepath.Join(args.Dir, "model-prices.json")
 	prices, err := catalog.ReadTable[worker.Price](pricesPath)
 	if err != nil {

@@ -25,7 +25,11 @@ jest.mock("@/app/store/flowStore", () => ({
 jest.mock("@/app/hooks/useAgentCapabilities", () => ({
   useAgentCapabilities: jest.fn(() => ({
     providers: [
-      { provider: "anthropic", models: [{ id: "claude" }], mcp: [] },
+      {
+        provider: "anthropic",
+        models: [{ id: "claude", orchestrator: true }, { id: "claude-small" }],
+        mcp: [],
+      },
       { provider: "openai", models: [{ id: "gpt" }], mcp: [] },
     ],
   })),
@@ -86,6 +90,20 @@ describe("ChatBox", () => {
       model: "claude",
     });
     expect(screen.getByLabelText(t("chat.placeholder"))).toBeEnabled();
+  });
+
+  test("offers only orchestrator models", () => {
+    useChatStore.setState({ provider: "anthropic", model: "claude-small" });
+    render(<ChatBox />);
+    expect(screen.getByLabelText(t("chat.placeholder"))).toBeDisabled();
+
+    const offered = () =>
+      screen.getAllByRole("option").map((option) => option.textContent);
+    fireEvent.click(screen.getByLabelText(t("chat.provider")));
+    expect(offered()).toEqual(["anthropic"]);
+    fireEvent.click(screen.getByRole("option"));
+    fireEvent.click(screen.getByLabelText(t("chat.model")));
+    expect(offered()).toEqual(["claude"]);
   });
 
   test("sends a message and shows the reply", async () => {

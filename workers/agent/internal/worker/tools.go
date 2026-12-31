@@ -26,6 +26,7 @@ type (
 		routes       map[string]route
 		specs        []ToolSpec
 		instructions []string
+		qualified    bool
 	}
 
 	route struct {
@@ -85,7 +86,10 @@ func (b *toolbox) addServer(
 		if sel.Tools != nil && !slices.Contains(sel.Tools, t.Name) {
 			continue
 		}
-		name := sel.Server + toolSeparator + t.Name
+		name := t.Name
+		if b.qualified {
+			name = sel.Server + toolSeparator + t.Name
+		}
 		if b.has(name) {
 			return fmt.Errorf("%w: %q", ErrDuplicateTool, name)
 		}
@@ -135,9 +139,12 @@ func (b *toolbox) close() {
 }
 
 func openToolbox(
-	ctx context.Context, selections []api.MCPServer, servers map[string]MCPServer,
+	ctx context.Context, selections []api.MCPServer, servers map[string]MCPServer, qualified bool,
 ) (*toolbox, error) {
-	box := &toolbox{routes: map[string]route{}}
+	box := &toolbox{
+		routes:    map[string]route{},
+		qualified: qualified,
+	}
 	for _, sel := range selections {
 		if err := box.addServer(ctx, sel, servers); err != nil {
 			box.close()

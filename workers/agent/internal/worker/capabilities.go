@@ -99,8 +99,8 @@ func (w *Worker) discoverCapabilities(ctx context.Context) (*api.AgentCapabiliti
 	}, len(failures) == 0
 }
 
-// listedModels applies the configured capabilities: hidden models are left out, and configured
-// effort levels replace the provider's
+// listedModels applies the configured capabilities: hidden models are left out, configured effort
+// levels replace the provider's, and orchestrators are marked
 func (w *Worker) listedModels(provider api.ProviderID, models []api.AgentModel) []api.AgentModel {
 	res := make([]api.AgentModel, 0, len(models))
 	for _, m := range models {
@@ -114,6 +114,7 @@ func (w *Worker) listedModels(provider api.ProviderID, models []api.AgentModel) 
 		if len(caps.Efforts) > 0 {
 			m.Efforts = caps.Efforts
 		}
+		m.Orchestrator = m.Orchestrator || caps.Orchestrator
 		res = append(res, m)
 	}
 	return res

@@ -92,8 +92,8 @@ func (s *suite) testUnsupportedEffort(t *testing.T) {
 	assert.Nil(t, model.request(0))
 }
 
-// testCapabilityOverride lists models as the configured capabilities describe them: hidden
-// models are left out and configured efforts replace the provider's
+// testCapabilityOverride lists models as the configured capabilities describe them: hidden models
+// are left out, configured efforts replace the provider's, and orchestrators are marked
 func (s *suite) testCapabilityOverride(t *testing.T) {
 	models := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", api.JSONContentType)
@@ -116,8 +116,12 @@ func (s *suite) testCapabilityOverride(t *testing.T) {
 		}
 		switch {
 		case i == 0:
-			caps[key] = worker.Capabilities{Efforts: []api.Effort{"xhigh"}}
+			caps[key] = worker.Capabilities{
+				Efforts:      []api.Effort{"xhigh"},
+				Orchestrator: true,
+			}
 			m.Efforts = []api.Effort{"xhigh"}
+			m.Orchestrator = true
 		case i == len(s.h.Models)-1:
 			caps[key] = worker.Capabilities{Hidden: true}
 			continue

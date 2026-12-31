@@ -20,7 +20,7 @@ import (
 )
 
 const modelCapabilities = `{
-	"bedrock/anthropic.claude-test":{"efforts":["low","high"]},
+	"bedrock/anthropic.claude-test":{"efforts":["low","high"],"orchestrator":true},
 	"bedrock/amazon.nova-test":{"efforts":["low","high"]},
 	"bedrock/openai.test":{"efforts":["low","high"]},
 	"bedrock/other.test":{"efforts":["high"]},
@@ -156,9 +156,9 @@ func TestProfiles(t *testing.T) {
 	models, err := p.Models(t.Context(), bedrock.Name)
 	assert.NoError(t, err)
 	assert.Equal(t, []api.AgentModel{
-		{ID: "anthropic.claude-test", Efforts: []api.Effort{"low", "high"}},
+		{ID: "anthropic.claude-test", Efforts: []api.Effort{"low", "high"}, Orchestrator: true},
 		{ID: "new.text"},
-		{ID: "valid", Efforts: []api.Effort{"low", "high"}},
+		{ID: "valid", Efforts: []api.Effort{"low", "high"}, Orchestrator: true},
 	}, models)
 	// A text model the capability table doesn't mention is usable without a refresh
 	_, err = p.Open(&worker.Chat{Config: &api.AgentConfig{Model: "new.text"}})

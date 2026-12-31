@@ -26,7 +26,7 @@ func (s *suite) testChat(t *testing.T) {
 		model := &fakeModel{responses: []string{
 			s.reply(ToolCall{
 				ID:        "t1",
-				Name:      worker.ChatServer + "__lookup",
+				Name:      "lookup",
 				Arguments: `{"name": "acme"}`,
 			}),
 			s.reply(),
@@ -57,9 +57,9 @@ func (s *suite) testChat(t *testing.T) {
 
 		first := model.request(0)
 		tools := mustJSON(t, s.h.Tools(first))
-		assert.Contains(t, tools, `"argyll__lookup"`)
+		assert.Contains(t, tools, `"lookup"`)
 		assert.Contains(t, tools, `"reply"`)
-		assert.NotContains(t, tools, `"crm__lookup"`)
+		assert.NotContains(t, tools, `__lookup"`)
 		assert.NotContains(t, tools, `"handoff"`)
 		assert.Contains(t, mustJSON(t, first), "how many seats")
 		assert.Contains(t, mustJSON(t, first), `\"space_id\":\"sales\"`)
@@ -388,7 +388,7 @@ func (s *suite) testChatRegistration(t *testing.T) {
 		})
 		model.responses = append(model.responses, s.reply(ToolCall{
 			ID:        "t" + strconv.Itoa(i),
-			Name:      worker.ChatServer + "__" + call.name,
+			Name:      call.name,
 			Arguments: call.args,
 		}))
 	}

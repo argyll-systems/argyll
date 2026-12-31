@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"errors"
 	"maps"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -53,6 +54,11 @@ func TestRefresh(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
+			capsPath := filepath.Join(dir, "model-capabilities.json")
+			before := []byte(`{"gemini/gemini-pro":{"orchestrator":true}}`)
+			if !assert.NoError(t, os.WriteFile(capsPath, before, 0o600)) {
+				return
+			}
 			err := refresh.Refresh(refresh.RefreshArgs{
 				Dir:   dir,
 				Fetch: fixtureFetch(publishedDocs()),
@@ -61,13 +67,11 @@ func TestRefresh(t *testing.T) {
 			if !assert.NoError(t, err) {
 				return
 			}
-			caps, err := catalog.ReadTable[worker.Capabilities](
-				filepath.Join(dir, "model-capabilities.json"),
-			)
+			caps, err := catalog.ReadTable[worker.Capabilities](capsPath)
 			assert.NoError(t, err)
 			assert.Equal(t, map[string]worker.Capabilities{
 				"gemini/gemini-4-neon": {Efforts: []api.Effort{"low", "medium", "high", "xhigh"}},
-				"gemini/gemini-pro":    {Efforts: []api.Effort{"low", "high"}},
+				"gemini/gemini-pro":    {Efforts: []api.Effort{"low", "high"}, Orchestrator: true},
 				"gemini/gemini-image":  {Hidden: true},
 				"gemini/gemini-old":    {Hidden: true},
 				"gemini/gemini-tts":    {Hidden: true},

@@ -1,0 +1,17 @@
+{
+  "anthropic/claude-fable-5-2": {
+    "orchestrator": true
+  },
+  "anthropic/claude-opus-5-5": {
+    "orchestrator": true
+  },
+  "anthropic/claude-opus-5-6": {
+    "orchestrator": true
+  },
+  "anthropic/claude-sonnet-5-5": {
+    "orchestrator": true
+  },
+  "anthropic/claude-sonnet-5-6": {
+    "orchestrator": true
+  }
+}

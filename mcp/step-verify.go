@@ -29,6 +29,35 @@ type (
 	}
 )
 
+func checkMatchPlacement(st map[string]any) error {
+	if _, ok := st["match"]; ok {
+		return errInvalidParams("put match beside role on a required or Feed Attribute")
+	}
+	attrs, _ := asMap(st["attributes"])
+	for name, raw := range attrs {
+		attr, _ := asMap(raw)
+		for key, cfg := range attr {
+			if containsMatch(cfg) {
+				return errInvalidParams(
+					"move match from inside attributes." + name + "." + key + " to attributes." +
+						name + ".match beside role",
+				)
+			}
+		}
+	}
+	return nil
+}
+
+func containsMatch(v any) bool {
+	obj, _ := asMap(v)
+	for key, value := range obj {
+		if key == "match" || containsMatch(value) {
+			return true
+		}
+	}
+	return false
+}
+
 func verifyAppliedSemantics(
 	proposed []map[string]any, actual map[api.StepID]map[string]any,
 ) semanticVerification {

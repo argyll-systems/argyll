@@ -123,7 +123,7 @@ func validateGoals(steps api.Steps, goals api.Goals) error {
 	}
 	for _, goalID := range goals.AllSteps() {
 		if _, ok := steps[goalID]; !ok {
-			return api.ErrGoalNotFound
+			return fmt.Errorf("%w: %s", api.ErrGoalNotFound, goalID)
 		}
 	}
 	return nil

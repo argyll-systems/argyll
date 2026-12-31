@@ -43,8 +43,9 @@ func (p *Provider) Models(ctx context.Context, _ api.ProviderID) ([]api.AgentMod
 		}
 		if caps, ok := p.capabilities(id); ok {
 			models = append(models, api.AgentModel{
-				ID:      api.ModelID(id),
-				Efforts: caps.Efforts,
+				ID:           api.ModelID(id),
+				Efforts:      caps.Efforts,
+				Orchestrator: caps.Orchestrator,
 			})
 		}
 	}
@@ -67,8 +68,9 @@ func (p *Provider) Models(ctx context.Context, _ api.ProviderID) ([]api.AgentMod
 				continue
 			}
 			models = append(models, api.AgentModel{
-				ID:      api.ModelID(aws.ToString(ip.InferenceProfileId)),
-				Efforts: caps.Efforts,
+				ID:           api.ModelID(aws.ToString(ip.InferenceProfileId)),
+				Efforts:      caps.Efforts,
+				Orchestrator: caps.Orchestrator,
 			})
 			profiles[aws.ToString(ip.InferenceProfileId)] = id
 			if arn := aws.ToString(ip.InferenceProfileArn); arn != "" {

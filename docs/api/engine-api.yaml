@@ -646,6 +646,10 @@ paths:
                                   Reasoning effort values supported by the model
                                 items:
                                   type: string
+                              orchestrator:
+                                type: boolean
+                                description: |
+                                  The web UI offers the model for chat
                         mcp:
                           type: array
                           items:

@@ -25,10 +25,16 @@ export const useChatBox = () => {
   const locale = useLocale();
   const [draft, setDraft] = useState("");
 
+  const chatProviders = providers
+    .map(({ provider, models }) => ({
+      provider,
+      models: (models ?? [])
+        .filter(({ orchestrator }) => orchestrator)
+        .map(({ id }) => id),
+    }))
+    .filter(({ models }) => models.length > 0);
   const models =
-    providers
-      .find((item) => item.provider === chat.provider)
-      ?.models?.map(({ id }) => id) ?? [];
+    chatProviders.find((item) => item.provider === chat.provider)?.models ?? [];
   const isReady = models.includes(chat.model);
 
   const handleSubmit = () => {
@@ -46,7 +52,7 @@ export const useChatBox = () => {
   };
 
   return {
-    providers: providers.map((item) => item.provider),
+    providers: chatProviders.map((item) => item.provider),
     models,
     provider: chat.provider,
     model: chat.model,

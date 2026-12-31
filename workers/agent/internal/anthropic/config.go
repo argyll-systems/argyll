@@ -12,6 +12,9 @@ var (
 	//go:embed model-prices.json
 	defaultPrices string
 
+	//go:embed model-capabilities.json
+	defaultModelCapabilities string
+
 	//go:embed prefix-thresholds.json
 	defaultPrefixThresholds string
 )
@@ -19,7 +22,8 @@ var (
 // LoadConfig loads the Anthropic worker and provider configuration
 func LoadConfig() (*worker.Config, *Provider, error) {
 	cfg, err := worker.LoadConfig(worker.Defaults{
-		Prices: defaultPrices,
+		Prices:       defaultPrices,
+		Capabilities: defaultModelCapabilities,
 	})
 	if err != nil {
 		return nil, nil, err

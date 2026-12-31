@@ -20,7 +20,7 @@ func TestRoutedTools(t *testing.T) {
 		"id":"score","name":"Score","type":"agent",
 		"attributes":{"user_info":{"role":"required"},"risk_score":{"role":"output"}},
 		"agent":{"provider":"test","model":"selected","max_turns":2,"max_tokens":512,
-			"prologue":"Return risk_score 100 if user_info.name is Carol, otherwise 50."}
+			"prologue":"Return risk_score 100 for a disputed payment and 0 otherwise."}
 	}`)
 	reserve := json.RawMessage(`{
 		"id":"reserve","name":"Reserve","type":"script",

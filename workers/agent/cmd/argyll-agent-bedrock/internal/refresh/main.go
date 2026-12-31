@@ -157,7 +157,9 @@ func Refresh(args RefreshArgs) error {
 	}
 	publishedCaps := map[string]worker.Capabilities{}
 	for id, model := range models {
-		publishedCaps["bedrock/"+id] = model.capabilities
+		key := "bedrock/" + id
+		model.capabilities.Orchestrator = caps[key].Orchestrator
+		publishedCaps[key] = model.capabilities
 	}
 	var rows []rateRow
 	for _, offer := range priceOffers {

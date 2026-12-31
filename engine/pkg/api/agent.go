@@ -49,10 +49,11 @@ type (
 		MCP      []MCPServer  `json:"mcp"`
 	}
 
-	// AgentModel describes a model and the reasoning effort values it accepts
+	// AgentModel describes a model, the effort values it accepts, and whether it suits chat
 	AgentModel struct {
-		ID      ModelID  `json:"id"`
-		Efforts []Effort `json:"efforts,omitempty"`
+		ID           ModelID  `json:"id"`
+		Efforts      []Effort `json:"efforts,omitempty"`
+		Orchestrator bool     `json:"orchestrator,omitempty"`
 	}
 
 	// ProviderID identifies an Agent provider

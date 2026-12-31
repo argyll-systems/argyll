@@ -338,6 +338,7 @@
       "xhigh",
       "max"
     ],
+    "orchestrator": true,
     "endpoint": "responses"
   },
   "openai/gpt-6.1-terra": {
@@ -359,6 +360,7 @@
       "xhigh",
       "max"
     ],
+    "orchestrator": true,
     "endpoint": "responses"
   },
   "openai/gpt-6.2-sol": {
@@ -369,6 +371,7 @@
       "xhigh",
       "max"
     ],
+    "orchestrator": true,
     "endpoint": "responses"
   },
   "openai/gpt-audio": {

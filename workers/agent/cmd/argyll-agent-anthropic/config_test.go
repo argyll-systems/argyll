@@ -23,6 +23,7 @@ func TestConfig(t *testing.T) {
 		return
 	}
 	assert.NotEmpty(t, cfg.Prices)
+	assert.NotEmpty(t, cfg.Capabilities)
 	t.Setenv("PROVIDER_URLS", "invalid")
 	_, _, err = anthropic.LoadConfig()
 	assert.ErrorIs(t, err, worker.ErrInvalidProviders)

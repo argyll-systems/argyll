@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"reflect"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -35,7 +36,11 @@ func addTool[In any](reg *toolRegistry, tool *mcp.Tool, h toolHandler[In]) {
 	if reg.err != nil {
 		return
 	}
-	schema, err := jsonschema.For[In](reg.schemas)
+	typ := reflect.TypeFor[In]()
+	if typ.Kind() == reflect.Pointer {
+		typ = typ.Elem()
+	}
+	schema, err := jsonschema.ForType(typ, reg.schemas)
 	if err != nil {
 		reg.err = fmt.Errorf("%w: %s: %w", ErrToolSchema, tool.Name, err)
 		return

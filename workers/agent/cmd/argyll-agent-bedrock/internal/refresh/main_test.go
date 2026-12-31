@@ -246,6 +246,7 @@ func TestRefresh(t *testing.T) {
 	capsPath := filepath.Join(dir, "model-capabilities.json")
 	before := []byte(`{
 		"bedrock/anthropic.claude-opus-5":{"hidden":true},
+		"bedrock/amazon.nova-pro-v1:0":{"orchestrator":true},
 		"bedrock/unlisted":{"hidden":true}
 	}`)
 	if !assert.NoError(t, os.WriteFile(capsPath, before, 0o600)) {
@@ -367,7 +368,7 @@ func TestRefresh(t *testing.T) {
 		"bedrock/us.anthropic.claude-opus-5":     {Efforts: []api.Effort{"low", "medium", "high"}},
 		"bedrock/eu.anthropic.claude-opus-5":     {Efforts: []api.Effort{"low", "medium", "high"}},
 		"bedrock/global.anthropic.claude-opus-5": {Efforts: []api.Effort{"low", "medium", "high"}},
-		"bedrock/amazon.nova-pro-v1:0":           {},
+		"bedrock/amazon.nova-pro-v1:0":           {Orchestrator: true},
 		"bedrock/amazon.nova-2-lite-v1:0":        {Efforts: []api.Effort{"low", "medium", "high"}},
 		"bedrock/deepseek.r1-v1:0":               {Hidden: true},
 		"bedrock/unlisted":                       {Hidden: true},

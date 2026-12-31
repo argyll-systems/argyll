@@ -90,6 +90,7 @@ const (
 
 var (
 	ErrInvalidParams   = errors.New("invalid params")
+	ErrStepBusy        = errors.New("concurrent step edit")
 	ErrToolSchema      = errors.New("could not build tool schema")
 	ErrDuplicateStepID = errors.New("duplicate proposed step ID")
 	ErrDuplicateSchema = errors.New("duplicate proposed schema name")
@@ -99,6 +100,9 @@ func (s *Server) registerTools(reg *toolRegistry) {
 	s.registerEngineTools(reg)
 	s.registerAnalysisTools(reg)
 	s.registerStepTools(reg)
+	s.registerProposalTools(reg)
+	s.registerInspectionTools(reg)
+	s.registerEditTools(reg)
 	s.registerFlowReadTools(reg)
 	s.registerFlowWriteTools(reg)
 	s.registerHealthTools(reg)
@@ -165,6 +169,9 @@ func (s *Server) registerStepTools(reg *toolRegistry) {
 		if len(args.Step) == 0 {
 			return nil, errInvalidParams("step body is required")
 		}
+		if err := checkMatchPlacement(args.Step); err != nil {
+			return nil, err
+		}
 		return s.httpPost(ctx, "/engine/steps", args.Step)
 	})
 	addTool(reg, &mcp.Tool{
@@ -174,6 +181,9 @@ func (s *Server) registerStepTools(reg *toolRegistry) {
 	}, func(ctx context.Context, args updateStepInput) (any, error) {
 		if args.ID == "" || len(args.Step) == 0 {
 			return nil, errInvalidParams("id and step body are required")
+		}
+		if err := checkMatchPlacement(args.Step); err != nil {
+			return nil, err
 		}
 		return s.httpPut(ctx, "/engine/steps/"+string(args.ID), args.Step)
 	})

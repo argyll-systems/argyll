@@ -107,7 +107,7 @@ func (w *Worker) converseChat(
 		MaxTurns:  chatMaxTurns,
 		MaxTokens: cmp.Or(w.cfg.ChatMaxTokens, defaultChatMaxTokens),
 	}
-	box, err := openToolbox(ctx, cfg.MCP, servers)
+	box, err := openToolbox(ctx, cfg.MCP, servers, false)
 	if err != nil {
 		return contract.AgentChatReply{}, err
 	}

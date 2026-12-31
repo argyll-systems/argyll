@@ -124,7 +124,8 @@
       "low",
       "medium",
       "high"
-    ]
+    ],
+    "orchestrator": true
   },
   "gemini/gemini-4-hydrogen": {
     "efforts": [
@@ -140,7 +141,8 @@
       "medium",
       "high",
       "xhigh"
-    ]
+    ],
+    "orchestrator": true
   },
   "gemini/gemini-nano-banana-2.1": {
     "hidden": true

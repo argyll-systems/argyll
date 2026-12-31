@@ -40,10 +40,24 @@ func (s *Server) httpDelete(ctx context.Context, path string) (any, error) {
 	return s.httpRequest(ctx, http.MethodDelete, path, nil)
 }
 
-// httpRequest forwards the caller's Authorization when present
 func (s *Server) httpRequest(
 	ctx context.Context, method httpMethod, path string, payload any,
 ) (any, error) {
+	data, err := s.httpData(ctx, method, path, payload)
+	if err != nil {
+		return nil, err
+	}
+	var decoded any
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return nil, err
+	}
+	return decoded, nil
+}
+
+// httpData forwards the caller's Authorization when present
+func (s *Server) httpData(
+	ctx context.Context, method httpMethod, path string, payload any,
+) ([]byte, error) {
 	var body io.Reader
 	if payload != nil {
 		data, err := json.Marshal(payload)
@@ -74,16 +88,20 @@ func (s *Server) httpRequest(
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return nil, fmt.Errorf("%w: %s", ErrHTTPStatus, string(data))
 	}
-	return decodeJSON(data)
-}
-
-func decodeJSON(body []byte) (any, error) {
-	if len(bytes.TrimSpace(body)) == 0 {
+	if len(bytes.TrimSpace(data)) == 0 {
 		return nil, ErrEmptyResponseBody
 	}
-	var decoded any
-	if err := json.Unmarshal(body, &decoded); err != nil {
+	return data, nil
+}
+
+func readEngine[T any](ctx context.Context, s *Server, path string) (*T, error) {
+	data, err := s.httpData(ctx, http.MethodGet, path, nil)
+	if err != nil {
 		return nil, err
 	}
-	return decoded, nil
+	var v T
+	if err := json.Unmarshal(data, &v); err != nil {
+		return nil, err
+	}
+	return &v, nil
 }

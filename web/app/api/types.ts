@@ -191,6 +191,7 @@ export interface AgentProvider {
 export interface AgentModel {
   id: string;
   efforts?: string[];
+  orchestrator?: boolean;
 }
 
 export type ChatRole = "user" | "assistant";

@@ -10,6 +10,21 @@ This MCP server exposes both the Argyll runtime surface and an OpenAPI-driven de
 - `generate_step_impl` - generate Go SDK or Python HTTP registration code preserving the supplied Step. It does not implement service endpoints; use `sdk_step_template` for a separate handler scaffold.
 - `diff_proposed_steps` - compare proposed Step registrations and Attribute Schemas with the live catalog without applying them, and classify each as create, update, or skip. `untyped_attributes` lists the Attribute names the Steps declare without a Schema.
 - `apply_proposed_steps` - apply the required creates and updates for a proposed Step set and its `schemas`, Schemas first. A Schema whose name is declared by registered Steps outside the proposal must list them in `existing_steps`; otherwise the proposal is rejected before any write. Use `skip_updates: true` to register new Steps and Schemas only; changed Steps then count as outside the proposal. Operations are sequential, not atomic: errors include applied, skipped, failed, and pending operations. A failed request can have committed; read the catalog before retrying. Readback verifies Mappings, Matches, and Metric Selectors, not runtime behavior.
+- `validate_proposal` - preview the proposed wiring against a copy of the catalog without writes. It accepts `agent` and `gate` together or whole `steps` and new `schemas`.
+- `create_agent_step` - create an Agent Step with one or more required inputs and typed outputs. It checks worker capabilities and registers new output Schemas before the Step. Pass `gate` to gate an existing Step on one of the outputs in the same call.
+- `create_script_step` - check an Argyll Expressions or Lua script and create a Step with required inputs and typed outputs.
+- `create_service_step` - create a Step that calls an existing HTTP endpoint. Use `register_step` for async or compensated services.
+- `create_flow_step` - create a Step that runs existing Steps as a child Flow. It checks that the inputs supply the child and that the child produces each output.
+- `clone_step` - create a separate registration with a new ID and name and optional changes to tags, description, endpoint, Agent prologue, or Script.
+- `gate_step` - add a required input and Match to an existing Step and check the saved input. It preserves the other settings and rejects a conflicting role or Match.
+- `connect_steps` - wire an existing consumer to an output, optionally mapping a nested field to the consumer's input.
+- `configure_retry` - update the supplied retry settings, preserving the rest of the Step.
+- `set_fallback` - append a fallback Goal set to a Flow Step or preview an unsaved Goal chain.
+- `find_attribute` - search Attribute names and nested Schema paths and list the Steps producing and consuming them. Each word can match a different part of a path, so `user_name` finds `user_info.name`.
+- `assess_impact` - trace potential downstream effects of removing a Step, including other providers, Flow Goals, and Feed consumers.
+- `explain_plan` - summarize a plan preview, optionally focusing on a Step's selection, inputs, Match gates, and exclusions.
+- `explain_failure` - report recorded Flow, Step, and Work Item errors, retry counts, skips, and unsatisfied dependencies.
+- `test_condition` - evaluate a comparison, an Argyll Match, or a saved input Match on sample values.
 - `list_steps` - list all registered Steps.
 - `register_step` - register a new Step.
 - `get_step` - fetch a single Step by ID.
@@ -50,6 +65,70 @@ This MCP server exposes both the Argyll runtime surface and an OpenAPI-driven de
 
 - `implement_step` - guide an agent through implementing a Step with the Go or Python SDK.
 - `ingest_openapi_services` - guide an agent through ingesting OpenAPI services: analyzing contracts, authoring registrations, verifying saved registrations, and previewing a plan.
+
+## Adding an Agent Step and a Gate
+
+Suppose a Step produces `invoice_text` and orders of $80 or more qualify for free shipping. Preview an Agent that extracts the order subtotal and a gate that runs `charge-shipping` only below $80. Send this to `validate_proposal` with your Space, tags, provider and model.
+
+```json
+{
+  "space_id": "checkout",
+  "agent": {
+    "id": "read-subtotal",
+    "name": "Read invoice subtotal",
+    "tags": ["demo:checkout"],
+    "provider": "example-provider",
+    "model": "example-model",
+    "inputs": ["invoice_text"],
+    "outputs": [{"name": "subtotal_usd", "schema": {"type": "number", "minimum": 0}}],
+    "prologue": "Extract the merchandise subtotal before tax and shipping from invoice_text. Return it in dollars as subtotal_usd."
+  },
+  "gate": {
+    "id": "charge-shipping",
+    "attribute": "subtotal_usd",
+    "operator": "<",
+    "value": 80
+  }
+}
+```
+
+The preview returns proposed registrations, new Schemas, selected Step IDs and required external inputs. It defaults to the gated Step as the Goal, or all proposed Steps without a gate. Supply `goals` to check another plan. The preview checks Step structure, Script syntax, Attribute cycles, Space selection, Schema conflicts, typed constants, defaults and Match input types. Existing Steps must belong to the selected Space before and after the edit. The planner uses empty init. Only list new inputs in `external_inputs` if callers will supply them. A new external name of two or more words is rejected when an upstream output already has a matching field, as `user_name` matches `user_info.name`. Engine registration still checks expressions against Schemas and validates service configuration. No Agent or service runs during a preview.
+
+To apply the change, call `create_agent_step` with the fields inside `agent` at the top level beside `space_id` and `gate`. Use `gate_step` with the fields inside `gate` when the output already exists. Both tools repeat validation against the current catalog. An Agent Step named after an existing Step plus `gate`, such as `charge-shipping-gate`, is rejected without a `gate`. Writes are sequential. If only the gate write fails, finish with `gate_step`. After any other failure, inspect the catalog before retrying. When editing a full Step registration, put `match` beside `role` on the required Attribute. A `match` nested inside `required` is rejected before any writes.
+
+Pass the provider and model the user chose for the Agent Step. They can be omitted when a single matching choice is available. Agent limits default to 4 turns and 1,024 tokens per turn. Identical Schemas are reused. A conflicting Schema or an existing untyped Attribute requires a different output name. The gate accepts numeric comparisons and equality or inequality on numbers, strings and booleans.
+
+## Focused Tools
+
+The following calls inspect the catalog or evaluate a condition without starting work or changing registrations.
+
+| Tool | Example arguments |
+| --- | --- |
+| `find_attribute` | `{"query":"email","space_id":"checkout"}` |
+| `assess_impact` | `{"id":"user-resolver"}` |
+| `explain_plan` | `{"goals":{"steps":["charge-shipping"]},"step_id":"read-subtotal","init":{"order_id":["o-1"]}}` |
+| `explain_failure` | `{"id":"checkout-123"}` |
+| `test_condition` | `{"id":"charge-shipping","attribute":"subtotal_usd","candidates":[50,79.99,80,90]}` |
+
+A Space limits discovery and impact analysis to its selected Steps. Omit it for a catalog-wide check before removal. Other providers, collection policies and runtime conditions determine which potential dependencies matter. A plan preview reports gates as pending until their inputs are fixed. To test a comparison before saving it, pass `"operator":"<","value":80` or `"condition":{"language":"argyll","source":"value < 80"}` in place of the Step ID and Attribute. The four candidates above yield `[true,true,false,false]`. Individual Matches do not simulate the entire collection policy.
+
+These examples change the catalog. Updates fetch the current registration and replace the whole Step. One MCP server rejects overlapping edits to the same Step through `gate_step`, `connect_steps`, `configure_retry` and `set_fallback`. Coordinate edits through other tools, servers or the engine API.
+
+| Tool | Example arguments |
+| --- | --- |
+| `connect_steps` | `{"producer_id":"user-resolver","consumer_id":"notify","attribute":"user_info","field":"email","input":"email"}` |
+| `configure_retry` | `{"id":"payment","max_retries":3,"backoff_type":"exponential","init_backoff":500,"max_backoff":8000}` |
+| `set_fallback` | `{"id":"approval-flow","fallback_steps":["manual-review"]}` |
+| `clone_step` | `{"source_id":"notify","id":"notify-sms","name":"Send SMS","endpoint":"https://example.org/sms"}` |
+| `create_script_step` | `{"id":"total","name":"Calculate total","inputs":["price","quantity"],"external_inputs":["price","quantity"],"outputs":[{"name":"order_total","schema":{"type":"number"}}],"language":"argyll","source":"{order_total: price * quantity}"}` |
+| `create_service_step` | `{"id":"charge-card","name":"Charge card","inputs":["order_total"],"endpoint":"https://example.org/charges","outputs":[{"name":"charge_id","mapping":{"name":"id"},"schema":{"type":"string"}}]}` |
+| `create_flow_step` | `{"id":"checkout","name":"Checkout","inputs":["order_total"],"goals":{"steps":["charge-card"]},"outputs":[{"name":"checkout_charge","mapping":{"name":"charge_id"},"schema":{"type":"string"}}]}` |
+
+Connections use the producer's exact output name. All providers of that name in the Space can participate. The optional `input` names the consumer Attribute to replace or add. The Mapping preserves its invocation name. Use `field` for a path of simple object keys relative to the output. The tool rejects paths through scalar types and unknown keys on closed objects. Check actual field names with `find_attribute` when the Schema permits extra properties. Existing input roles, defaults and collection policies are preserved. New inputs are required.
+
+Retry delays are milliseconds. Zero restores the engine default and `max_retries: -1` allows unlimited retries. Compensation shares the retry settings. A clone retains its source's outputs, compensation and health settings. Review these when changing endpoints. Script, service and Flow creation use the same Schema registration and external input rules as Agent creation. Service and Flow outputs accept the usual output `mapping`, whose `name` is a response field or child Attribute. A child Flow plans in `child_space_id`, or with its parent's Steps when that is omitted.
+
+Fallbacks apply when a Goal set becomes impossible, including when required Matches skip every Goal in it. A saved Flow Step must supply the required inputs for its child plan, including any fallback. For a one-off plan pass `{"primary_steps":["auto-approve"],"fallback_steps":["manual-review"]}` to `set_fallback` without an ID. It returns the Goal chain and a preview without saving or starting anything.
 
 ## LLM Workflow Example
 
