@@ -59,7 +59,7 @@ describe("Attributes", () => {
 
     const focusedRow = container.querySelector('[data-arg-name="quantity"]');
     expect(focusedRow?.className).toContain("argItemFocused");
-    expect(focusedRow?.className).toContain("argItemFocusedInput");
+    expect(focusedRow?.className).toContain("pulseInward");
   });
 
   test("uses outward pulse for focused outputs", () => {
@@ -87,7 +87,7 @@ describe("Attributes", () => {
 
     const focusedRow = container.querySelector('[data-arg-name="total"]');
     expect(focusedRow?.className).toContain("argItemFocused");
-    expect(focusedRow?.className).toContain("argItemFocusedOutput");
+    expect(focusedRow?.className).toContain("pulseOutward");
   });
 
   test("previews declared values", () => {

@@ -8,6 +8,7 @@ import React, {
   useState,
 } from "react";
 import { GoalSets } from "@/app/api";
+import { useCancelHighlight } from "@/app/hooks/useCancelHighlight";
 import { usePlanPreview } from "@/app/hooks/usePlanPreview";
 import {
   useSelectedSpaceId,
@@ -18,14 +19,17 @@ import {
 interface UIContextType extends ReturnType<typeof usePlanPreview> {
   diagramContainerRef: React.RefObject<HTMLDivElement | null>;
   panelRef: React.RefObject<HTMLDivElement | null>;
+  chatRef: React.RefObject<HTMLElement | null>;
   focusedPreviewAttribute: string | null;
   setFocusedPreviewAttribute: (attribute: string | null) => void;
   setHoveredPreviewAttribute: (attribute: string | null) => void;
   activePreviewAttribute: string | null;
   goalSteps: GoalSets;
   hoveredGoalSet: number | null;
-  setHoveredGoalSet: (index: number | null) => void;
+  setHoveredGoalSet: (idx: number | null) => void;
   setGoalSteps: (goals: GoalSets) => void;
+  highlightedStepIds: string[];
+  setHighlightedStepIds: (stepIds: string[]) => void;
   spaceId: string | null;
   setSpaceId: (spaceId: string | null) => void;
   flowInit: Record<string, any>;
@@ -45,19 +49,25 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
   >(null);
   const [goalSteps, setGoalStepsState] = useState<GoalSets>([]);
   const [hoveredGoalSet, setHoveredGoalSet] = useState<number | null>(null);
+  const [highlightedStepIds, setHighlightedStepIds] = useState<string[]>([]);
   const [flowInit, setFlowInit] = useState<Record<string, any>>({});
   const spaceId = useSelectedSpaceId();
   const selectSpace = useSetSelectedSpaceId();
   const spaces = useSpaces();
   const diagramContainerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const chatRef = useRef<HTMLElement>(null);
   const { previewPlan, updatePreviewPlan, clearPreviewPlan } =
     usePlanPreview(spaceId);
   const previousSpaceIdsRef = useRef(new Set(spaces.map((space) => space.id)));
   const setGoalSteps = useCallback((goals: GoalSets) => {
     setGoalStepsState(goals);
     setHoveredGoalSet(null);
+    setHighlightedStepIds([]);
   }, []);
+
+  const cancelHighlight = useCallback(() => setHighlightedStepIds([]), []);
+  useCancelHighlight(highlightedStepIds.length > 0, cancelHighlight);
 
   const setSpaceId = useCallback(
     (nextSpaceId: string | null) => {
@@ -65,6 +75,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
       selectSpace(nextSpaceId);
       setGoalStepsState([]);
       setHoveredGoalSet(null);
+      setHighlightedStepIds([]);
       setFocusedPreviewAttribute(null);
       setHoveredPreviewAttribute(null);
     },
@@ -74,18 +85,18 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
   // Clear a selected Space when it disappears, but allow a new selection to
   // arrive before its catalog event.
   useEffect(() => {
-    const previous = previousSpaceIdsRef.current;
-    const current = new Set(spaces.map((space) => space.id));
-    previousSpaceIdsRef.current = current;
-    if (spaceId && previous.has(spaceId) && !current.has(spaceId)) {
-      setSpaceId(null);
-    }
+    const prev = previousSpaceIdsRef.current;
+    const curr = new Set(spaces.map((space) => space.id));
+    previousSpaceIdsRef.current = curr;
+    const hasDisappeared = !!spaceId && prev.has(spaceId) && !curr.has(spaceId);
+    if (hasDisappeared) setSpaceId(null);
   }, [spaces, spaceId, setSpaceId]);
 
   const value = useMemo(
     () => ({
       diagramContainerRef,
       panelRef,
+      chatRef,
       focusedPreviewAttribute,
       setFocusedPreviewAttribute,
       setHoveredPreviewAttribute,
@@ -98,6 +109,8 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
       updatePreviewPlan,
       clearPreviewPlan,
       setGoalSteps,
+      highlightedStepIds,
+      setHighlightedStepIds,
       spaceId,
       setSpaceId,
       flowInit,
@@ -113,6 +126,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
       updatePreviewPlan,
       clearPreviewPlan,
       setGoalSteps,
+      highlightedStepIds,
       spaceId,
       setSpaceId,
       flowInit,
@@ -123,9 +137,9 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({
 };
 
 export const useUI = () => {
-  const context = useContext(UIContext);
-  if (context === undefined) {
+  const ctx = useContext(UIContext);
+  if (ctx === undefined) {
     throw new Error("useUI must be used within a UIProvider");
   }
-  return context;
+  return ctx;
 };

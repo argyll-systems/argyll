@@ -38,18 +38,24 @@ type (
 		Usage      api.Usage   `json:"usage"`
 	}
 
-	// ChatAction takes the web UI to a view or editor
+	// ChatAction tells the web UI what a reply is about
 	ChatAction struct {
-		Goals   *api.Goals     `json:"goals,omitempty"`
-		Type    ChatActionType `json:"type"`
-		SpaceID api.SpaceID    `json:"space_id,omitempty"`
-		FlowID  api.FlowID     `json:"flow_id,omitempty"`
-		StepID  api.StepID     `json:"step_id,omitempty"`
-		FeedID  api.FeedID     `json:"feed_id,omitempty"`
+		Goals *api.Goals     `json:"goals,omitempty"`
+		Type  ChatActionType `json:"type"`
+		Items []ChatItem     `json:"items,omitempty"`
 	}
 
-	// ChatActionType names where a ChatAction takes the web UI
+	// ChatActionType names what a ChatAction asks of the web UI
 	ChatActionType string
+
+	// ChatItem names one thing a ChatAction shows
+	ChatItem struct {
+		Type ChatItemType `json:"type"`
+		ID   string       `json:"id"`
+	}
+
+	// ChatItemType names the kind of thing a ChatItem identifies
+	ChatItemType string
 
 	// ChatMessage is one message of a conversation. An assistant message keeps the Action its reply
 	// took, so later turns see the IDs it named
@@ -72,12 +78,15 @@ const (
 	ChatRoleAssistant ChatRole = "assistant"
 
 	// Actions a chat reply can propose
-	ChatActionOpenOverview ChatActionType = "open_overview"
-	ChatActionOpenFlow     ChatActionType = "open_flow"
-	ChatActionSelectGoals  ChatActionType = "select_goals"
-	ChatActionOpenStep     ChatActionType = "open_step"
-	ChatActionOpenSpace    ChatActionType = "open_space"
-	ChatActionOpenFeed     ChatActionType = "open_feed"
+	ChatActionShow        ChatActionType = "show"
+	ChatActionSelectGoals ChatActionType = "select_goals"
+
+	// Kinds of things an action can show
+	ChatItemStep   ChatItemType = "step"
+	ChatItemSpace  ChatItemType = "space"
+	ChatItemFeed   ChatItemType = "feed"
+	ChatItemSchema ChatItemType = "schema"
+	ChatItemFlow   ChatItemType = "flow"
 )
 
 var (
@@ -87,6 +96,7 @@ var (
 	ErrChatLastNotUser   = errors.New("last chat message must come from the user")
 	ErrChatActionType    = errors.New("chat action type unknown")
 	ErrChatActionTarget  = errors.New("chat action missing its target")
+	ErrChatItemType      = errors.New("chat item type unknown")
 )
 
 // Validate checks that a chat request names a model and ends with a user message
@@ -115,16 +125,30 @@ func (r *AgentChatRequest) Validate() error {
 // Validate checks an action's type and target
 func (a *ChatAction) Validate() error {
 	switch a.Type {
-	case ChatActionOpenOverview, ChatActionOpenSpace, ChatActionOpenFeed:
-		return nil
-	case ChatActionOpenFlow:
-		return requireTarget(a.FlowID != "", "flow_id")
+	case ChatActionShow:
+		return validateItems(a.Items)
 	case ChatActionSelectGoals:
 		return requireTarget(a.Goals != nil && len(a.Goals.Steps) > 0, "goals")
-	case ChatActionOpenStep:
-		return requireTarget(a.StepID != "", "step_id")
 	}
 	return fmt.Errorf("%w: %s", ErrChatActionType, a.Type)
+}
+
+// Validate checks an item's type and ID
+func (i *ChatItem) Validate() error {
+	switch i.Type {
+	case ChatItemStep, ChatItemSpace, ChatItemFeed, ChatItemSchema, ChatItemFlow:
+		return requireTarget(i.ID != "", "id")
+	}
+	return fmt.Errorf("%w: %s", ErrChatItemType, i.Type)
+}
+
+func validateItems(items []ChatItem) error {
+	for _, item := range items {
+		if err := item.Validate(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func requireTarget(ok bool, field string) error {

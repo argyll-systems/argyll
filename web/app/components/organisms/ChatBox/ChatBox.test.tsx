@@ -15,6 +15,7 @@ jest.mock("@/app/contexts/UIContext", () => ({
     spaceId: "risk",
     goalSteps: [["notify"], []],
     flowInit: { order_id: ["o-1"] },
+    chatRef: { current: null },
   }),
 }));
 

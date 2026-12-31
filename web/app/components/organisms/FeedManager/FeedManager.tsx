@@ -14,6 +14,7 @@ interface FeedManagerProps {
   isOpen: boolean;
   onClose: () => void;
   feedId?: string;
+  highlightedIds?: string[];
 }
 
 const titleKey = (isEditing: boolean, editingId: string | null): string => {
@@ -81,6 +82,7 @@ const FeedManager: React.FC<FeedManagerProps> = ({
   isOpen,
   onClose,
   feedId,
+  highlightedIds,
 }) => {
   const t = useT();
   const editor = useFeedEditor(onClose, feedId);
@@ -115,6 +117,7 @@ const FeedManager: React.FC<FeedManagerProps> = ({
                 id={feed.id}
                 description={feed.description}
                 className={feedStyles.row}
+                isHighlighted={highlightedIds?.includes(feed.id)}
                 onClick={() => editor.openEditor(feed)}
               >
                 {feed.id in watchedFeeds ? (

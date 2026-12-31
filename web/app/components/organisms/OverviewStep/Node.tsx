@@ -57,7 +57,7 @@ const Node: React.FC<NodeProps> = ({ id, data }) => {
       <div ref={widgetRef}>
         <Widget
           step={step}
-          selected={nodeData.selected}
+          isSelected={nodeData.selected}
           onClick={handleClick}
           mode="diagram"
           className={[

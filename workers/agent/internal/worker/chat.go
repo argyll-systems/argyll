@@ -61,8 +61,9 @@ func (w *Worker) chat(rw http.ResponseWriter, r *http.Request) {
 	servers := w.chatServers(r.Header.Get("Authorization"))
 	res, err := w.converseChat(ctx, &req, usage, servers)
 	if err != nil {
-		slog.Warn("Agent chat failed", slog.String("provider", string(req.Provider)),
-			slog.String("model", string(req.Model)), log.Error(err))
+		slog.Warn("Agent chat failed",
+			slog.String("provider", string(req.Provider)), slog.String("model", string(req.Model)),
+			log.Error(err))
 		p := problemOf(err)
 		// The caller passed auth before this point, so a 401 or 403 here is the worker's own
 		// provider credentials, and passing it on would sign the caller out
@@ -249,32 +250,43 @@ func summarizedCount(msgs []contract.ChatMessage, c Compaction) int {
 }
 
 func actionSchema() map[string]any {
-	id := map[string]any{"type": "string"}
 	return map[string]any{
 		"type":        "object",
-		"description": "Take the web UI to what the reply is about. It only navigates",
+		"description": "Show the user what the reply is about. It only navigates",
 		"properties": map[string]any{
 			"type": map[string]any{
 				"type": "string",
 				"enum": []any{
-					contract.ChatActionOpenOverview,
-					contract.ChatActionOpenFlow,
+					contract.ChatActionShow,
 					contract.ChatActionSelectGoals,
-					contract.ChatActionOpenStep,
-					contract.ChatActionOpenSpace,
-					contract.ChatActionOpenFeed,
 				},
-				"description": "open_overview shows the overview, in space_id when set. " +
-					"open_flow shows the Flow flow_id. " +
-					"select_goals selects Goals in the new Flow form. " +
-					"open_step opens the Step step_id in the Step editor. " +
-					"open_space opens the Space manager, at space_id when set. " +
-					"open_feed opens the Feed manager, at feed_id when set",
+				"description": "show presents items, or the overview when there are none. " +
+					"select_goals selects goals in the new Flow form",
 			},
-			"space_id": id,
-			"flow_id":  id,
-			"step_id":  id,
-			"feed_id":  id,
+			"items": map[string]any{
+				"type": "array",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"type": map[string]any{
+							"type": "string",
+							"enum": []any{
+								contract.ChatItemStep,
+								contract.ChatItemSpace,
+								contract.ChatItemFeed,
+								contract.ChatItemSchema,
+								contract.ChatItemFlow,
+							},
+						},
+						"id": map[string]any{
+							"type":        "string",
+							"description": "The item's ID. A Schema's is its Attribute name",
+						},
+					},
+					"required":             []any{"type", "id"},
+					"additionalProperties": false,
+				},
+			},
 			"goals": map[string]any{
 				"type":        "object",
 				"description": "Goals as start_flow takes them",

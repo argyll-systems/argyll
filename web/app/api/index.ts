@@ -26,7 +26,7 @@ export type {
   AgentChatRequest,
   AgentChatReply,
   ChatAction,
-  ChatActionType,
+  ChatItemType,
   ChatMessage,
   ChatRole,
   ChatView,

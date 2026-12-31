@@ -46,6 +46,19 @@ const useDiagramScope = () => {
   return { selected, viewportKey, positionScope };
 };
 
+const useHighlightScope = (steps: Step[], selected: Set<string> | null) => {
+  const { highlightedStepIds, setHighlightedStepIds, setSpaceId } = useUI();
+  React.useEffect(() => {
+    if (!selected) return;
+    const isOutsideSpace = steps.some(
+      ({ id }) => highlightedStepIds.includes(id) && !selected.has(id)
+    );
+    if (!isOutsideSpace) return;
+    setSpaceId(null);
+    setHighlightedStepIds(highlightedStepIds);
+  }, [steps, selected, highlightedStepIds, setHighlightedStepIds, setSpaceId]);
+};
+
 export const useOverviewDiagramView = (steps: Step[]) => {
   const { goalSteps, setGoalSteps } = useDiagramSelection();
   const goalStepIds = React.useMemo(() => goalSteps.flat(), [goalSteps]);
@@ -54,20 +67,18 @@ export const useOverviewDiagramView = (steps: Step[]) => {
     activePreviewAttribute,
     setHoveredPreviewAttribute,
     hoveredGoalSet,
+    highlightedStepIds,
   } = useUI();
   const handleNodeDragStart = React.useCallback(() => {
     hideTooltips();
     setHoveredPreviewAttribute(null);
   }, [setHoveredPreviewAttribute]);
-  const handleNodeDragStop = React.useCallback(
-    (event: MouseEvent | TouchEvent) => {
-      const point = "changedTouches" in event ? event.changedTouches[0] : event;
-      document
-        .elementFromPoint(point.clientX, point.clientY)
-        ?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-    },
-    []
-  );
+  const handleNodeDragStop = React.useCallback((e: MouseEvent | TouchEvent) => {
+    const point = "changedTouches" in e ? e.changedTouches[0] : e;
+    document
+      .elementFromPoint(point.clientX, point.clientY)
+      ?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  }, []);
   const previewGoalIndex = hoveredGoalSet ?? Math.max(0, goalSteps.length - 1);
   const previewGoals = React.useMemo(
     () => goalSteps[previewGoalIndex] ?? [],
@@ -82,6 +93,7 @@ export const useOverviewDiagramView = (steps: Step[]) => {
   } = useExecutionPlanPreview(steps, goalSteps, setGoalSteps);
 
   usePreviewRefresh(steps, goalSteps, fetchedPlan);
+  useHighlightScope(steps, selected);
 
   const previewPlan = React.useMemo(() => {
     if (!fetchedPlan) return null;
@@ -125,7 +137,7 @@ export const useOverviewDiagramView = (steps: Step[]) => {
 
   const { plan } = useLayoutPlan(visibleSteps, positionScope);
   const previewStepCount = focusedStepIds?.size ?? 0;
-  const showPreviewHud = !!previewPlan && goalStepIds.length > 0;
+  const shouldShowPreviewHud = !!previewPlan && goalStepIds.length > 0;
 
   const arrangedNodes = useAutoLayout(initialNodes, initialEdges, plan);
 
@@ -134,7 +146,11 @@ export const useOverviewDiagramView = (steps: Step[]) => {
     positionScope
   );
 
-  const handleViewportChange = useViewportRestore(viewportKey, nodes);
+  const handleViewportChange = useViewportRestore(
+    viewportKey,
+    nodes,
+    highlightedStepIds
+  );
 
   useDiagramShortcuts({
     nodes,
@@ -154,7 +170,7 @@ export const useOverviewDiagramView = (steps: Step[]) => {
     handleNodeDragStop,
     handlePaneClick: clearActiveSet,
     handleViewportChange,
-    showPreviewHud,
+    shouldShowPreviewHud,
     previewGoalIndex,
     previewGoalCount: previewGoals.length,
     previewStepCount,

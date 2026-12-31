@@ -38,7 +38,7 @@ const OverviewDiagramViewInner: React.FC<OverviewDiagramViewProps> = ({
     handleNodeDragStop,
     handlePaneClick,
     handleViewportChange,
-    showPreviewHud,
+    shouldShowPreviewHud,
     previewGoalIndex,
     previewGoalCount,
     previewStepCount,
@@ -88,7 +88,7 @@ const OverviewDiagramViewInner: React.FC<OverviewDiagramViewProps> = ({
           </span>
         </div>
       )}
-      {showPreviewHud && (
+      {shouldShowPreviewHud && (
         <DiagramHud
           className={styles.previewHud}
           sections={[

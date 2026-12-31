@@ -22,6 +22,8 @@ export function useDiagramViewport(viewportKey: string) {
     canPersistRef.current = true;
   }, []);
 
+  const requestFit = useCallback(() => setShouldFit(true), []);
+
   const markFitApplied = useCallback(() => {
     setShouldFit(false);
     canPersistRef.current = true;
@@ -43,6 +45,7 @@ export function useDiagramViewport(viewportKey: string) {
     shouldFitView: shouldFit,
     savedViewport,
     markRestored,
+    requestFit,
     markFitApplied,
   };
 }

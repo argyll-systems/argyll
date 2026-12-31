@@ -24,11 +24,15 @@
   height: auto;
   position: relative;
   pointer-events: all;
-  --arg-focus-border-color: var(--step-widget-border-color);
+  --pulse-color: var(--step-widget-border-color);
   /* Keep step widget typography stable across global theme switches. */
   --color-neutral-text: #374151;
   --color-pending: #6b7280;
   color: var(--color-neutral-text);
+}
+
+:root[data-theme="dark"] .step-widget {
+  --pulse-shade: var(--color-white);
 }
 
 /* ReactFlow Diagram Overrides */

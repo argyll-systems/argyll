@@ -19,50 +19,11 @@
 }
 
 .argItemFocused {
-  --arg-focus-inset-left: -6px;
-  --arg-focus-inset-right: -6px;
-  --arg-focus-inset-top: 0px;
-  --arg-focus-inset-bottom: 0px;
-  --arg-focus-ring-width: 3px;
-  --arg-focus-ring-alpha: 32%;
-  --arg-focus-pulse-duration: 1.2s;
-  --arg-focus-pulse-scale-base: 1;
-  --arg-focus-pulse-scale-near: 1.03;
-  --arg-focus-pulse-scale-mid: 1.06;
-  --arg-focus-pulse-scale-expanded: 1.135;
+  --pulse-inset: 0 -6px;
+  --pulse-radius: var(--radius-round);
+  --pulse-strength: 32%;
+  --pulse-shade: transparent;
   border-radius: var(--radius-md);
-}
-
-.argItemFocused::before {
-  content: "";
-  position: absolute;
-  top: var(--arg-focus-inset-top);
-  bottom: var(--arg-focus-inset-bottom);
-  left: var(--arg-focus-inset-left);
-  right: var(--arg-focus-inset-right);
-  border-radius: var(--radius-round);
-  background-color: transparent;
-  box-shadow: 0 0 0 var(--arg-focus-ring-width)
-    color-mix(
-      in srgb,
-      var(--arg-focus-border-color, var(--color-neutral-border))
-        var(--arg-focus-ring-alpha),
-      transparent
-    );
-  opacity: 0;
-  transform: scale(var(--arg-focus-pulse-scale-base));
-  animation: argItemFocusPulseOutward var(--arg-focus-pulse-duration) ease-out
-    infinite;
-  pointer-events: none;
-  will-change: opacity, transform;
-}
-
-.argItemFocusedOutput::before {
-  animation-name: argItemFocusPulseOutward;
-}
-
-.argItemFocusedInput::before {
-  animation-name: argItemFocusPulseInward;
 }
 
 /* The preview gives way first, and the name clips only past the node's edge */
@@ -210,84 +171,6 @@
   border: 2px dotted var(--color-neutral-border);
   background-color: transparent;
   opacity: var(--opacity-disabled);
-}
-
-@keyframes argItemFocusPulseOutward {
-  0% {
-    opacity: 0;
-    transform: scale(var(--arg-focus-pulse-scale-base));
-  }
-  12% {
-    opacity: 0.28;
-    transform: scale(var(--arg-focus-pulse-scale-base));
-  }
-  26% {
-    opacity: 0.68;
-    transform: scale(var(--arg-focus-pulse-scale-near));
-  }
-  44% {
-    opacity: 0.68;
-    transform: scale(var(--arg-focus-pulse-scale-mid));
-  }
-  64% {
-    opacity: 0.28;
-    transform: scale(
-      calc(
-        (
-            var(--arg-focus-pulse-scale-near) +
-              var(--arg-focus-pulse-scale-expanded)
-          ) /
-          2
-      )
-    );
-  }
-  80% {
-    opacity: 0;
-    transform: scale(var(--arg-focus-pulse-scale-expanded));
-  }
-  100% {
-    opacity: 0;
-    transform: scale(var(--arg-focus-pulse-scale-base));
-  }
-}
-
-@keyframes argItemFocusPulseInward {
-  0% {
-    opacity: 0;
-    transform: scale(var(--arg-focus-pulse-scale-expanded));
-  }
-  12% {
-    opacity: 0.28;
-    transform: scale(var(--arg-focus-pulse-scale-expanded));
-  }
-  26% {
-    opacity: 0.68;
-    transform: scale(
-      calc(
-        (
-            var(--arg-focus-pulse-scale-near) +
-              var(--arg-focus-pulse-scale-expanded)
-          ) /
-          2
-      )
-    );
-  }
-  44% {
-    opacity: 0.68;
-    transform: scale(var(--arg-focus-pulse-scale-mid));
-  }
-  64% {
-    opacity: 0.28;
-    transform: scale(var(--arg-focus-pulse-scale-near));
-  }
-  80% {
-    opacity: 0;
-    transform: scale(var(--arg-focus-pulse-scale-base));
-  }
-  100% {
-    opacity: 0;
-    transform: scale(var(--arg-focus-pulse-scale-expanded));
-  }
 }
 
 .argPreviewSlot {

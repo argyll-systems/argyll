@@ -20,7 +20,7 @@ export const useChatBox = () => {
       .join(" ")
   );
   const chat = useChatStore();
-  const { spaceId, goalSteps, flowInit } = useUI();
+  const { spaceId, goalSteps, flowInit, chatRef } = useUI();
   const flowId = useSelectedFlow();
   const locale = useLocale();
   const [draft, setDraft] = useState("");
@@ -52,6 +52,7 @@ export const useChatBox = () => {
   };
 
   return {
+    chatRef,
     providers: chatProviders.map((item) => item.provider),
     models,
     provider: chat.provider,

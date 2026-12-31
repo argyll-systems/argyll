@@ -5,17 +5,16 @@ import { isStepEditable } from "@/app/components/organisms/OverviewStep/useWidge
 import { useUI } from "@/app/contexts/UIContext";
 import { useStepEditorContext } from "@/app/contexts/StepEditorContext";
 import { useChatAction } from "@/app/hooks/useChatAction";
-import { useSpaces, useSteps, useUpsertStep } from "@/app/store/flowStore";
+import { useSteps, useUpsertStep } from "@/app/store/flowStore";
 
 export const useOverviewDiagram = (
   openEditor: ReturnType<typeof useStepEditorContext>["openEditor"]
 ) => {
   const steps = useSteps();
-  const spaces = useSpaces();
   const applyStepUpdate = useUpsertStep();
   const navigate = useNavigate();
   const diagramContainerRef = React.useRef<HTMLDivElement>(null);
-  const { goalSteps, setGoalSteps, setSpaceId, panelRef } = useUI();
+  const { goalSteps, setGoalSteps, setHighlightedStepIds, panelRef } = useUI();
 
   const handleCreateStep = React.useCallback(
     (draft?: Step) => {
@@ -30,16 +29,14 @@ export const useOverviewDiagram = (
   );
 
   useChatAction({
-    open_flow: ({ flow_id }) => navigate(`/flow/${flow_id}`),
-    open_overview: ({ space_id }) => {
-      const space = spaces.find((candidate) => candidate.id === space_id);
-      if (space) setSpaceId(space.id);
-    },
-    open_step: ({ step_id }) => {
-      const step = steps.find((candidate) => candidate.id === step_id);
+    step: (ids) => {
+      setHighlightedStepIds(ids);
+      if (ids.length > 1) return;
+      const step = steps.find((candidate) => candidate.id === ids[0]);
       if (!step || !isStepEditable(step)) return;
       openEditor({ step, diagramContainerRef, onUpdate: applyStepUpdate });
     },
+    flow: ([id]) => navigate(`/flow/${id}`),
   });
 
   return {

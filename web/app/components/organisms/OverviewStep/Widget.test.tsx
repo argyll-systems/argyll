@@ -12,9 +12,15 @@ import { useStepHealth } from "@/app/hooks/useStepHealth";
 import { useFlowStore } from "@/app/store/flowStore";
 
 jest.mock("@/app/hooks/useStepHealth");
-const mockUseUI = jest.fn(() => ({
-  activePreviewAttribute: null,
-}));
+const mockUseUI = jest.fn(
+  (): {
+    activePreviewAttribute: string | null;
+    highlightedStepIds: string[];
+  } => ({
+    activePreviewAttribute: null,
+    highlightedStepIds: [],
+  })
+);
 jest.mock("@/app/contexts/UIContext", () => ({
   useUI: () => mockUseUI(),
 }));
@@ -98,6 +104,7 @@ describe("Widget", () => {
     });
     mockUseUI.mockReturnValue({
       activePreviewAttribute: null,
+      highlightedStepIds: [],
     });
     const {
       __openEditor,
@@ -124,7 +131,7 @@ describe("Widget", () => {
   test("applies selected className when selected", () => {
     const step = createStep("service");
 
-    const { container } = render(<Widget step={step} selected={true} />);
+    const { container } = render(<Widget step={step} isSelected={true} />);
 
     const widget = container.querySelector(".step-widget");
     expect(widget?.className).toContain("selected");
@@ -161,6 +168,22 @@ describe("Widget", () => {
 
     const widget = container.querySelector(".step-widget");
     expect(widget?.className).toContain("grayed-out");
+  });
+
+  test("highlights a Step in place of graying it out", () => {
+    const step = createStep("service");
+    mockUseUI.mockReturnValue({
+      activePreviewAttribute: null,
+      highlightedStepIds: [step.id],
+    });
+
+    const { container } = render(
+      <Widget step={step} isPreviewMode={true} isInPreviewPlan={false} />
+    );
+
+    const widget = container.querySelector(".step-widget");
+    expect(widget).toHaveClass("pulse");
+    expect(widget).not.toHaveClass("grayed-out");
   });
 
   test("does not apply grayed-out className when in preview plan", () => {
@@ -233,6 +256,7 @@ describe("Widget", () => {
   test("does not pass focused attribute for steps outside preview plan", () => {
     mockUseUI.mockReturnValue({
       activePreviewAttribute: "quantity",
+      highlightedStepIds: [],
     });
     const step = createStep("service");
 
@@ -247,6 +271,7 @@ describe("Widget", () => {
   test("passes focused attribute for steps inside preview plan", () => {
     mockUseUI.mockReturnValue({
       activePreviewAttribute: "quantity",
+      highlightedStepIds: [],
     });
     const step = createStep("service");
 
@@ -367,7 +392,7 @@ describe("Widget", () => {
 
     const updated = useFlowStore
       .getState()
-      .steps.find((current) => current.id === step.id);
+      .steps.find(({ id }) => id === step.id);
     expect(updated?.name).toBe("Updated Step");
   });
 });

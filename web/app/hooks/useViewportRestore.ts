@@ -3,7 +3,13 @@ import { useReactFlow } from "@xyflow/react";
 import { useDiagramViewport } from "@/app/hooks/useDiagramViewport";
 import { useFitView } from "@/app/hooks/useFitView";
 
-export const useViewportRestore = (viewportKey: string, nodes: unknown[]) => {
+const NO_STEPS: string[] = [];
+
+export const useViewportRestore = (
+  viewportKey: string,
+  nodes: { id: string }[],
+  focusStepIds = NO_STEPS
+) => {
   const reactFlowInstance = useReactFlow();
   const fitView = useFitView();
   const {
@@ -11,8 +17,14 @@ export const useViewportRestore = (viewportKey: string, nodes: unknown[]) => {
     shouldFitView,
     savedViewport,
     markRestored,
+    requestFit,
     markFitApplied,
   } = useDiagramViewport(viewportKey);
+  const focusCount = nodes.filter(({ id }) => focusStepIds.includes(id)).length;
+
+  useEffect(() => {
+    if (focusCount > 0) requestFit();
+  }, [focusCount, focusStepIds, requestFit]);
 
   useEffect(() => {
     if (savedViewport && reactFlowInstance) {
@@ -22,16 +34,15 @@ export const useViewportRestore = (viewportKey: string, nodes: unknown[]) => {
   }, [reactFlowInstance, savedViewport, markRestored]);
 
   useEffect(() => {
-    if (!shouldFitView || !reactFlowInstance || nodes.length === 0) {
-      return;
-    }
+    const canFit = shouldFitView && !!reactFlowInstance && nodes.length > 0;
+    if (!canFit) return;
 
     let frameA = 0;
     let frameB = 0;
 
     frameA = requestAnimationFrame(() => {
       frameB = requestAnimationFrame(() => {
-        fitView();
+        fitView(focusCount > 0 ? focusStepIds : undefined);
         markFitApplied();
       });
     });
@@ -44,7 +55,7 @@ export const useViewportRestore = (viewportKey: string, nodes: unknown[]) => {
         cancelAnimationFrame(frameB);
       }
     };
-  }, [fitView, shouldFitView, nodes, markFitApplied]);
+  }, [fitView, shouldFitView, nodes, focusCount, focusStepIds, markFitApplied]);
 
   return handleViewportChange;
 };

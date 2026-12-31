@@ -13,6 +13,7 @@ import ArgName, {
   ARG_TYPE_TITLE_KEY,
 } from "@/app/components/molecules/StepShared/ArgName";
 import styles from "@/app/components/molecules/StepShared/StepAttributesSection.module.css";
+import pulseStyles from "@/app/styles/components/pulse.module.css";
 import AttributeValuePreview from "./AttributeValuePreview";
 
 interface AttributesProps {
@@ -43,7 +44,8 @@ const Attributes: React.FC<AttributesProps> = ({
     name: string | null,
     e?: React.MouseEvent
   ) => {
-    if (!isLinked || (e && e.buttons !== 0)) return;
+    const isDragging = !!e && e.buttons !== 0;
+    if (!isLinked || isDragging) return;
     setHoveredName(name);
     onHoverAttribute?.(name);
   };
@@ -90,8 +92,8 @@ const Attributes: React.FC<AttributesProps> = ({
           isLinked && focusedAttributeName === arg.name && !isHovered;
         const focusDirectionClass = isFocused
           ? arg.argType === "output"
-            ? styles.argItemFocusedOutput
-            : styles.argItemFocusedInput
+            ? pulseStyles.pulseOutward
+            : pulseStyles.pulseInward
           : "";
 
         return (
@@ -99,9 +101,13 @@ const Attributes: React.FC<AttributesProps> = ({
             key={key}
             onMouseEnter={(e) => handleHover(isLinked, arg.name, e)}
             onMouseLeave={() => handleHover(isLinked, null)}
-            className={`${styles.argItem} ${
-              isFocused ? styles.argItemFocused : ""
-            } ${focusDirectionClass}`}
+            className={[
+              styles.argItem,
+              isFocused && styles.argItemFocused,
+              focusDirectionClass,
+            ]
+              .filter(Boolean)
+              .join(" ")}
             data-arg-type={arg.argType}
             data-arg-name={arg.name}
           >

@@ -1,5 +1,6 @@
 import React from "react";
 import { act, render, screen } from "@testing-library/react";
+import type { ChatAction } from "@/app/api";
 import LiveDiagram from "./LiveDiagram";
 import { useChatStore } from "@/app/store/chatStore";
 import { t } from "@/app/testUtils/i18n";
@@ -98,7 +99,9 @@ describe("LiveDiagram", () => {
     it("opens a Flow", () => {
       render(<LiveDiagram />);
       act(() => {
-        useChatStore.setState({ action: { type: "open_flow", flow_id: "f2" } });
+        useChatStore.setState({
+          action: { type: "show", items: [{ type: "flow", id: "f2" }] },
+        });
       });
       expect(mockNavigate).toHaveBeenCalledWith("/flow/f2");
       expect(useChatStore.getState().action).toBeNull();
@@ -108,7 +111,7 @@ describe("LiveDiagram", () => {
       render(<LiveDiagram />);
       act(() => {
         useChatStore.setState({
-          action: { type: "open_flow", flow_id: "wf-1" },
+          action: { type: "show", items: [{ type: "flow", id: "wf-1" }] },
         });
       });
       expect(mockNavigate).not.toHaveBeenCalled();
@@ -116,15 +119,19 @@ describe("LiveDiagram", () => {
     });
 
     it("leaves other actions for the overview", () => {
+      const action: ChatAction = {
+        type: "show",
+        items: [
+          { type: "flow", id: "f2" },
+          { type: "step", id: "a" },
+        ],
+      };
       render(<LiveDiagram />);
       act(() => {
-        useChatStore.setState({ action: { type: "open_step", step_id: "a" } });
+        useChatStore.setState({ action });
       });
       expect(mockNavigate).toHaveBeenCalledWith("/");
-      expect(useChatStore.getState().action).toEqual({
-        type: "open_step",
-        step_id: "a",
-      });
+      expect(useChatStore.getState().action).toEqual(action);
     });
   });
 });

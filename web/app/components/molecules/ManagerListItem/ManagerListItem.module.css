@@ -15,6 +15,11 @@
   cursor: pointer;
 }
 
+.highlighted {
+  composes: pulse from "@/app/styles/components/pulse.module.css";
+  --pulse-travel: 8px;
+}
+
 /* Two lines that keep every row the same height: the name, then the
    description */
 .label {
@@ -34,7 +39,7 @@
   font-weight: var(--font-bold);
 }
 
-/* A colour, so content that sets its own colour keeps it */
+/* A color, so content that sets its own color keeps it */
 .muted {
   color: var(--panel-text-muted);
 }

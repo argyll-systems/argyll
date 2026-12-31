@@ -1,4 +1,4 @@
-import { api } from "@/app/api";
+import { api, type ChatAction } from "@/app/api";
 import { useChatStore } from "./chatStore";
 
 jest.mock("@/app/api", () => ({
@@ -77,7 +77,10 @@ describe("chatStore", () => {
   });
 
   test("send keeps the reply's action until it is cleared", async () => {
-    const action = { type: "open_flow", flow_id: "f1" } as const;
+    const action: ChatAction = {
+      type: "show",
+      items: [{ type: "flow", id: "f1" }],
+    };
     chatWithAgent.mockResolvedValue({ reply: "started", action, usage: {} });
 
     await useChatStore.getState().send("start it");
@@ -88,7 +91,7 @@ describe("chatStore", () => {
   });
 
   test("send drops an action the next message makes stale", async () => {
-    useChatStore.setState({ action: { type: "open_space" } });
+    useChatStore.setState({ action: { type: "show" } });
     chatWithAgent.mockResolvedValue({ reply: "ok", usage: {} });
 
     const sent = useChatStore.getState().send("never mind");
@@ -98,7 +101,10 @@ describe("chatStore", () => {
   });
 
   test("send carries the summary and the messages after it", async () => {
-    const action = { type: "open_flow", flow_id: "f1" } as const;
+    const action: ChatAction = {
+      type: "show",
+      items: [{ type: "flow", id: "f1" }],
+    };
     const user = (content: string) => ({ role: "user", content }) as const;
     const said = (content: string) => ({ role: "assistant", content }) as const;
     useChatStore.setState({

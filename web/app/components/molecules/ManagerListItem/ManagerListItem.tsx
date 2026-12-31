@@ -7,8 +7,14 @@ export interface ManagerListItemProps {
   description?: React.ReactNode;
   onClick: () => void;
   className?: string;
+  isHighlighted?: boolean;
   children?: React.ReactNode;
 }
+
+const scrollToFirst = (row: HTMLButtonElement | null) => {
+  const first = row?.parentElement?.querySelector("[data-highlighted]");
+  if (first === row) row?.scrollIntoView({ block: "nearest" });
+};
 
 const ManagerListItem: React.FC<ManagerListItemProps> = ({
   name,
@@ -16,11 +22,16 @@ const ManagerListItem: React.FC<ManagerListItemProps> = ({
   description,
   onClick,
   className = "",
+  isHighlighted = false,
   children,
 }) => (
   <button
+    ref={isHighlighted ? scrollToFirst : undefined}
     type="button"
-    className={`${styles.item} ${className}`}
+    data-highlighted={isHighlighted || undefined}
+    className={[styles.item, isHighlighted && styles.highlighted, className]
+      .filter(Boolean)
+      .join(" ")}
     onClick={onClick}
   >
     <span className={styles.label}>

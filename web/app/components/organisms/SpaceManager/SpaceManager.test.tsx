@@ -143,18 +143,6 @@ describe("SpaceManager", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  test("opens at the editor of a named Space", () => {
-    render(<SpaceManager isOpen onClose={jest.fn()} spaceId="risk" />);
-
-    expect(screen.getByText(t("spaceManager.updateTitle"))).toBeInTheDocument();
-  });
-
-  test("lists Spaces when the named Space is gone", () => {
-    render(<SpaceManager isOpen onClose={jest.fn()} spaceId="gone" />);
-
-    expect(screen.getByText(t("spaceManager.title"))).toBeInTheDocument();
-  });
-
   test("offers Close until the Space changes", async () => {
     open();
     startNew();

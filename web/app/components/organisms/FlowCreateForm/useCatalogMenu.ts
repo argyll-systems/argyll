@@ -1,7 +1,10 @@
 import React from "react";
+import { useUI } from "@/app/contexts/UIContext";
 import { useAnchoredList } from "@/app/hooks/useAnchoredList";
+import { useCancelHighlight } from "@/app/hooks/useCancelHighlight";
 import { useChatAction } from "@/app/hooks/useChatAction";
 import useDropdown from "@/app/hooks/useDropdown";
+import { useSpaces } from "@/app/store/flowStore";
 import { IconFeed, IconSchema, IconSpace } from "@/utils/iconRegistry";
 
 export type CatalogManager = "spaces" | "feeds" | "schemas";
@@ -9,6 +12,7 @@ export type CatalogManager = "spaces" | "feeds" | "schemas";
 interface CatalogTarget {
   manager: CatalogManager;
   id?: string;
+  highlightedIds?: string[];
 }
 
 export const CATALOG_ITEMS = [
@@ -18,20 +22,42 @@ export const CATALOG_ITEMS = [
 ] as const;
 
 export const useCatalogMenu = () => {
+  const spaces = useSpaces();
+  const { spaceId, setSpaceId } = useUI();
   const [target, setTarget] = React.useState<CatalogTarget | null>(null);
   const [serial, setSerial] = React.useState(0);
   const openManager = (next: CatalogTarget) => {
     setTarget(next);
-    setSerial((current) => current + 1);
+    setSerial((prev) => prev + 1);
   };
   const dropdown = useDropdown([...CATALOG_ITEMS], "", (value) =>
     openManager({ manager: value as CatalogManager })
   );
 
+  const showIn = (manager: CatalogManager, ids: string[]) =>
+    openManager(
+      ids.length > 1
+        ? { manager, highlightedIds: ids }
+        : { manager, id: ids[0] }
+    );
+
+  const cancelHighlight = React.useCallback(
+    () => setTarget((prev) => prev && { ...prev, highlightedIds: undefined }),
+    []
+  );
+  useCancelHighlight(!!target?.highlightedIds, cancelHighlight);
+
   useChatAction({
-    open_space: ({ space_id }) =>
-      openManager({ manager: "spaces", id: space_id }),
-    open_feed: ({ feed_id }) => openManager({ manager: "feeds", id: feed_id }),
+    space: (ids) => {
+      const [id] = ids;
+      if (ids.length > 1) {
+        showIn("spaces", ids);
+      } else if (id !== spaceId && spaces.some((space) => space.id === id)) {
+        setSpaceId(id);
+      }
+    },
+    feed: (ids) => showIn("feeds", ids),
+    schema: (ids) => showIn("schemas", ids),
   });
   const { open, setOpen, wrapperRef, selectValue } = dropdown;
 

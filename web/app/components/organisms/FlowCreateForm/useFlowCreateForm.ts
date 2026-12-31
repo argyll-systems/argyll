@@ -59,7 +59,7 @@ export const useFlowCreateForm = (onCreateStep?: (draft?: Step) => void) => {
   }, [initialState]);
 
   useChatAction({
-    select_goals: ({ goals }) => void handleStepChange(toGoalSets(goals)),
+    goals: (goals) => void handleStepChange(toGoalSets(goals)),
   });
 
   const { spaceOptions, scopedSteps, sortedSteps } = useSpaceScope(

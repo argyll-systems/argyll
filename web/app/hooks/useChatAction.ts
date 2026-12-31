@@ -1,9 +1,34 @@
 import { useEffect } from "react";
-import type { ChatAction, ChatActionType } from "@/app/api";
+import type { ChatAction, ChatItemType, Goals } from "@/app/api";
 import { useChatStore } from "@/app/store/chatStore";
 
-type ChatActionHandlers = {
-  [K in ChatActionType]?: (action: Extract<ChatAction, { type: K }>) => void;
+type ItemHandlers = { [K in ChatItemType]?: (ids: string[]) => void };
+
+interface ChatActionHandlers extends ItemHandlers {
+  goals?: (goals: Goals) => void;
+}
+
+const isModalOpen = () =>
+  document.querySelector('[data-ui-overlay="modal"]') !== null;
+
+export const shownType = (action: ChatAction): ChatItemType | undefined => {
+  if (action.type !== "show") return undefined;
+  const { items = [] } = action;
+  const step = items.find(({ type }) => type === "step");
+  return (step ?? items[0])?.type;
+};
+
+const findHandler = (action: ChatAction, handlers: ChatActionHandlers) => {
+  if (action.type === "select_goals") {
+    const selectGoals = handlers.goals;
+    return selectGoals && (() => selectGoals(action.goals));
+  }
+  const type = shownType(action);
+  if (!type) return () => {};
+  const show = handlers[type];
+  const { items = [] } = action;
+  const ids = items.filter((item) => item.type === type).map(({ id }) => id);
+  return show && (() => show(ids));
 };
 
 export const useChatAction = (handlers: ChatActionHandlers) => {
@@ -12,10 +37,9 @@ export const useChatAction = (handlers: ChatActionHandlers) => {
 
   useEffect(() => {
     if (!action) return;
-    const handle = handlers[action.type] as
-      ((action: ChatAction) => void) | undefined;
+    const handle = findHandler(action, handlers);
     if (!handle) return;
     clearAction();
-    handle(action);
+    if (!isModalOpen()) handle();
   }, [action, clearAction, handlers]);
 };

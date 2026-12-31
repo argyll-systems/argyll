@@ -127,6 +127,16 @@ describe("SchemaManager", () => {
     expect(button("schemaManager.save")).toBeDisabled();
   });
 
+  test("opens at the editor of a named schema", () => {
+    render(
+      <SchemaManager isOpen onClose={jest.fn()} schemaName={ORDER.name} />
+    );
+    expect(
+      screen.getByText(t("schemaManager.updateTitle"))
+    ).toBeInTheDocument();
+    expect(button("schemaManager.save")).toBeDisabled();
+  });
+
   test("marks Step groups without registered Steps", () => {
     useFlowStore.setState({ steps: [] });
     open();

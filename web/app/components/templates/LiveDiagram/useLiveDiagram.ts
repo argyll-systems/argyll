@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUI } from "@/app/contexts/UIContext";
-import { useChatAction } from "@/app/hooks/useChatAction";
+import { shownType, useChatAction } from "@/app/hooks/useChatAction";
 import { useChatStore } from "@/app/store/chatStore";
 import {
   useExecutions,
@@ -32,13 +32,13 @@ export const useLiveDiagram = () => {
   }, [clearPreviewPlan, setGoalSteps]);
 
   useChatAction({
-    open_flow: ({ flow_id }) => {
-      if (flow_id !== selectedFlow) navigate(`/flow/${flow_id}`);
+    flow: ([id]) => {
+      if (id !== selectedFlow) navigate(`/flow/${id}`);
     },
   });
 
   useEffect(() => {
-    if (chatAction && chatAction.type !== "open_flow") navigate("/");
+    if (chatAction && shownType(chatAction) !== "flow") navigate("/");
   }, [chatAction, navigate]);
 
   const notFoundId = flowNotFound && !loading ? selectedFlow : null;

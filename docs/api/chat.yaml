@@ -171,36 +171,36 @@ components:
     ChatAction:
       type: object
       description: |
-        Navigation target for this reply. The web UI opens the target while
+        What this reply is about. The web UI chooses how to present it while
         preserving engine state.
 
-        - `open_overview` shows the overview, in `space_id` when set
-        - `open_flow` shows the Flow `flow_id`
+        - `show` presents `items`, or the overview when there are none
         - `select_goals` selects `goals` in the new Flow form
-        - `open_step` opens the Step `step_id` in the Step editor
-        - `open_space` opens the Space manager, at `space_id` when set
-        - `open_feed` opens the Feed manager, at `feed_id` when set
       required: [type]
       properties:
         type:
           type: string
           enum:
-            - open_overview
-            - open_flow
+            - show
             - select_goals
-            - open_step
-            - open_space
-            - open_feed
-        space_id:
-          type: string
-        flow_id:
-          type: string
-        step_id:
-          type: string
-        feed_id:
-          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatItem"
         goals:
           $ref: "./engine-api.yaml#/components/schemas/Goals"
+
+    ChatItem:
+      type: object
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [step, space, feed, schema, flow]
+        id:
+          type: string
+          minLength: 1
+          description: The item's ID. A Schema's is its Attribute name
 
     Usage:
       type: object

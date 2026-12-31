@@ -219,15 +219,15 @@ export interface AgentChatRequest {
   view?: ChatView;
 }
 
-export type ChatAction =
-  | { type: "open_overview"; space_id?: string }
-  | { type: "open_flow"; flow_id: string }
-  | { type: "select_goals"; goals: Goals }
-  | { type: "open_step"; step_id: string }
-  | { type: "open_space"; space_id?: string }
-  | { type: "open_feed"; feed_id?: string };
+export type ChatItemType = "step" | "space" | "feed" | "schema" | "flow";
 
-export type ChatActionType = ChatAction["type"];
+export interface ChatItem {
+  type: ChatItemType;
+  id: string;
+}
+
+export type ChatAction =
+  { type: "show"; items?: ChatItem[] } | { type: "select_goals"; goals: Goals };
 
 export interface AgentChatReply {
   reply: string;

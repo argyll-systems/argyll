@@ -52,7 +52,6 @@ const sessionMock = {
 
 jest.mock("@/app/store/flowStore", () => ({
   useSteps: () => sessionMock.steps,
-  useSpaces: () => [{ id: "sales", name: "Sales" }],
   useLoadSteps: () => sessionMock.loadSteps,
   useUpsertStep: () => jest.fn(),
 }));
@@ -63,7 +62,7 @@ jest.mock("react-router-dom", () => ({
   useNavigate: () => mockNavigate,
 }));
 
-const mockSetSpaceId = jest.fn();
+const mockSetHighlightedStepIds = jest.fn();
 jest.mock("@/app/contexts/UIContext", () => {
   const actual = jest.requireActual("@/app/contexts/UIContext");
   return {
@@ -74,7 +73,7 @@ jest.mock("@/app/contexts/UIContext", () => {
     useUI: () => ({
       goalSteps: [],
       setGoalSteps: jest.fn(),
-      setSpaceId: mockSetSpaceId,
+      setHighlightedStepIds: mockSetHighlightedStepIds,
       clearPreviewPlan: jest.fn(),
       panelRef: { current: null },
     }),
@@ -152,41 +151,67 @@ describe("OverviewDiagram", () => {
       });
     };
 
-    it("opens an editable Step in the editor", () => {
+    it("highlights one Step and opens it in the editor", () => {
       setSession({ steps: [baseStep] });
-      runAction({ type: "open_step", step_id: "a" });
+      runAction({ type: "show", items: [{ type: "step", id: "a" }] });
       const { __openEditor } = require("@/app/contexts/StepEditorContext");
+      expect(mockSetHighlightedStepIds).toHaveBeenCalledWith(["a"]);
       expect(__openEditor).toHaveBeenCalledWith(
         expect.objectContaining({ step: baseStep })
       );
       expect(useChatStore.getState().action).toBeNull();
     });
 
-    it("skips a Step it cannot edit", () => {
+    it("only highlights a Step it cannot edit", () => {
       setSession({ steps: [{ ...baseStep, script: undefined }] });
-      runAction({ type: "open_step", step_id: "a" });
+      runAction({ type: "show", items: [{ type: "step", id: "a" }] });
       const { __openEditor } = require("@/app/contexts/StepEditorContext");
+      expect(mockSetHighlightedStepIds).toHaveBeenCalledWith(["a"]);
       expect(__openEditor).not.toHaveBeenCalled();
     });
 
-    it("selects a known Space", () => {
-      runAction({ type: "open_overview", space_id: "sales" });
-      expect(mockSetSpaceId).toHaveBeenCalledWith("sales");
-    });
-
-    it("ignores an unknown Space", () => {
-      runAction({ type: "open_overview", space_id: "gone" });
-      expect(mockSetSpaceId).not.toHaveBeenCalled();
+    it("highlights every Step among several items", () => {
+      setSession({ steps: [baseStep] });
+      runAction({
+        type: "show",
+        items: [
+          { type: "feed", id: "rates" },
+          { type: "step", id: "a" },
+          { type: "step", id: "b" },
+        ],
+      });
+      const { __openEditor } = require("@/app/contexts/StepEditorContext");
+      expect(mockSetHighlightedStepIds).toHaveBeenCalledWith(["a", "b"]);
+      expect(__openEditor).not.toHaveBeenCalled();
     });
 
     it("opens a Flow", () => {
-      runAction({ type: "open_flow", flow_id: "f1" });
+      runAction({ type: "show", items: [{ type: "flow", id: "f1" }] });
       expect(mockNavigate).toHaveBeenCalledWith("/flow/f1");
     });
 
+    it("leaves an open dialog alone", () => {
+      const dialog = document.createElement("div");
+      dialog.setAttribute("data-ui-overlay", "modal");
+      document.body.append(dialog);
+      runAction({ type: "show", items: [{ type: "flow", id: "f1" }] });
+      dialog.remove();
+      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(useChatStore.getState().action).toBeNull();
+    });
+
+    it("settles an action without items", () => {
+      runAction({ type: "show" });
+      expect(useChatStore.getState().action).toBeNull();
+    });
+
     it("leaves actions for other views pending", () => {
-      runAction({ type: "open_space" });
-      expect(useChatStore.getState().action).toEqual({ type: "open_space" });
+      const action: ChatAction = {
+        type: "show",
+        items: [{ type: "feed", id: "rates" }],
+      };
+      runAction(action);
+      expect(useChatStore.getState().action).toEqual(action);
     });
   });
 });

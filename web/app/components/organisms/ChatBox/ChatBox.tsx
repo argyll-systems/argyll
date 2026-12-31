@@ -12,7 +12,11 @@ const ChatBox: React.FC = () => {
   const chat = useChatBox();
 
   return (
-    <section className={styles.box} aria-label={t("chat.title")}>
+    <section
+      ref={chat.chatRef}
+      className={styles.box}
+      aria-label={t("chat.title")}
+    >
       <header className={styles.header}>
         <span className={styles.title}>
           <IconChat aria-hidden="true" />

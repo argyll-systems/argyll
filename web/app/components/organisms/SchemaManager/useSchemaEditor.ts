@@ -14,12 +14,15 @@ import {
 
 export type SchemaEditor = ReturnType<typeof useSchemaEditor>;
 
-export const useSchemaEditor = (onClose: () => void) => {
+export const useSchemaEditor = (onClose: () => void, schemaName?: string) => {
   const schemas = useSchemas();
   const steps = useSteps();
-  const [draft, setDraft] = React.useState<SchemaDraft>(emptyDraft);
-  const [editingName, setEditingName] = React.useState<string | null>(null);
-  const [isEditing, setEditing] = React.useState(false);
+  const existing = schemas.find((schema) => schema.name === schemaName);
+  const [draft, setDraft] = React.useState<SchemaDraft>(() =>
+    existing ? toDraft(existing) : emptyDraft()
+  );
+  const [editingName, setEditingName] = React.useState(existing?.name ?? null);
+  const [isEditing, setEditing] = React.useState(existing !== undefined);
   const [initialData, setInitialData] = React.useState(() =>
     JSON.stringify(draft)
   );
@@ -79,7 +82,7 @@ export const useSchemaEditor = (onClose: () => void) => {
   };
 
   const patchDraft = (patch: Partial<SchemaDraft>) => {
-    setDraft((current) => ({ ...current, ...patch }));
+    setDraft((prev) => ({ ...prev, ...patch }));
   };
 
   return {

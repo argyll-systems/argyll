@@ -17,6 +17,8 @@ import schemaStyles from "./SchemaManager.module.css";
 interface SchemaManagerProps {
   isOpen: boolean;
   onClose: () => void;
+  schemaName?: string;
+  highlightedNames?: string[];
 }
 
 const titleKey = (isEditing: boolean, editingName: string | null): string => {
@@ -98,9 +100,14 @@ const SchemaManagerFooter: React.FC<SchemaManagerFooterProps> = ({
   );
 };
 
-const SchemaManager: React.FC<SchemaManagerProps> = ({ isOpen, onClose }) => {
+const SchemaManager: React.FC<SchemaManagerProps> = ({
+  isOpen,
+  onClose,
+  schemaName,
+  highlightedNames,
+}) => {
   const t = useT();
-  const editor = useSchemaEditor(onClose);
+  const editor = useSchemaEditor(onClose, schemaName);
   const { editingName, error, isEditing, schemas, steps } = editor;
 
   return (
@@ -123,6 +130,7 @@ const SchemaManager: React.FC<SchemaManagerProps> = ({ isOpen, onClose }) => {
               name={schema.name}
               id={schemaDescription(schema.schema)}
               description={stepLine(t, schemaSteps(steps, schema.name))}
+              isHighlighted={highlightedNames?.includes(schema.name)}
               onClick={() => editor.openEditor(schema)}
             />
           ))

@@ -40,14 +40,18 @@ export const useWidget = ({
     nodes: healthNodes,
   } = useStepHealth(step);
   const stepType = getStepType(step);
-  const { activePreviewAttribute, setHoveredPreviewAttribute, previewPlan } =
-    useUI();
+  const {
+    activePreviewAttribute,
+    setHoveredPreviewAttribute,
+    previewPlan,
+    highlightedStepIds,
+  } = useUI();
   const handleStepUpdate = useUpsertStep();
   const { openEditor } = useStepEditorContext();
 
   React.useEffect(() => {
-    const handleOpenEditor = (event: Event) => {
-      const customEvent = event as CustomEvent;
+    const handleOpenEditor = (e: Event) => {
+      const customEvent = e as CustomEvent;
       if (customEvent.detail?.stepId === step.id) {
         openEditor({
           step,
@@ -62,7 +66,8 @@ export const useWidget = ({
       document.removeEventListener("openStepEditor", handleOpenEditor);
   }, [step, step.id, openEditor, handleStepUpdate, diagramContainerRef]);
 
-  const isGrayedOut = isPreviewMode && !isInPreviewPlan;
+  const isHighlighted = highlightedStepIds.includes(step.id);
+  const isGrayedOut = isPreviewMode && !isInPreviewPlan && !isHighlighted;
   const isEditable = isStepEditable(step);
   const focusedAttributeName = isInPreviewPlan ? activePreviewAttribute : null;
   const init = isInPreviewPlan ? previewPlan?.init : undefined;
@@ -93,6 +98,7 @@ export const useWidget = ({
     healthError,
     healthNodes,
     stepType,
+    isHighlighted,
     isGrayedOut,
     isEditable,
     focusedAttributeName,

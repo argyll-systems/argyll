@@ -1,0 +1,114 @@
+.pulse {
+  position: relative;
+}
+
+.pulse::after {
+  content: "";
+  position: absolute;
+  inset: var(--pulse-inset, 0);
+  border-radius: var(--pulse-radius, inherit);
+  outline: 3px solid
+    color-mix(
+      in srgb,
+      var(--pulse-color, var(--color-primary)) var(--pulse-strength, 70%),
+      var(--pulse-shade, var(--color-darken))
+    );
+  opacity: 0;
+  animation: 1.2s ease-out infinite;
+  animation-name: pulseFade, pulseEven;
+  pointer-events: none;
+}
+
+.pulseOutward,
+.pulseInward {
+  composes: pulse;
+}
+
+.pulseOutward::after,
+.pulseInward::after {
+  will-change: opacity, transform;
+}
+
+.pulseOutward::after {
+  animation-name: pulseFade, pulseOutward;
+}
+
+.pulseInward::after {
+  animation-name: pulseFade, pulseInward;
+}
+
+@keyframes pulseFade {
+  0%,
+  80%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  64% {
+    opacity: 0.28;
+  }
+  26%,
+  44% {
+    opacity: 0.68;
+  }
+}
+
+@keyframes pulseEven {
+  0%,
+  12%,
+  100% {
+    outline-offset: 0;
+  }
+  26% {
+    outline-offset: calc(0.22 * var(--pulse-travel, 17px));
+  }
+  44% {
+    outline-offset: calc(0.44 * var(--pulse-travel, 17px));
+  }
+  64% {
+    outline-offset: calc(0.61 * var(--pulse-travel, 17px));
+  }
+  80% {
+    outline-offset: var(--pulse-travel, 17px);
+  }
+}
+
+@keyframes pulseOutward {
+  0%,
+  12%,
+  100% {
+    transform: scale(1);
+  }
+  26% {
+    transform: scale(1.03);
+  }
+  44% {
+    transform: scale(1.06);
+  }
+  64% {
+    transform: scale(1.0825);
+  }
+  80% {
+    transform: scale(1.135);
+  }
+}
+
+@keyframes pulseInward {
+  0%,
+  12%,
+  100% {
+    transform: scale(1.135);
+  }
+  26% {
+    transform: scale(1.0825);
+  }
+  44% {
+    transform: scale(1.06);
+  }
+  64% {
+    transform: scale(1.03);
+  }
+  80% {
+    transform: scale(1);
+  }
+}

@@ -77,19 +77,21 @@ func (s *suite) testChat(t *testing.T) {
 	t.Run("reply takes the UI to a view", func(t *testing.T) {
 		model := &fakeModel{responses: []string{
 			s.reply(ToolCall{
-				ID:        "t1",
-				Name:      "reply",
-				Arguments: `{"text": "started", "action": {"type": "open_flow"}}`,
+				ID:   "t1",
+				Name: "reply",
+				Arguments: `{"text": "started", "action": {"type": "show", ` +
+					`"items": [{"type": "flow"}]}}`,
 			}),
 			s.reply(ToolCall{
 				ID:        "t2",
 				Name:      "reply",
-				Arguments: `{"text": "started", "action": "open_flow"}`,
+				Arguments: `{"text": "started", "action": "show"}`,
 			}),
 			s.reply(ToolCall{
-				ID:        "t3",
-				Name:      "reply",
-				Arguments: `{"text": "started", "action": {"type": "open_flow", "flow_id": "f1"}}`,
+				ID:   "t3",
+				Name: "reply",
+				Arguments: `{"text": "started", "action": {"type": "show", ` +
+					`"items": [{"type": "flow", "id": "f1"}]}}`,
 			}),
 		}}
 		modelSrv := httptest.NewServer(model)
@@ -105,11 +107,11 @@ func (s *suite) testChat(t *testing.T) {
 		assert.NoError(t, json.Unmarshal(body, &res))
 		assert.Equal(t, "started", res.Reply)
 		assert.Equal(t, &contract.ChatAction{
-			Type:   contract.ChatActionOpenFlow,
-			FlowID: "f1",
+			Type:  contract.ChatActionShow,
+			Items: []contract.ChatItem{{Type: contract.ChatItemFlow, ID: "f1"}},
 		}, res.Action)
 
-		assert.Contains(t, mustJSON(t, s.h.Tools(model.request(0))), `"open_step"`)
+		assert.Contains(t, mustJSON(t, s.h.Tools(model.request(0))), `"select_goals"`)
 		assert.Contains(t, mustJSON(t, model.request(1)), "chat action missing its target")
 		assert.Contains(t, mustJSON(t, model.request(2)), "reply arguments invalid")
 	})
@@ -236,8 +238,8 @@ func (s *suite) testChat(t *testing.T) {
 
 		long := strings.Repeat("seats ", 900)
 		started := &contract.ChatAction{
-			Type:   contract.ChatActionOpenFlow,
-			FlowID: "flow-9",
+			Type:  contract.ChatActionShow,
+			Items: []contract.ChatItem{{Type: contract.ChatItemFlow, ID: "flow-9"}},
 		}
 		req := s.chatRequest()
 		req.Summary = "acme is a customer"
@@ -393,9 +395,10 @@ func (s *suite) testChatRegistration(t *testing.T) {
 		}))
 	}
 	model.responses = append(model.responses, s.reply(ToolCall{
-		ID:        "done",
-		Name:      "reply",
-		Arguments: `{"text":"Scoring is ready.","action":{"type":"open_step","step_id":"score"}}`,
+		ID:   "done",
+		Name: "reply",
+		Arguments: `{"text":"Scoring is ready.","action":{"type":"show",` +
+			`"items":[{"type":"step","id":"score"}]}}`,
 	}))
 	catalog := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
 		return server
@@ -416,6 +419,7 @@ func (s *suite) testChatRegistration(t *testing.T) {
 	resp, body := s.postChat(t, cfg, req)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Contains(t, string(body), "Scoring is ready.")
+	assert.Contains(t, string(body), `"items":[{"type":"step","id":"score"}]`)
 	if !assert.Len(t, received, len(calls)) {
 		return
 	}

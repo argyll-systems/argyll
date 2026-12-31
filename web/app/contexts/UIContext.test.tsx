@@ -1,5 +1,5 @@
 import React from "react";
-import { renderHook, act, waitFor } from "@testing-library/react";
+import { renderHook, act, fireEvent, waitFor } from "@testing-library/react";
 import toast from "react-hot-toast";
 import { ProblemError } from "@/app/api/client";
 import { t } from "@/app/testUtils/i18n";
@@ -101,7 +101,7 @@ describe("UIContext", () => {
     expect(result.current.focusedPreviewAttribute).toBeNull();
   });
 
-  test("group focus preserves Goals and preview without requesting a plan", () => {
+  test("group focus preserves Goals and preview", () => {
     const { result } = renderHook(() => useUI(), { wrapper });
     const goals = [["primary"], ["fallback"]];
     act(() => result.current.setGoalSteps(goals));
@@ -122,6 +122,55 @@ describe("UIContext", () => {
     act(() => result.current.setHoveredGoalSet(0));
     act(() => result.current.setSpaceId("risk"));
     expect(result.current.hoveredGoalSet).toBeNull();
+  });
+
+  test("a Space change clears highlighted Steps", () => {
+    const { result } = renderHook(() => useUI(), { wrapper });
+    act(() => result.current.setHighlightedStepIds(["a"]));
+    expect(result.current.highlightedStepIds).toEqual(["a"]);
+    act(() => result.current.setSpaceId("risk"));
+    expect(result.current.highlightedStepIds).toEqual([]);
+  });
+
+  test("a Goal change clears highlighted Steps", () => {
+    const { result } = renderHook(() => useUI(), { wrapper });
+    act(() => result.current.setHighlightedStepIds(["a"]));
+    act(() => result.current.setGoalSteps([["b"]]));
+    expect(result.current.highlightedStepIds).toEqual([]);
+  });
+
+  test.each<[string, (el: HTMLElement) => void, string[]]>([
+    ["a click clears", (el) => fireEvent.click(el), []],
+    ["Enter clears", (el) => fireEvent.keyDown(el, { key: "Enter" }), []],
+    ["Escape clears", (el) => fireEvent.keyDown(el, { key: "Escape" }), []],
+    ["typing keeps", (el) => fireEvent.keyDown(el, { key: "a" }), ["a"]],
+    [
+      "a view control keeps",
+      (el) => {
+        el.className = "react-flow__panel";
+        fireEvent.click(el);
+        fireEvent.keyDown(el, { key: "Enter" });
+      },
+      ["a"],
+    ],
+    [
+      "Escape on a view control clears",
+      (el) => {
+        el.className = "react-flow__panel";
+        fireEvent.keyDown(el, { key: "Escape" });
+      },
+      [],
+    ],
+  ])("%s highlighted Steps", (_name, interact, expected) => {
+    const { result } = renderHook(() => useUI(), { wrapper });
+    const target = document.body.appendChild(document.createElement("button"));
+    target.addEventListener("click", (e) => e.stopPropagation());
+
+    act(() => result.current.setHighlightedStepIds(["a"]));
+    act(() => interact(target));
+    target.remove();
+
+    expect(result.current.highlightedStepIds).toEqual(expected);
   });
 
   test("updatePreviewPlan calls API and updates state", async () => {
@@ -181,7 +230,7 @@ describe("UIContext", () => {
     expect(result.current.previewPlan).toBeNull();
   });
 
-  test("explains malformed previews without displaying raw response fragments", async () => {
+  test("explains malformed previews", async () => {
     const { result } = renderHook(() => useUI(), { wrapper });
     mockApi.getExecutionPlan.mockRejectedValueOnce(new SyntaxError("<html>"));
     await act(() => result.current.updatePreviewPlan([["step-1"]], {}));

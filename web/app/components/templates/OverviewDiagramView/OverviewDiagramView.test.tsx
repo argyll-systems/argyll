@@ -13,6 +13,10 @@ const previewHookState = {
   previewPlan: null as any,
   hoveredGoalSet: null as number | null,
   clearActiveSet: jest.fn(),
+  highlightedStepIds: [] as string[],
+  setHighlightedStepIds: jest.fn(),
+  spaceId: null as string | null,
+  setSpaceId: jest.fn(),
 };
 let viewportZoom = 1;
 
@@ -71,7 +75,17 @@ jest.mock("@/app/contexts/UIContext", () => ({
     previewPlan: null,
     diagramContainerRef: { current: null },
     panelRef: { current: null },
+    highlightedStepIds: previewHookState.highlightedStepIds,
+    setHighlightedStepIds: previewHookState.setHighlightedStepIds,
+    spaceId: previewHookState.spaceId,
+    setSpaceId: previewHookState.setSpaceId,
   }),
+}));
+
+const mockSpaceSelection = { risk: new Set(["a"]) };
+jest.mock("@/app/store/flowStore", () => ({
+  ...jest.requireActual("@/app/store/flowStore"),
+  useSpaceSelection: () => mockSpaceSelection,
 }));
 
 jest.mock("@/app/hooks/useFitView", () => ({
@@ -99,6 +113,7 @@ jest.mock("@/app/hooks/useDiagramViewport", () => ({
     shouldFitView: true,
     savedViewport: null,
     markRestored: jest.fn(),
+    requestFit: jest.fn(),
     markFitApplied: jest.fn(),
   }),
 }));
@@ -144,6 +159,8 @@ describe("OverviewDiagramView", () => {
     useEdgeCalculationMock.mockReturnValue([]);
     previewHookState.previewPlan = null;
     previewHookState.hoveredGoalSet = null;
+    previewHookState.highlightedStepIds = [];
+    previewHookState.spaceId = null;
     viewportZoom = 1;
   });
 
@@ -405,9 +422,30 @@ describe("OverviewDiagramView", () => {
       </DiagramSelectionProvider>
     );
 
-    expect(reactFlowMock.mock.calls.at(-1)![0].onPaneClick).toBe(
-      previewHookState.clearActiveSet
+    reactFlowMock.mock.calls.at(-1)![0].onPaneClick();
+    expect(previewHookState.clearActiveSet).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["leaves the Space for a highlighted Step outside it", ["b"], [[null]]],
+    ["stays in the Space that holds the highlighted Step", ["a"], []],
+  ])("%s", (_, highlighted, spaceCalls) => {
+    previewHookState.highlightedStepIds = highlighted;
+    previewHookState.spaceId = "risk";
+    render(
+      <DiagramSelectionProvider
+        value={{ goalSteps: [], setGoalSteps: jest.fn() }}
+      >
+        <OverviewDiagramView
+          steps={[
+            { id: "a", name: "A", type: "service", attributes: {} },
+            { id: "b", name: "B", type: "service", attributes: {} },
+          ]}
+        />
+      </DiagramSelectionProvider>
     );
+
+    expect(previewHookState.setSpaceId.mock.calls).toEqual(spaceCalls);
   });
 
   it("uses macOS-style trackpad gestures", () => {

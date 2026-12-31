@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { ChatAction } from "@/app/api";
+import { ChatItemType } from "@/app/api";
 import { useChatStore } from "@/app/store/chatStore";
 import { t } from "@/app/testUtils/i18n";
 import CatalogMenu from "./CatalogMenu";
@@ -7,8 +7,10 @@ import CatalogMenu from "./CatalogMenu";
 interface MockManagerProps {
   isOpen: boolean;
   onClose: () => void;
-  spaceId?: string;
   feedId?: string;
+  schemaName?: string;
+  highlightedIds?: string[];
+  highlightedNames?: string[];
 }
 
 // A declaration, so jest.mock's hoisted factories can reach it
@@ -16,13 +18,17 @@ function mockManager(name: string) {
   const MockManager = ({
     isOpen,
     onClose,
-    spaceId,
     feedId,
+    schemaName,
+    highlightedIds,
+    highlightedNames,
   }: MockManagerProps) => {
-    const at = spaceId ?? feedId;
+    const at = feedId ?? schemaName;
+    const highlighted = highlightedIds ?? highlightedNames;
     return isOpen ? (
       <button onClick={onClose}>
         {name} open{at ? ` at ${at}` : ""}
+        {highlighted ? ` with ${highlighted.join(" and ")}` : ""}
       </button>
     ) : null;
   };
@@ -42,6 +48,18 @@ jest.mock("@/app/components/organisms/FeedManager", () => ({
 jest.mock("@/app/components/organisms/SchemaManager", () => ({
   __esModule: true,
   default: mockManager("Schemas"),
+}));
+
+const mockSetSpaceId = jest.fn();
+jest.mock("@/app/contexts/UIContext", () => ({
+  useUI: () => ({ spaceId: "risk", setSpaceId: mockSetSpaceId }),
+}));
+
+jest.mock("@/app/store/flowStore", () => ({
+  useSpaces: () => [
+    { id: "risk", name: "Risk" },
+    { id: "sales", name: "Sales" },
+  ],
 }));
 
 const openMenu = () =>
@@ -105,17 +123,40 @@ describe("CatalogMenu", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  test.each<[ChatAction, string]>([
-    [{ type: "open_space", space_id: "sales" }, "Spaces open at sales"],
-    [{ type: "open_feed", feed_id: "rates" }, "Feeds open at rates"],
-    [{ type: "open_space" }, "Spaces open"],
-  ])("opens the manager chat action %j names", (action, opened) => {
+  const show = (type: ChatItemType, ids: string[]) => {
     render(<CatalogMenu />);
     act(() => {
-      useChatStore.setState({ action });
+      useChatStore.setState({
+        action: { type: "show", items: ids.map((id) => ({ type, id })) },
+      });
     });
-
-    expect(screen.getByText(opened)).toBeInTheDocument();
     expect(useChatStore.getState().action).toBeNull();
+  };
+
+  test.each<[ChatItemType, string[], string]>([
+    ["feed", ["rates"], "Feeds open at rates"],
+    ["feed", ["rates", "fees"], "Feeds open with rates and fees"],
+    ["schema", ["amount"], "Schemas open at amount"],
+    ["schema", ["amount", "order"], "Schemas open with amount and order"],
+    ["space", ["risk", "sales"], "Spaces open with risk and sales"],
+  ])("a chat action shows %s %j", (type, ids, opened) => {
+    show(type, ids);
+    expect(screen.getByText(opened)).toBeInTheDocument();
+  });
+
+  test("a click clears highlighted rows", () => {
+    show("feed", ["rates", "fees"]);
+    fireEvent.click(document.body);
+    expect(screen.getByText("Feeds open")).toBeInTheDocument();
+  });
+
+  test.each([
+    ["sales", [["sales"]]],
+    ["risk", []],
+    ["gone", []],
+  ])("a chat action selects Space %s only when it changes", (id, calls) => {
+    mockSetSpaceId.mockClear();
+    show("space", [id]);
+    expect(mockSetSpaceId.mock.calls).toEqual(calls);
   });
 });

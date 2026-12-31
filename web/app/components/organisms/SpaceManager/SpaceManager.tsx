@@ -14,7 +14,7 @@ import styles from "./SpaceManager.module.css";
 interface SpaceManagerProps {
   isOpen: boolean;
   onClose: () => void;
-  spaceId?: string;
+  highlightedIds?: string[];
 }
 
 const titleKey = (isEditing: boolean, editingId: string | null): string => {
@@ -25,13 +25,15 @@ const titleKey = (isEditing: boolean, editingId: string | null): string => {
 const SpaceManager: React.FC<SpaceManagerProps> = ({
   isOpen,
   onClose,
-  spaceId,
+  highlightedIds,
 }) => {
   const t = useT();
   const tagVocabulary = useTagVocabulary();
-  const editor = useSpaceEditor(onClose, spaceId);
+  const editor = useSpaceEditor(onClose);
   const { currentPreview, draft, editingId, editorStep, error, isEditing } =
     editor;
+  const isEditScriptDisabled =
+    editor.hasQBE && (!editor.hasValidQBE || !currentPreview);
 
   return (
     <Modal
@@ -44,13 +46,17 @@ const SpaceManager: React.FC<SpaceManagerProps> = ({
       {isEditing ? (
         <div className={styles.editor}>
           <ol className={styles.stepper}>
-            {EDITOR_STEPS.map((label, index) => (
+            {EDITOR_STEPS.map((label, idx) => (
               <li
                 key={label}
-                className={`${styles.step} ${
-                  index === editorStep ? styles.stepActive : ""
-                } ${index < editorStep ? styles.stepComplete : ""}`}
-                aria-current={index === editorStep ? "step" : undefined}
+                className={[
+                  styles.step,
+                  idx === editorStep && styles.stepActive,
+                  idx < editorStep && styles.stepComplete,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                aria-current={idx === editorStep ? "step" : undefined}
               >
                 {t(label)}
               </li>
@@ -64,9 +70,7 @@ const SpaceManager: React.FC<SpaceManagerProps> = ({
               onTermsChange={(qbe) => editor.patchDraft({ qbe })}
               onEditScript={editor.handleEditScript}
               isAddDisabled={!editor.hasValidQBE}
-              isEditScriptDisabled={
-                editor.hasQBE && (!editor.hasValidQBE || !currentPreview)
-              }
+              isEditScriptDisabled={isEditScriptDisabled}
             />
           )}
 
@@ -108,6 +112,7 @@ const SpaceManager: React.FC<SpaceManagerProps> = ({
               name={space.name}
               id={space.id}
               description={space.description}
+              isHighlighted={highlightedIds?.includes(space.id)}
               onClick={() => editor.openEditor(space)}
             />
           ))}

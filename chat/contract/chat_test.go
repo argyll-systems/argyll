@@ -94,21 +94,19 @@ func TestChatActionValidate(t *testing.T) {
 	}{
 		{
 			name:   "overview",
-			action: contract.ChatAction{Type: contract.ChatActionOpenOverview},
+			action: contract.ChatAction{Type: contract.ChatActionShow},
 		},
 		{
-			name:   "space list",
-			action: contract.ChatAction{Type: contract.ChatActionOpenSpace},
-		},
-		{
-			name:   "feed list",
-			action: contract.ChatAction{Type: contract.ChatActionOpenFeed},
-		},
-		{
-			name: "flow",
+			name: "items",
 			action: contract.ChatAction{
-				Type:   contract.ChatActionOpenFlow,
-				FlowID: "f",
+				Type: contract.ChatActionShow,
+				Items: []contract.ChatItem{
+					{Type: contract.ChatItemStep, ID: "s"},
+					{Type: contract.ChatItemSpace, ID: "p"},
+					{Type: contract.ChatItemFeed, ID: "e"},
+					{Type: contract.ChatItemSchema, ID: "a"},
+					{Type: contract.ChatItemFlow, ID: "f"},
+				},
 			},
 		},
 		{
@@ -119,16 +117,23 @@ func TestChatActionValidate(t *testing.T) {
 			},
 		},
 		{
-			name: "step",
+			name: "item without id",
 			action: contract.ChatAction{
-				Type:   contract.ChatActionOpenStep,
-				StepID: "s",
+				Type: contract.ChatActionShow,
+				Items: []contract.ChatItem{
+					{Type: contract.ChatItemStep, ID: "s"},
+					{Type: contract.ChatItemFlow},
+				},
 			},
+			err: contract.ErrChatActionTarget,
 		},
 		{
-			name:   "flow without id",
-			action: contract.ChatAction{Type: contract.ChatActionOpenFlow},
-			err:    contract.ErrChatActionTarget,
+			name: "unknown item type",
+			action: contract.ChatAction{
+				Type:  contract.ChatActionShow,
+				Items: []contract.ChatItem{{Type: "agent", ID: "a"}},
+			},
+			err: contract.ErrChatItemType,
 		},
 		{
 			name: "empty goals",
@@ -137,11 +142,6 @@ func TestChatActionValidate(t *testing.T) {
 				Goals: &api.Goals{},
 			},
 			err: contract.ErrChatActionTarget,
-		},
-		{
-			name:   "step without id",
-			action: contract.ChatAction{Type: contract.ChatActionOpenStep},
-			err:    contract.ErrChatActionTarget,
 		},
 		{
 			name:   "unknown type",

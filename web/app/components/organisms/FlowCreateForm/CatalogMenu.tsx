@@ -52,13 +52,13 @@ const CatalogMenu: React.FC = () => {
             role="menu"
             data-ui-overlay="dropdown"
           >
-            {CATALOG_ITEMS.map(({ value, labelKey, Icon }, index) => (
+            {CATALOG_ITEMS.map(({ value, labelKey, Icon }, idx) => (
               <DropdownOption
                 key={value}
                 role="menuitem"
                 icon={<Icon className={styles.catalogItemIcon} />}
-                isHighlighted={index === highlightedIndex}
-                onHover={() => setHighlightedIndex(index)}
+                isHighlighted={idx === highlightedIndex}
+                onHover={() => setHighlightedIndex(idx)}
                 onSelect={() => selectManager(value)}
               >
                 {t(labelKey)}
@@ -72,7 +72,7 @@ const CatalogMenu: React.FC = () => {
           key={serial}
           isOpen
           onClose={closeManager}
-          spaceId={target.id}
+          highlightedIds={target.highlightedIds}
         />
       )}
       {target?.manager === "feeds" && (
@@ -81,10 +81,17 @@ const CatalogMenu: React.FC = () => {
           isOpen
           onClose={closeManager}
           feedId={target.id}
+          highlightedIds={target.highlightedIds}
         />
       )}
       {target?.manager === "schemas" && (
-        <SchemaManager key={serial} isOpen onClose={closeManager} />
+        <SchemaManager
+          key={serial}
+          isOpen
+          onClose={closeManager}
+          schemaName={target.id}
+          highlightedNames={target.highlightedIds}
+        />
       )}
     </>
   );

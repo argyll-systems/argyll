@@ -21,17 +21,12 @@ import { useSpacePreview } from "./useSpacePreview";
 
 export type SpaceEditor = ReturnType<typeof useSpaceEditor>;
 
-export const useSpaceEditor = (onClose: () => void, spaceId?: string) => {
+export const useSpaceEditor = (onClose: () => void) => {
   const spaces = useSpaces();
-  const existing = spaces.find((space) => space.id === spaceId);
-  const [draft, setDraft] = React.useState<SpaceDraft>(() =>
-    existing ? toDraft(existing) : emptyDraft()
-  );
-  const [editingId, setEditingId] = React.useState(existing?.id ?? null);
-  const [editorStep, setEditorStep] = React.useState(
-    existing && draft.scriptMode ? REVIEW_STEP : 0
-  );
-  const [isEditing, setEditing] = React.useState(existing !== undefined);
+  const [draft, setDraft] = React.useState<SpaceDraft>(emptyDraft);
+  const [editingId, setEditingId] = React.useState<string | null>(null);
+  const [editorStep, setEditorStep] = React.useState(0);
+  const [isEditing, setEditing] = React.useState(false);
   const [initialData, setInitialData] = React.useState(() =>
     JSON.stringify(toSpace(draft))
   );
@@ -81,16 +76,16 @@ export const useSpaceEditor = (onClose: () => void, spaceId?: string) => {
   };
 
   const patchDraft = (patch: Partial<SpaceDraft>) => {
-    setDraft((current) => ({ ...current, ...patch }));
+    setDraft((prev) => ({ ...prev, ...patch }));
   };
 
   const handleEditScript = () => {
     const selector = currentPreview?.space.selector.source;
     if (hasQBE(draft) && !selector) return;
-    setDraft((current) => ({
-      ...current,
+    setDraft((prev) => ({
+      ...prev,
       qbe: [],
-      selector: selector ?? current.selector,
+      selector: selector ?? prev.selector,
       scriptMode: true,
     }));
     setEditorStep(REVIEW_STEP);
@@ -98,13 +93,13 @@ export const useSpaceEditor = (onClose: () => void, spaceId?: string) => {
 
   const handleNext = () => {
     if (editorStep === 0 && editingId === null) {
-      setDraft((current) => ({
-        ...current,
-        id: current.id || suggestedId(current.qbe),
-        name: current.name || suggestedName(current.qbe),
+      setDraft((prev) => ({
+        ...prev,
+        id: prev.id || suggestedId(prev.qbe),
+        name: prev.name || suggestedName(prev.qbe),
       }));
     }
-    setEditorStep((current) => current + 1);
+    setEditorStep((prev) => prev + 1);
   };
 
   return {
@@ -116,7 +111,7 @@ export const useSpaceEditor = (onClose: () => void, spaceId?: string) => {
     error,
     // Script mode skips the QBE builder, so Details is its first step
     firstStep: draft.scriptMode ? 1 : 0,
-    handleBack: () => setEditorStep((current) => current - 1),
+    handleBack: () => setEditorStep((prev) => prev - 1),
     handleClose,
     handleDelete,
     handleEditScript,

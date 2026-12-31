@@ -78,7 +78,7 @@ const DiagramChrome: React.FC = () => {
             <IconZoomOut />
           </ControlButton>
           <ControlButton
-            onClick={fitView}
+            onClick={() => fitView()}
             title={t("controls.fitView")}
             aria-label={t("controls.fitView")}
           >
