@@ -790,7 +790,8 @@ func TestAtomicFlowLifecycle(t *testing.T) {
 						api.FlowStep{
 							FlowID: fid,
 							StepID: leaf.ID,
-						}, token, api.Args{}, nil,
+						},
+						api.Attempt{Token: token}, api.Args{}, nil,
 					))
 				child, err = env.Engine.GetFlowState(fid)
 				assert.NoError(t, err)
@@ -807,7 +808,8 @@ func TestAtomicFlowLifecycle(t *testing.T) {
 						api.FlowStep{
 							FlowID: "atomic",
 							StepID: sibling.ID,
-						}, token, api.Args{}, nil,
+						},
+						api.Attempt{Token: token}, api.Args{}, nil,
 					))
 				child, err = env.Engine.GetFlowState(fid)
 				assert.NoError(t, err)

@@ -99,6 +99,8 @@ func TestRetryDeferredOnUnhealthyNode(t *testing.T) {
 		}()
 
 		st := helpers.NewSimpleStep("retry-unhealthy")
+		assert.NoError(t, env.Engine.RegisterStep(st))
+		st = mustStep(env, st.ID)
 		env.MockClient.SetResponse(st.ID, api.Args{})
 
 		assert.NoError(t, env.Engine.UpdateStepHealth(st.ID, api.HealthUnhealthy, "offline"))

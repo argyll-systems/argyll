@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"path"
 	"regexp"
@@ -143,6 +144,9 @@ const (
 	Hour         = Minute * 60
 	Day          = Hour * 24
 	Year         = Day * 365
+
+	// MaxDuration keeps a configured duration, and the time it leads to, within nanosecond range
+	MaxDuration = Year * 100
 )
 
 var (
@@ -174,6 +178,7 @@ var (
 	ErrNegativeBackoff       = errors.New("backoff cannot be negative")
 	ErrMaxBackoffTooSmall    = errors.New("max_backoff must be >= backoff")
 	ErrNegativeMemoTTL       = errors.New("memo_ttl cannot be negative")
+	ErrDurationTooLong       = errors.New("duration cannot exceed 100 years in milliseconds")
 	ErrWorkNotCompleted      = errors.New("work not completed")
 	ErrMarshalStep           = errors.New("failed to marshal step definition")
 	ErrInvalidHandling       = errors.New("invalid step handling")
@@ -230,8 +235,8 @@ func (s *Step) Validate() error {
 	if err := validateExpression(s.Predicate); err != nil {
 		return fmt.Errorf("%w: predicate", err)
 	}
-	for name, attr := range s.Attributes {
-		if err := attr.validateExpressions(name); err != nil {
+	for _, name := range slices.Sorted(maps.Keys(s.Attributes)) {
+		if err := s.Attributes[name].validateExpressions(name); err != nil {
 			return err
 		}
 	}
@@ -348,6 +353,21 @@ func (s *Step) MultiArgNames() []Name {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// MetaInputs returns the declared metadata inputs found in meta under their mapped names
+func (s *Step) MetaInputs(meta Metadata) Args {
+	res := Args{}
+	for name, attr := range s.Attributes {
+		if !attr.IsMeta() {
+			continue
+		}
+		if value, ok := meta[attr.MetaKey()]; ok {
+			mapped, _ := s.MappedName(name)
+			res[mapped] = value
+		}
+	}
+	return res
 }
 
 // GetAllInputArgs returns all input argument names (required and optional)
@@ -565,7 +585,8 @@ func (s *Step) validateHandling() error {
 		return fmt.Errorf("%w: %s", ErrInvalidHandling, handling)
 	}
 
-	for name, attr := range s.Attributes {
+	for _, name := range slices.Sorted(maps.Keys(s.Attributes)) {
+		attr := s.Attributes[name]
 		if attr != nil && attr.Compensated && handling != HandlingCompensated {
 			return fmt.Errorf("%w: %s", ErrAttributeCompensated, name)
 		}
@@ -635,7 +656,7 @@ func (s *Step) validateEndpointParams() error {
 		required.Add(string(mapped))
 	}
 
-	for param := range params {
+	for _, param := range slices.Sorted(maps.Keys(params)) {
 		if required.Contains(param) {
 			continue
 		}
@@ -651,7 +672,7 @@ func (s *Step) validateCompensateParams() error {
 	}
 
 	params := endpointParams(s.HTTP.Compensate.Endpoint)
-	for param := range params {
+	for _, param := range slices.Sorted(maps.Keys(params)) {
 		if known.Contains(param) {
 			continue
 		}
@@ -662,7 +683,8 @@ func (s *Step) validateCompensateParams() error {
 
 func (s *Step) resolveCompensationNames() (util.Set[string], error) {
 	known := util.Set[string]{}
-	for name, attr := range s.Attributes {
+	for _, name := range slices.Sorted(maps.Keys(s.Attributes)) {
+		attr := s.Attributes[name]
 		if attr == nil || !attr.Compensated {
 			continue
 		}
@@ -721,7 +743,8 @@ func (s *Step) validateScriptConfig() error {
 }
 
 func (s *Step) validateAttributes() error {
-	for name, attr := range s.Attributes {
+	for _, name := range slices.Sorted(maps.Keys(s.Attributes)) {
+		attr := s.Attributes[name]
 		if name == "" {
 			return ErrArgNameEmpty
 		}
@@ -739,7 +762,8 @@ func (s *Step) validateMappingNames() error {
 	inputInnerNames := util.Set[Name]{}
 	outputInnerNames := util.Set[Name]{}
 
-	for name, attr := range s.Attributes {
+	for _, name := range slices.Sorted(maps.Keys(s.Attributes)) {
+		attr := s.Attributes[name]
 		mapped, _ := s.MappedName(name)
 
 		if attr.IsRuntimeInput() {
@@ -785,6 +809,10 @@ func (s *Step) validateWorkConfig() error {
 
 	if s.WorkConfig.MemoTTL < 0 {
 		return ErrNegativeMemoTTL
+	}
+
+	if max(s.WorkConfig.InitBackoff, s.WorkConfig.MaxBackoff, s.WorkConfig.MemoTTL) > MaxDuration {
+		return ErrDurationTooLong
 	}
 
 	return nil
@@ -845,6 +873,9 @@ func validateAction(act *HTTPAction) error {
 	mode := act.DefaultedMode()
 	if !validActionModes.Contains(mode) {
 		return fmt.Errorf("%w: %s", ErrInvalidActionMode, mode)
+	}
+	if act.Timeout > MaxDuration {
+		return ErrDurationTooLong
 	}
 	return nil
 }

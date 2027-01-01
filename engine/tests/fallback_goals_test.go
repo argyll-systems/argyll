@@ -2,6 +2,7 @@ package tests
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -208,6 +209,52 @@ func TestFallbackGoals(t *testing.T) {
 			})
 			assert.Equal(t, api.FlowCompleted, fl.Status)
 		})
+	})
+}
+
+// TestInlineSettlement tests that a Step settling as it starts decides which ready Steps are still
+// needed
+func TestInlineSettlement(t *testing.T) {
+	failing := helpers.NewScriptStep("s", helpers.Lua(`error("declined")`))
+	for _, tt := range []struct {
+		name  string
+		steps []*api.Step
+	}{
+		{name: "script", steps: []*api.Step{helpers.NewScriptStep("a", failing.Script)}},
+		{name: "child", steps: []*api.Step{nested("a", "s"), failing}},
+	} {
+		for _, succeeds := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s fallback %t", tt.name, succeeds), func(t *testing.T) {
+				targets := firstOf(goals("a", "z"), goals("b"), goals("z"))
+				r := start(t, targets, nil, append(tt.steps, service("b"), service("z"))...)
+				r.check("b", api.WorkActive)
+				assert.Equal(t, api.StepPending, r.step("z").Status)
+				r.restart()
+				if succeeds {
+					r.complete("b", nil)
+					assert.Equal(t, api.StepSkipped, r.step("z").Status)
+					assert.Empty(t, r.step("z").WorkItems)
+				} else {
+					r.fail("b")
+					r.complete("z", nil)
+				}
+				r.settled()
+			})
+		}
+	}
+
+	t.Run("memoized result", func(t *testing.T) {
+		a := service("a", "x")
+		a.Handling = api.HandlingMemoized
+		r := start(t, goals("a"), nil, a, service("z", "x"), requires(service("g"), "x"))
+		r.complete("a", api.Args{"x": "saved"})
+		r.flowID = "reused"
+		r.begin(goals("g"), nil)
+		assert.Equal(t, api.Args{"x": "saved"}, r.step("g").Inputs)
+		assert.Equal(t, api.StepSkipped, r.step("z").Status)
+		assert.Empty(t, r.step("z").WorkItems)
+		r.complete("g", nil)
+		r.settled()
 	})
 }
 

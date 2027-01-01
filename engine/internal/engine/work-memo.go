@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"time"
 
@@ -13,52 +11,35 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/events"
 )
 
-func (tx *flowTx) lookupMemoized(st *api.Step, inputs api.Args) (api.Args, bool, error) {
+// applyMemoized completes a Work Item from its memoized result, reporting whether there was one
+func (tx *flowTx) applyMemoized(sid api.StepID, tkn api.Token) (bool, error) {
+	st := tx.Value().Plan.Steps[sid]
 	if st.DefaultedHandling() != api.HandlingMemoized {
-		return nil, false, nil
+		return false, nil
 	}
-	path, err := memoPath(st, inputs, tx.Value().Plan.Schemas)
+	path, err := tx.memoPath(sid, tkn)
 	if err != nil {
-		return nil, false, err
+		return false, err
 	}
 	sched, err := tx.pendingMemo(path)
 	if err != nil || sched == nil {
-		return nil, false, err
+		return false, err
 	}
 	outputs, err := sched.Message.GetValue[api.Args]()
 	if err != nil {
-		return nil, false, err
+		return false, err
 	}
-	return outputs, true, nil
-}
-
-func (tx *flowTx) applyMemoized(sid api.StepID, tkn api.Token, outputs api.Args) error {
-	if err := tx.checkWorkTransition(sid, tkn, api.WorkSucceeded); err != nil {
-		return err
-	}
-	if err := events.Raise(tx.FlowAggregator, api.EventTypeWorkSucceeded,
-		api.WorkSucceededEvent{
-			FlowID:  tx.flowID,
-			StepID:  sid,
-			Token:   tkn,
-			Outputs: outputs,
-		},
-	); err != nil {
-		return err
-	}
-	return tx.settleStep(sid)
+	return true, tx.raiseWorkSucceeded(sid, tkn, outputs, nil)
 }
 
 // recordMemoized retains a memoized Step's first successful outputs for its definition and inputs
 // until the Step's memo TTL elapses
 func (tx *flowTx) recordMemoized(sid api.StepID, tkn api.Token, outputs api.Args) error {
-	fl := tx.Value()
-	st := fl.Plan.Steps[sid]
+	st := tx.Value().Plan.Steps[sid]
 	if st.DefaultedHandling() != api.HandlingMemoized {
 		return nil
 	}
-	ex := fl.Executions[sid]
-	path, err := memoPath(st, ex.Inputs.Apply(ex.WorkItems[tkn].Inputs), fl.Plan.Schemas)
+	path, err := tx.memoPath(sid, tkn)
 	if err != nil {
 		return err
 	}
@@ -95,26 +76,71 @@ func (tx *flowTx) memoDeadline(st *api.Step) time.Time {
 	return tx.Now().Add(time.Duration(ttl) * time.Millisecond)
 }
 
-// memoPath keys a memoized result by Step and inputs. An agent's Schemas shape what its model sees,
-// so they key its results too
-func memoPath(st *api.Step, inputs api.Args, schemas api.Schemas) ([]string, error) {
+// memoPath keys a memoized result by the Step and everything that shapes the result: its inputs
+// with any declared metadata, an agent's Schemas, and a child Flow's plan
+func (tx *flowTx) memoPath(sid api.StepID, tkn api.Token) ([]string, error) {
+	fl := tx.Value()
+	st := fl.Plan.Steps[sid]
 	stepKey, err := st.HashKey()
 	if err != nil {
 		return nil, err
 	}
-	inputKey, err := inputs.HashKey()
+
+	ex := fl.Executions[sid]
+	fs := api.FlowStep{
+		FlowID: tx.flowID,
+		StepID: sid,
+	}
+	shape := api.Args{"inputs": ex.Inputs.Apply(ex.WorkItems[tkn].Inputs)}
+	if st.Type == api.StepTypeFlow {
+		child := fl.Plan.Children[sid]
+		shape["plan"] = child
+		shape["metadata"] = childMetaInputs(child, childMetadata(&fl, fs, tkn))
+	} else {
+		shape["metadata"] = st.MetaInputs(fl.Metadata.ForWork(fs, tkn))
+	}
+	if st.Type == api.StepTypeAgent {
+		shape["schemas"] = st.DeclaredSchemas(fl.Plan.Schemas)
+	}
+	shapeKey, err := shape.HashKey()
 	if err != nil {
 		return nil, err
 	}
-	path := []string{"memo", stepKey, inputKey}
-	declared := st.DeclaredSchemas(schemas)
-	if st.Type != api.StepTypeAgent || len(declared) == 0 {
-		return path, nil
+	return []string{"memo", stepKey, shapeKey}, nil
+}
+
+// childMetadata returns what a child Flow's Steps read, with the child Flow's ID standing in for
+// the tokens that never recur. The plan already fixes each Step's own ID
+func childMetadata(fl *api.FlowState, fs api.FlowStep, tkn api.Token) api.Metadata {
+	id := childFlowID(fs, tkn)
+	res := fl.Metadata.Apply(api.Metadata{
+		api.MetaFlowID:          id,
+		api.MetaWorkToken:       id,
+		api.MetaParentFlowID:    fs.FlowID,
+		api.MetaParentStepID:    fs.StepID,
+		api.MetaParentWorkToken: id,
+	})
+	delete(res, api.MetaStepID)
+	return res
+}
+
+func childMetaInputs(pl *api.ExecutionPlan, meta api.Metadata) api.Args {
+	res := api.Args{}
+	for _, st := range pl.Steps {
+		for _, attr := range st.Attributes {
+			if !attr.IsMeta() {
+				continue
+			}
+			if value, ok := meta[attr.MetaKey()]; ok {
+				res[api.Name(attr.MetaKey())] = value
+			}
+		}
 	}
-	data, err := json.Marshal(declared)
-	if err != nil {
-		return nil, err
+	// Deeper Flows have parents beneath this Work Item, started by Steps the plan already fixes
+	below := meta.Apply(api.Metadata{api.MetaParentFlowID: meta[api.MetaFlowID]})
+	delete(below, api.MetaParentStepID)
+	for _, child := range pl.Children {
+		res = res.Apply(childMetaInputs(child, below))
 	}
-	sum := sha256.Sum256(data)
-	return append(path, hex.EncodeToString(sum[:])), nil
+	return res
 }

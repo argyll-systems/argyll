@@ -131,6 +131,17 @@ func TestGatePreservesInput(t *testing.T) {
 	}
 }
 
+func TestGateFilteredInput(t *testing.T) {
+	e, c := proposalClient(t)
+	e.catalog.Steps["reserve"].Attributes["user_info"] = &api.AttributeSpec{
+		Role:     api.RoleRequired,
+		Required: &api.RequiredConfig{Collect: api.InputCollectAny},
+	}
+	args := arguments(t, `{"id":"reserve","attribute":"user_info","operator":"!=","value":"a"}`)
+	assert.Contains(t, callToolErrorText(t, c, "gate_step", args), "role or collect")
+	assert.Empty(t, e.writes)
+}
+
 func TestCreateAgentWithGate(t *testing.T) {
 	e, c := proposalClient(t)
 	args := arguments(t, agentJSON)

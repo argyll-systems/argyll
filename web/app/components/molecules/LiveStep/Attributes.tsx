@@ -5,7 +5,6 @@ import StepSection from "@/app/components/atoms/StepSection";
 import Tooltip from "@/app/components/atoms/Tooltip";
 import type { CompensationStatus } from "@/app/hooks/useStepProgress";
 import { useT } from "@/app/i18n";
-import { isValidTimestamp } from "@/utils/dates";
 import { getArgIcon } from "@/utils/iconRegistry";
 import { formatCompactJSON, formatJSON } from "@/utils/jsonUtils";
 import {
@@ -61,7 +60,6 @@ const AttributeItem: React.FC<AttributeItemProps> = ({
   const isConst = arg.argType === "const";
   const isUnsatisfied = execution?.unsatisfied?.includes(arg.name) ?? false;
   const hasExecutionDecision = !!execution && execution.status !== "pending";
-  const { collect } = arg.spec.required ?? arg.spec.optional ?? {};
   const isSatisfied =
     hasExecutionDecision && (isConst ? hasValue : satisfiedArgs.has(arg.name));
   const isAvailable =
@@ -75,8 +73,6 @@ const AttributeItem: React.FC<AttributeItemProps> = ({
     isAvailable,
     executionStatus: execution?.status,
     isUnsatisfied,
-    collectedNone:
-      collect === "none" && isValidTimestamp(execution?.started_at),
     isWinner,
     wasDefaulted,
   });

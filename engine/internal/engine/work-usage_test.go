@@ -21,9 +21,9 @@ func TestCompleteWorkUsageOnce(t *testing.T) {
 		fs := seedUsageWork(t, env, newUsageStep(nil), nil)
 
 		outputs := api.Args{"amount": testCharge}
-		err := env.Engine.CompleteWork(fs, usageToken, outputs, workUsage(10))
+		err := env.Engine.CompleteWork(fs, api.Attempt{Token: usageToken}, outputs, workUsage(10))
 		assert.NoError(t, err)
-		err = env.Engine.CompleteWork(fs, usageToken, outputs, workUsage(10))
+		err = env.Engine.CompleteWork(fs, api.Attempt{Token: usageToken}, outputs, workUsage(10))
 		assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
 
 		work := usageWork(t, env, fs)
@@ -33,20 +33,23 @@ func TestCompleteWorkUsageOnce(t *testing.T) {
 	})
 }
 
-func TestWorkUsageSumsAttempts(t *testing.T) {
+func TestWorkUsageAttempts(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		fs := seedUsageWork(t, env, newUsageStep(nil), nil)
 
-		err := env.Engine.RetryWork(fs, usageToken, errors.New("output missing"), workUsage(10))
+		attempt := api.Attempt{Token: usageToken}
+		err := env.Engine.RetryWork(fs, attempt, errors.New("output missing"), workUsage(10))
 		assert.NoError(t, err)
 		assert.Equal(t, "output missing", usageWork(t, env, fs).Error)
 
-		err = env.Engine.FailWork(fs, usageToken, errors.New("declined"), workUsage(20))
+		err = env.Engine.FailWork(fs, attempt, errors.New("declined"), workUsage(20))
 		assert.NoError(t, err)
 
 		work := usageWork(t, env, fs)
 		assert.Equal(t, api.WorkFailed, work.Status)
-		assert.Equal(t, workUsage(30), work.Usage)
+		assert.Equal(t, "declined", work.Error)
+		assert.True(t, work.NextRetryAt.IsZero())
+		assert.Equal(t, workUsage(10), work.Usage)
 	})
 }
 
@@ -59,7 +62,7 @@ func TestWorkUsageMetric(t *testing.T) {
 		fs := seedUsageWork(t, env, st, f)
 
 		outputs := api.Args{"amount": testCharge}
-		err := env.Engine.CompleteWork(fs, usageToken, outputs, workUsage(10))
+		err := env.Engine.CompleteWork(fs, api.Attempt{Token: usageToken}, outputs, workUsage(10))
 		assert.NoError(t, err)
 		assert.EqualValues(t, map[string]any{
 			"input_tokens":  10.0,

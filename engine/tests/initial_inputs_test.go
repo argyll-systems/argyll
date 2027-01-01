@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -83,6 +84,53 @@ func TestInitialFlowInputs(t *testing.T) {
 
 		assert.Equal(t, api.StepID("step-a"), fl.Attributes["result"][0].Step)
 	})
+}
+
+// TestChildInit tests that a value passed to a child Flow answers for its input in place of the
+// child's own provider, whatever the Collection Policy
+func TestChildInit(t *testing.T) {
+	for _, tt := range []struct {
+		collect api.InputCollect
+		want    any
+	}{
+		{collect: api.InputCollectFirst, want: 42},
+		{collect: api.InputCollectLast, want: 42},
+		{collect: api.InputCollectAll, want: []any{42}},
+		{collect: api.InputCollectSome, want: []any{42}},
+		{collect: api.InputCollectAny, want: []any{42}},
+	} {
+		for _, match := range []bool{false, true} {
+			for _, provided := range []bool{false, true} {
+				name := fmt.Sprintf("%s match %t provider %t", tt.collect, match, provided)
+				t.Run(name, func(t *testing.T) {
+					outer := nested("outer", "p")
+					outer.Attributes["x"] = &api.AttributeSpec{Role: api.RoleOptional}
+					p := nested("p", "g")
+					p.Attributes["x"] = &api.AttributeSpec{Role: api.RoleOptional}
+					g := requires(service("g"), "x")
+					g.Attributes["x"].Required = &api.RequiredConfig{Collect: tt.collect}
+					if match {
+						g.Attributes["x"].Match = helpers.ArgEx("value == 42")
+					}
+					steps := []*api.Step{outer, p, g}
+					if provided {
+						steps = append(steps, provider("a", "x"))
+					}
+					r := start(t, goals("outer"), api.InitArgs{"x": {42}}, steps...)
+
+					child := r.child("outer").child("p")
+					child.restart()
+					if provided {
+						assert.Equal(t, api.StepSkipped, child.step("a").Status)
+					}
+					assert.Equal(t, api.Args{"x": tt.want}, child.step("g").Inputs)
+					child.complete("g", nil)
+					child.settled()
+					r.settled()
+				})
+			}
+		}
+	}
 }
 
 func TestRequiredInputsMissing(t *testing.T) {

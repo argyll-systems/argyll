@@ -14,30 +14,37 @@ import (
 type (
 	workRuntime struct {
 		*ExecContext
+		attempt int
 	}
 
 	// txRuntime settles an Inline handler's work in the transaction that started it, keeping the
 	// first settlement error to abort that transaction
 	txRuntime struct {
-		tx  *flowTx
-		sid api.StepID
-		err error
+		tx      *flowTx
+		sid     api.StepID
+		attempt int
+		err     error
 	}
 )
 
+// Attempt returns the number of the invocation attempt, counting from zero
+func (r workRuntime) Attempt() int {
+	return r.attempt
+}
+
 // CompleteWork records a Work Item's success with its outputs
 func (r workRuntime) CompleteWork(tkn api.Token, outputs api.Args) error {
-	return r.engine.CompleteWork(r.flowStep, tkn, outputs, nil)
+	return r.engine.CompleteWork(r.flowStep, r.currentAttempt(tkn), outputs, nil)
 }
 
 // RetryWork requests another attempt within the retry limit
 func (r workRuntime) RetryWork(tkn api.Token, cause error) error {
-	return r.engine.RetryWork(r.flowStep, tkn, cause, nil)
+	return r.engine.RetryWork(r.flowStep, r.currentAttempt(tkn), cause, nil)
 }
 
 // FailWork records a permanent Work Item failure
 func (r workRuntime) FailWork(tkn api.Token, cause error) error {
-	return r.engine.FailWork(r.flowStep, tkn, cause, nil)
+	return r.engine.FailWork(r.flowStep, r.currentAttempt(tkn), cause, nil)
 }
 
 // FlowID returns the ID of the Flow the Step runs in
@@ -48,6 +55,11 @@ func (r *txRuntime) FlowID() api.FlowID {
 // StepID returns the ID of the executing Step
 func (r *txRuntime) StepID() api.StepID {
 	return r.sid
+}
+
+// Attempt returns the number of the invocation attempt, counting from zero
+func (r *txRuntime) Attempt() int {
+	return r.attempt
 }
 
 // Metadata returns the metadata sent with each invocation
@@ -67,9 +79,13 @@ func (r *txRuntime) CallbackSecret(tkn api.Token) string {
 
 // UpdateHealth records the Step's health once the transaction commits
 func (r *txRuntime) UpdateHealth(s api.HealthStatus, cause error) error {
-	msg := errorText(cause)
+	st := r.tx.Value().Plan.Steps[r.sid]
+	h := api.HealthState{
+		Status: s,
+		Error:  errorText(cause),
+	}
 	r.tx.OnSuccess(func(api.FlowState, []*timebox.Event) {
-		if err := r.tx.UpdateStepHealth(r.sid, s, msg); err != nil {
+		if err := r.tx.reportStepHealth(st, h); err != nil {
 			slog.Error("Failed to update step health", log.StepID(r.sid), log.Error(err))
 		}
 	})
@@ -78,17 +94,32 @@ func (r *txRuntime) UpdateHealth(s api.HealthStatus, cause error) error {
 
 // CompleteWork records a Work Item's success with its outputs
 func (r *txRuntime) CompleteWork(tkn api.Token, outputs api.Args) error {
-	return r.settle(r.tx.completeWork(r.sid, tkn, outputs, nil))
+	err := r.tx.recordWorkSucceeded(r.sid, tkn, outputs, nil)
+	if errors.Is(err, ErrInvalidOutputs) {
+		return err
+	}
+	return r.settle(err)
 }
 
 // RetryWork requests another attempt within the retry limit
 func (r *txRuntime) RetryWork(tkn api.Token, cause error) error {
-	return r.settle(r.tx.retryWork(r.sid, tkn, errorText(cause), nil))
+	err := r.tx.raiseWorkNotCompleted(r.sid, tkn, errorText(cause), nil)
+	if err == nil {
+		err = r.tx.scheduleRetry(r.sid, tkn)
+	}
+	return r.settle(err)
 }
 
 // FailWork records a permanent Work Item failure
 func (r *txRuntime) FailWork(tkn api.Token, cause error) error {
-	return r.settle(r.tx.failWork(r.sid, tkn, errorText(cause), nil))
+	return r.settle(r.tx.raiseWorkFailed(r.sid, tkn, errorText(cause), nil))
+}
+
+func (r workRuntime) currentAttempt(tkn api.Token) api.Attempt {
+	return api.Attempt{
+		Token:  tkn,
+		Number: r.attempt,
+	}
 }
 
 func (r *txRuntime) settle(err error) error {

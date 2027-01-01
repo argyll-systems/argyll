@@ -99,6 +99,7 @@ func stepRegistered(
 ) api.CatalogState {
 	return cat.
 		SetStep(data.Step.ID, data.Step).
+		SetRevision(data.Step.ID, ev.Sequence).
 		SetStepSpaces(data.Step.ID, data.Spaces).
 		SetLastUpdated(ev.Timestamp)
 }
@@ -117,6 +118,7 @@ func stepUpdated(
 ) api.CatalogState {
 	return cat.
 		SetStep(data.Step.ID, data.Step).
+		SetRevision(data.Step.ID, ev.Sequence).
 		SetStepSpaces(data.Step.ID, data.Spaces).
 		SetLastUpdated(ev.Timestamp)
 }

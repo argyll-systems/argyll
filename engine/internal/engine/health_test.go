@@ -305,7 +305,9 @@ func TestDispatchInheritedSpace(t *testing.T) {
 			QBE:  api.SpaceQuery{{"domain:limited"}},
 		}))
 		assert.NoError(t, eng.RegisterStep(outer))
-		assert.NoError(t, eng.RefreshStepHealth(map[api.StepID]api.HealthState{
+		cat, err := eng.GetCatalogState()
+		assert.NoError(t, err)
+		assert.NoError(t, eng.RefreshStepHealth(&cat, map[api.StepID]api.HealthState{
 			outside.ID: {Status: api.HealthUnhealthy, Error: "offline"},
 		}))
 		h, err := eng.GetStepHealth(inner.ID)
@@ -690,26 +692,6 @@ func TestGetClusterEvents(t *testing.T) {
 		evs, err := eng.GetClusterEvents()
 		assert.NoError(t, err)
 		assert.NotEmpty(t, evs)
-	})
-}
-
-func TestStepHealthFromHandler(t *testing.T) {
-	helpers.WithEngine(t, func(eng *engine.Engine) {
-		st := &api.Step{
-			ID:   "handler-health-step",
-			Name: "Script Step",
-			Type: api.StepTypeScript,
-			Script: &api.ScriptConfig{
-				Language: api.ScriptLangLua,
-				Source:   "return {}",
-			},
-			Attributes: api.AttributeSpecs{},
-		}
-		assert.NoError(t, eng.RegisterStep(st))
-
-		h, err := eng.StepHealth(st)
-		assert.NoError(t, err)
-		assert.Equal(t, api.HealthHealthy, h.Status)
 	})
 }
 

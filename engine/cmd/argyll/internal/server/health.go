@@ -114,7 +114,7 @@ func (h *HealthChecker) checkAllSteps() {
 
 	// The engine derives script and Flow Step health on its own, so a pass with nothing probed
 	// still refreshes those
-	h.refresh(probed)
+	h.refresh(&cat, probed)
 
 	var delay time.Duration
 	if len(endpoints) > 1 {
@@ -128,7 +128,7 @@ func (h *HealthChecker) checkAllSteps() {
 		for _, sid := range ids {
 			probed[sid] = health
 		}
-		h.refresh(probed)
+		h.refresh(&cat, probed)
 		if delay > 0 {
 			time.Sleep(delay)
 		}
@@ -149,8 +149,8 @@ func (h *HealthChecker) resolveHealthEndpoint(st *api.Step) (healthEndpoint, err
 	}, nil
 }
 
-func (h *HealthChecker) refresh(probed map[api.StepID]api.HealthState) {
-	if err := h.engine.RefreshStepHealth(probed); err != nil {
+func (h *HealthChecker) refresh(from *api.CatalogState, probed map[api.StepID]api.HealthState) {
+	if err := h.engine.RefreshStepHealth(from, probed); err != nil {
 		slog.Error("Failed to refresh step health", log.Error(err))
 	}
 }

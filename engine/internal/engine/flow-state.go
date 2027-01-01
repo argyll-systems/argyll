@@ -130,19 +130,11 @@ func (e *Engine) canStepComplete(sid api.StepID, fl *api.FlowState) bool {
 		if !attr.IsRequired() {
 			continue
 		}
-		hasValue, err := e.inputHasValue(name, attr, fl)
+		ok, err := e.inputSatisfiable(name, attr, fl)
 		if err != nil {
 			return true
 		}
-		providers, _ := policy.Providers(fl, name)
-		if !policy.InputSatisfiable(attr.Collect(), policy.InputOutlook{
-			HasInit:        fl.HasInit(name),
-			HasValue:       hasValue,
-			AllCollectable: providers.AllCollectable,
-			Providable: func() bool {
-				return e.HasInputProvider(name, fl)
-			},
-		}) {
+		if !ok {
 			return false
 		}
 	}
@@ -150,9 +142,33 @@ func (e *Engine) canStepComplete(sid api.StepID, fl *api.FlowState) bool {
 	return true
 }
 
+func (e *Engine) inputSatisfiable(
+	name api.Name, attr *api.AttributeSpec, fl *api.FlowState,
+) (bool, error) {
+	supplied, err := e.inputHasValue(name, attr, fl)
+	if err != nil {
+		return false, err
+	}
+	providers, _ := policy.Providers(fl, name)
+	return policy.InputSatisfiable(attr.Collect(), policy.InputOutlook{
+		HasInit:        fl.HasInit(name),
+		HasValue:       supplied,
+		AllCollectable: providers.AllCollectable,
+		Providable: func() bool {
+			return e.HasInputProvider(name, fl)
+		},
+	}), nil
+}
+
 func (e *Engine) matchGate(st *api.Step, fl *api.FlowState) (policy.MatchGate, error) {
+	// A failing candidate settles its Step at once, unless only a fallback Goal still needs it
+	var since time.Time
+	if fl.Plan.Goals.Else == nil {
+		since = fl.LastUpdated
+	}
 	return policy.RuntimeMatchStepGate(policy.RequiredMatchStep{
-		Step: st,
+		Step:  st,
+		Since: since,
 		Values: func(name api.Name) []*api.AttributeValue {
 			if attr := st.Attributes[name]; attr.IsFeed() {
 				return []*api.AttributeValue{{Value: fl.Plan.FeedValues[attr.FeedID()]}}

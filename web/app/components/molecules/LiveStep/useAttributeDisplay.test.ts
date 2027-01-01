@@ -152,20 +152,6 @@ describe("useAttributeStatusBadge", () => {
     expect(badge?.props.status).toBe("omitted");
   });
 
-  it.each(["required", "optional"] as const)(
-    "marks a fulfilled %s collect:none input",
-    (role) => {
-      const { result } = renderHook(() => useAttributeStatusBadge());
-      const badge = result.current(role, {
-        isSatisfied: false,
-        executionStatus: "completed",
-        collectedNone: true,
-      });
-
-      expect(badge?.props.status).toBe("none");
-    }
-  );
-
   it.each(["const", "meta", "feed"] as const)(
     "renders %s flow start status",
     (argType) => {

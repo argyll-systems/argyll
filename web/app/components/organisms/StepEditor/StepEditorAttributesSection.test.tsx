@@ -713,7 +713,7 @@ describe("StepEditorAttributesSection", () => {
     ["required" as const, undefined, "stepEditor.scriptValue.first"],
     ["required" as const, "last" as const, "stepEditor.scriptValue.last"],
     ["required" as const, "all" as const, "stepEditor.scriptValue.collected"],
-    ["optional" as const, "none" as const, "stepEditor.scriptValue.none"],
+    ["optional" as const, "any" as const, "stepEditor.scriptValue.collected"],
     ["output" as const, undefined, "stepEditor.scriptValue.output"],
   ])(
     "tells a %s %s mapping script what value holds",
@@ -735,7 +735,7 @@ describe("StepEditorAttributesSection", () => {
     ["last", "lastOrDefault"],
     ["all", "arrayOrDefault"],
     ["some", "arrayOrDefault"],
-    ["none", "defaultOnly"],
+    ["any", "arrayOrDefault"],
   ] as const)("explains the optional %s fallback", (collect, hint) => {
     render(
       <StepEditorAttributesSection

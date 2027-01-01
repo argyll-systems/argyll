@@ -245,12 +245,13 @@ func TestFeedPartialFanOut(t *testing.T) {
 					StepID: goal.ID,
 				}
 				complete := func(order string) {
+					attempt := api.Attempt{Token: tokens[order]}
 					out := api.Args{"amount": testCharge}
-					assert.NoError(t, env.Engine.CompleteWork(fs, tokens[order], out, nil))
+					assert.NoError(t, env.Engine.CompleteWork(fs, attempt, out, nil))
 				}
 				failGoal := func() {
-					tkn := firstToken(&fl, goal.ID)
-					assert.NoError(t, env.Engine.FailWork(goalStep, tkn, assert.AnError, nil))
+					attempt := api.Attempt{Token: firstToken(&fl, goal.ID)}
+					assert.NoError(t, env.Engine.FailWork(goalStep, attempt, assert.AnError, nil))
 				}
 
 				complete("one")
@@ -482,7 +483,9 @@ func TestDispatchSavedFeedSnapshot(t *testing.T) {
 		}
 
 		runChargeFlow(env, "change-total", charge.ID)
-		assert.NoError(t, eng.RefreshStepHealth(map[api.StepID]api.HealthState{
+		cat, err := eng.GetCatalogState()
+		assert.NoError(t, err)
+		assert.NoError(t, eng.RefreshStepHealth(&cat, map[api.StepID]api.HealthState{
 			remote.ID: {Status: api.HealthUnhealthy, Error: "offline"},
 		}))
 		h, err := eng.GetStepHealth(wrap.ID)

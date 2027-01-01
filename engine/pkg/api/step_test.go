@@ -1099,6 +1099,35 @@ func TestTagsNormalize(t *testing.T) {
 	as.Empty(api.Tags{}.Normalize())
 }
 
+func TestValidateDurations(t *testing.T) {
+	for name, set := range map[string]func(*api.Step, int64){
+		"invoke timeout":     func(st *api.Step, ms int64) { st.HTTP.Invoke.Timeout = ms },
+		"compensate timeout": func(st *api.Step, ms int64) { st.HTTP.Compensate.Timeout = ms },
+		"max backoff":        func(st *api.Step, ms int64) { st.WorkConfig.MaxBackoff = ms },
+		"init backoff":       func(st *api.Step, ms int64) { st.WorkConfig.InitBackoff = ms },
+		"memo ttl":           func(st *api.Step, ms int64) { st.WorkConfig.MemoTTL = ms },
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := &api.Step{
+				ID:       "test",
+				Name:     "Test",
+				Type:     api.StepTypeService,
+				Handling: api.HandlingCompensated,
+				HTTP: &api.HTTPConfig{
+					Invoke:     api.HTTPAction{Endpoint: "http://localhost:8080"},
+					Compensate: &api.HTTPAction{Endpoint: "http://localhost:8080"},
+				},
+				WorkConfig: &api.WorkConfig{},
+			}
+			as := assert.New(t)
+			set(st, api.MaxDuration)
+			as.NoError(st.Validate())
+			set(st, api.MaxDuration+1)
+			as.ErrorIs(st.Validate(), api.ErrDurationTooLong)
+		})
+	}
+}
+
 func TestValidateWorkConfig(t *testing.T) {
 	as := assert.New(t)
 

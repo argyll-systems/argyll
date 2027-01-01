@@ -121,13 +121,13 @@ type (
 	// Work is how a Step reports the outcome of what it was asked to do
 	Work interface {
 		// CompleteWork records a Work Item's successful outputs and the usage its attempt reported
-		CompleteWork(api.FlowStep, api.Token, api.Args, api.Usage) error
+		CompleteWork(api.FlowStep, api.Attempt, api.Args, api.Usage) error
 
-		// RetryWork records a Work Item's failure for its retry settings to try again
-		RetryWork(api.FlowStep, api.Token, error, api.Usage) error
+		// RetryWork records the current attempt's failure for its retry settings to try again
+		RetryWork(api.FlowStep, api.Attempt, error, api.Usage) error
 
 		// FailWork records a Work Item's permanent failure
-		FailWork(api.FlowStep, api.Token, error, api.Usage) error
+		FailWork(api.FlowStep, api.Attempt, error, api.Usage) error
 
 		// CompleteCompensation records a compensation as completed
 		CompleteCompensation(api.FlowStep, api.Token) error

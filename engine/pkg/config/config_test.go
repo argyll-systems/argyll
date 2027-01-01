@@ -189,6 +189,22 @@ func TestWithDefaults(t *testing.T) {
 	})
 }
 
+func TestValidateLongDuration(t *testing.T) {
+	for name, set := range map[string]func(*config.Config, int64){
+		"step timeout": func(c *config.Config, ms int64) { c.StepTimeout = ms },
+		"max backoff":  func(c *config.Config, ms int64) { c.Work.MaxBackoff = ms },
+		"memo ttl":     func(c *config.Config, ms int64) { c.Work.MemoTTL = ms },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := config.NewDefaultConfig()
+			set(cfg, api.MaxDuration)
+			testify.NoError(t, cfg.Validate())
+			set(cfg, api.MaxDuration+1)
+			testify.ErrorIs(t, cfg.Validate(), api.ErrDurationTooLong)
+		})
+	}
+}
+
 func TestValidateNegativeTimeout(t *testing.T) {
 	cfg := config.NewDefaultConfig()
 	cfg.StepTimeout = -1

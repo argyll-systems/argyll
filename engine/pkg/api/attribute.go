@@ -120,7 +120,7 @@ const (
 	InputCollectLast  InputCollect = "last"
 	InputCollectAll   InputCollect = "all"
 	InputCollectSome  InputCollect = "some"
-	InputCollectNone  InputCollect = "none"
+	InputCollectAny   InputCollect = "any"
 )
 
 // Bounds of an optional Attribute's deadline in milliseconds
@@ -138,7 +138,7 @@ var (
 	ErrFeedIDRequired           = errors.New("feed ID required for feed attribute")
 	ErrMetricSelectorRequired   = errors.New("selector required for metric attribute")
 	ErrMetricCompensated        = errors.New("metric attribute cannot be compensated")
-	ErrForEachRequiresCollect   = errors.New("for_each processing requires collect all or some")
+	ErrForEachRequiresCollect   = errors.New("for_each requires collect all, some, or any")
 	ErrInvalidDefaultValue      = errors.New("invalid default value")
 	ErrInvalidMappingConfig     = errors.New("invalid attribute mapping")
 	ErrDuplicateInnerName       = errors.New("duplicate mapped parameter name")
@@ -156,7 +156,7 @@ var (
 	)
 
 	validInputCollect = util.SetOf(
-		InputCollectFirst, InputCollectLast, InputCollectAll, InputCollectSome, InputCollectNone,
+		InputCollectFirst, InputCollectLast, InputCollectAll, InputCollectSome, InputCollectAny,
 	)
 )
 
@@ -603,10 +603,12 @@ func validateForEachCollect(forEach bool, collect InputCollect, name Name) error
 	if !forEach {
 		return nil
 	}
-	if collect != InputCollectAll && collect != InputCollectSome {
+	switch collect {
+	case InputCollectAll, InputCollectSome, InputCollectAny:
+		return nil
+	default:
 		return fmt.Errorf("%w: %s for attribute %q", ErrForEachRequiresCollect, collect, name)
 	}
-	return nil
 }
 
 func validateMapping(m *MappingConfig, name Name) error {

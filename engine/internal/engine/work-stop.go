@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -10,64 +11,77 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util/call"
 )
 
-// CompleteWork marks a Work Item as successfully completed with the given output values and the
-// usage its attempt reported
+var (
+	ErrInvalidOutputs = errors.New("invalid outputs")
+	ErrStepNotInPlan  = errors.New("step not in execution plan")
+)
+
+// CompleteWork marks a Work Item as successfully completed with the given output values, counting
+// the usage of an attempt still in progress
 func (e *Engine) CompleteWork(
-	fs api.FlowStep, tkn api.Token, outputs api.Args, usage api.Usage,
+	fs api.FlowStep, attempt api.Attempt, outputs api.Args, usage api.Usage,
 ) error {
 	return e.flowTx(fs.FlowID, func(tx *flowTx) error {
-		if err := tx.completeWork(fs.StepID, tkn, outputs, usage); err != nil {
+		counted := tx.countedUsage(fs.StepID, attempt, usage)
+		err := tx.completeWork(fs.StepID, attempt.Token, outputs, counted)
+		if errors.Is(err, ErrInvalidOutputs) {
+			err = tx.failWork(fs.StepID, attempt.Token, err.Error(), counted)
+		}
+		if err != nil {
+			return err
+		}
+		return tx.forwardUsage(counted)
+	})
+}
+
+// FailWork marks a Work Item as failed with the error that ended it, counting the usage of an
+// attempt still in progress
+func (e *Engine) FailWork(
+	fs api.FlowStep, attempt api.Attempt, cause error, usage api.Usage,
+) error {
+	return e.flowTx(fs.FlowID, func(tx *flowTx) error {
+		counted := tx.countedUsage(fs.StepID, attempt, usage)
+		err := tx.failWork(fs.StepID, attempt.Token, errorText(cause), counted)
+		if err != nil {
+			return err
+		}
+		return tx.forwardUsage(counted)
+	})
+}
+
+// RetryWork marks a Work Item's current attempt as not completed with the error that interrupted it
+// and the usage it reported, leaving its retry settings to try again
+func (e *Engine) RetryWork(
+	fs api.FlowStep, attempt api.Attempt, cause error, usage api.Usage,
+) error {
+	return e.flowTx(fs.FlowID, func(tx *flowTx) error {
+		work := tx.Value().Executions[fs.StepID].WorkItems[attempt.Token]
+		if work.RetryCount != attempt.Number {
+			return fmt.Errorf("%w: attempt %d ended", api.ErrInvalidWorkTransition, attempt.Number)
+		}
+		err := tx.retryWork(fs.StepID, attempt.Token, errorText(cause), usage)
+		if err != nil {
 			return err
 		}
 		return tx.forwardUsage(usage)
 	})
 }
 
-// FailWork marks a Work Item as failed with the error that ended it and the usage its attempt
-// reported
-func (e *Engine) FailWork(fs api.FlowStep, tkn api.Token, cause error, usage api.Usage) error {
-	return e.flowTx(fs.FlowID, func(tx *flowTx) error {
-		if err := tx.failWork(fs.StepID, tkn, errorText(cause), usage); err != nil {
-			return err
-		}
-		return tx.forwardUsage(usage)
-	})
-}
-
-// RetryWork marks a Work Item as not completed with the error that interrupted it and the usage
-// its attempt reported, leaving its retry settings to try again
-func (e *Engine) RetryWork(fs api.FlowStep, tkn api.Token, cause error, usage api.Usage) error {
-	return e.flowTx(fs.FlowID, func(tx *flowTx) error {
-		if err := tx.retryWork(fs.StepID, tkn, errorText(cause), usage); err != nil {
-			return err
-		}
-		return tx.forwardUsage(usage)
-	})
+// countedUsage drops usage first reported after its attempt ended
+func (tx *flowTx) countedUsage(sid api.StepID, attempt api.Attempt, usage api.Usage) api.Usage {
+	work := tx.Value().Executions[sid].WorkItems[attempt.Token]
+	if !policy.WorkActive(work.Status) || work.RetryCount != attempt.Number {
+		return nil
+	}
+	return usage
 }
 
 func (tx *flowTx) completeWork(
 	sid api.StepID, tkn api.Token, outputs api.Args, usage api.Usage,
 ) error {
-	err := tx.checkWorkTransition(sid, tkn, api.WorkSucceeded)
-	if err != nil {
+	if err := tx.recordWorkSucceeded(sid, tkn, outputs, usage); err != nil {
 		return err
 	}
-
-	if err := tx.recordMemoized(sid, tkn, outputs); err != nil {
-		return err
-	}
-	if err := events.Raise(tx.FlowAggregator, api.EventTypeWorkSucceeded,
-		api.WorkSucceededEvent{
-			FlowID:  tx.flowID,
-			StepID:  sid,
-			Token:   tkn,
-			Outputs: outputs,
-			Usage:   usage,
-		},
-	); err != nil {
-		return err
-	}
-
 	return tx.settleStep(sid)
 }
 
@@ -118,10 +132,36 @@ func (tx *flowTx) handleWorkNotCompleted(sid api.StepID, tkn api.Token) error {
 	if !policy.StepActive(tx.Value().Executions[sid].Status) {
 		return call.Perform(tx.failAbandonedWork, tx.compensateFlow)
 	}
-	return call.Perform(
-		call.WithArgs(tx.scheduleRetry, sid, tkn), call.WithArg(tx.continueStepWork, sid),
-		call.WithArg(tx.settleStep, sid),
-	)
+	return call.Perform(call.WithArgs(tx.scheduleRetry, sid, tkn), call.WithArg(tx.settleStep, sid))
+}
+
+func (tx *flowTx) recordWorkSucceeded(
+	sid api.StepID, tkn api.Token, outputs api.Args, usage api.Usage,
+) error {
+	if err := tx.raiseWorkSucceeded(sid, tkn, outputs, usage); err != nil {
+		return err
+	}
+	return tx.recordMemoized(sid, tkn, outputs)
+}
+
+func (tx *flowTx) raiseWorkSucceeded(
+	sid api.StepID, tkn api.Token, outputs api.Args, usage api.Usage,
+) error {
+	if err := tx.checkWorkTransition(sid, tkn, api.WorkSucceeded); err != nil {
+		return err
+	}
+	if err := events.Raise(tx.FlowAggregator, api.EventTypeWorkSucceeded,
+		api.WorkSucceededEvent{
+			FlowID:  tx.flowID,
+			StepID:  sid,
+			Token:   tkn,
+			Outputs: outputs,
+			Usage:   usage,
+		},
+	); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidOutputs, err)
+	}
+	return nil
 }
 
 func (tx *flowTx) raiseWorkFailed(

@@ -106,6 +106,50 @@ func TestFallbackGoals(t *testing.T) {
 	assert.True(t, rollsBack("primary"))
 }
 
+func TestGoalAgreement(t *testing.T) {
+	skipped := api.ExecutionState{
+		Status: api.StepSkipped,
+		Error:  "predicate returned false",
+	}
+	pruned := api.ExecutionState{
+		Status: api.StepSkipped,
+		Error:  policy.RequiredMatchSkipReason,
+	}
+	for _, tt := range []struct {
+		name       string
+		first      api.ExecutionState
+		second     api.StepStatus
+		complete   bool
+		impossible bool
+	}{
+		{name: "skipped, active", first: skipped, second: api.StepActive},
+		{name: "skipped, completed", first: skipped, second: api.StepCompleted, complete: true},
+		{name: "skipped, failed", first: skipped, second: api.StepFailed, impossible: true},
+		{name: "skipped, unreachable", first: skipped, second: api.StepPending, impossible: true},
+		{name: "pruned, active", first: pruned, second: api.StepActive},
+		{name: "pruned, completed", first: pruned, second: api.StepCompleted, complete: true},
+		{name: "pruned, unreachable", first: pruned, second: api.StepPending, impossible: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fl := &api.FlowState{
+				Plan: &api.ExecutionPlan{
+					Goals: api.Goals{Steps: []api.StepID{"first", "second"}},
+					Steps: api.Steps{"first": {}, "second": {}},
+				},
+				Executions: api.Executions{
+					"first":  tt.first,
+					"second": {Status: tt.second},
+				},
+			}
+			impossible := policy.FlowImpossible(fl, func(sid api.StepID) bool {
+				return policy.StepActive(fl.Executions[sid].Status)
+			})
+			assert.Equal(t, tt.complete, policy.FlowComplete(fl))
+			assert.Equal(t, tt.impossible, impossible)
+		})
+	}
+}
+
 func TestRollbackUnused(t *testing.T) {
 	fl := &api.FlowState{Plan: &api.ExecutionPlan{
 		Goals: api.Goals{Steps: []api.StepID{"goal"}},

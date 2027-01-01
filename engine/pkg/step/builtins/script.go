@@ -38,23 +38,18 @@ func Script() *step.Handler {
 		) error {
 			compiled, err := scripts.Compile(st, st.Script)
 			if err != nil {
-				return errors.Join(
-					ErrScriptCompileFailed, err, rt.UpdateHealth(api.HealthUnhealthy, err),
-				)
+				return errors.Join(ErrScriptCompileFailed, err)
 			}
-			inputs = applyMetaInputs(st, inputs, metadata(rt, token))
+			inputs = inputs.Apply(st.MetaInputs(metadata(rt, token)))
 			env, err := scripts.Get(st.Script.Language)
 			if err != nil {
 				return err
 			}
-			res, err := env.Evaluate(compiled, st, inputs)
+			res, err := script.Evaluate(env, compiled, st, inputs)
 			if err != nil {
-				return errors.Join(err, rt.UpdateHealth(api.HealthUnhealthy, err))
-			}
-			if err := rt.CompleteWork(token, script.Outputs(res)); err != nil {
 				return err
 			}
-			return rt.UpdateHealth(api.HealthHealthy, nil)
+			return rt.CompleteWork(token, script.Outputs(res))
 		},
 	}
 }

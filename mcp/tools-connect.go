@@ -49,7 +49,7 @@ func (c *connectInput) connect(st *api.Step, cat *api.CatalogState) error {
 	}
 	attr := &api.AttributeSpec{Role: api.RoleRequired}
 	if old := st.Attributes[name]; old != nil {
-		if !old.IsConsumer() || old.Collect() == api.InputCollectNone {
+		if !old.IsConsumer() {
 			return errInvalidParams("input must accept values from a provider")
 		}
 		attr = util.MutableCopy(old)

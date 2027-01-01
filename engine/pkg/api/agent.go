@@ -137,6 +137,8 @@ func (c *AgentConfig) validate() error {
 		return ErrAgentMaxTokens
 	case c.Timeout < 0:
 		return ErrAgentNegativeTimeout
+	case c.Timeout > MaxDuration:
+		return ErrDurationTooLong
 	}
 	return validateMCPServers(c.MCP)
 }

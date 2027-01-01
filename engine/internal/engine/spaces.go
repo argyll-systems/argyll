@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/argyll-systems/argyll/engine/internal/engine/script"
@@ -127,8 +128,8 @@ func (e *Engine) UnregisterSpace(spaceID api.SpaceID) error {
 
 func (e *Engine) matchingSpaceIDs(cat *api.CatalogState, st *api.Step) ([]api.SpaceID, error) {
 	var res []api.SpaceID
-	for id, sp := range cat.Spaces.Defined {
-		matches, err := e.spaceMatches(sp, st)
+	for _, id := range slices.Sorted(maps.Keys(cat.Spaces.Defined)) {
+		matches, err := e.spaceMatches(cat.Spaces.Defined[id], st)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", api.ErrInvalidSpace, err)
 		}
@@ -136,7 +137,6 @@ func (e *Engine) matchingSpaceIDs(cat *api.CatalogState, st *api.Step) ([]api.Sp
 			res = append(res, id)
 		}
 	}
-	slices.Sort(res)
 	return res, nil
 }
 
@@ -168,8 +168,8 @@ func (e *Engine) prepareSelector(sp api.Space) (api.Space, error) {
 
 func (e *Engine) selectSpaceSteps(steps api.Steps, sp api.Space) ([]api.StepID, error) {
 	res := make([]api.StepID, 0)
-	for id, st := range steps {
-		matches, err := e.spaceMatches(sp, st)
+	for _, id := range slices.Sorted(maps.Keys(steps)) {
+		matches, err := e.spaceMatches(sp, steps[id])
 		if err != nil {
 			return nil, err
 		}
@@ -177,7 +177,6 @@ func (e *Engine) selectSpaceSteps(steps api.Steps, sp api.Space) ([]api.StepID, 
 			res = append(res, id)
 		}
 	}
-	slices.Sort(res)
 	return res, nil
 }
 

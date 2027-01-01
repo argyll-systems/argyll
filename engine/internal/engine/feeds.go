@@ -2,6 +2,8 @@ package engine
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/argyll-systems/timebox"
 
@@ -161,7 +163,8 @@ func (e *Engine) feedValue(f *api.Feed) (any, error) {
 }
 
 func validateStepFeeds(cat *api.CatalogState, st *api.Step) error {
-	for name, attr := range st.Attributes {
+	for _, name := range slices.Sorted(maps.Keys(st.Attributes)) {
+		attr := st.Attributes[name]
 		if attr != nil && attr.IsFeed() && cat.Feeds[attr.FeedID()] == nil {
 			return fmt.Errorf("%w: %s for attribute %q", api.ErrFeedNotFound, attr.FeedID(), name)
 		}

@@ -3,6 +3,9 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"uuid"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
@@ -17,8 +20,8 @@ var (
 
 func (e *Engine) collectStepOutputs(items api.WorkItems, st *api.Step) api.Args {
 	completed := make([]api.WorkState, 0, len(items))
-	for _, work := range items {
-		if policy.WorkSucceeded(work.Status) && !work.Discarded {
+	for _, tkn := range slices.Sorted(maps.Keys(items)) {
+		if work := items[tkn]; policy.WorkSucceeded(work.Status) && !work.Discarded {
 			completed = append(completed, work)
 		}
 	}
@@ -104,11 +107,22 @@ func cartesianProduct(multiArgs MultiArgs) []api.Args {
 func extractMultiArgs(multiArgs MultiArgs) ([]api.Name, [][]any) {
 	var names []api.Name
 	var arrays [][]any
-	for name, arr := range multiArgs {
+	for _, name := range slices.Sorted(maps.Keys(multiArgs)) {
 		names = append(names, name)
-		arrays = append(arrays, arr)
+		arrays = append(arrays, multiArgs[name])
 	}
 	return names, arrays
+}
+
+// newTokens returns tokens in ascending order, so token order carries the order of the Work Items
+// they are assigned to
+func newTokens(count int) []api.Token {
+	res := make([]api.Token, count)
+	for i := range res {
+		res[i] = api.Token(uuid.New().String())
+	}
+	slices.Sort(res)
+	return res
 }
 
 func collectWorkOutputs(completed []api.WorkState, st *api.Step) api.Args {

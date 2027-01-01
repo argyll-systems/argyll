@@ -50,27 +50,26 @@ Register external effects such as network calls and retry queue updates through 
 For cluster state mutations (the cluster executor with no external side effects needed):
 
 ```go
-// health.go: UpdateStepHealth
-func (e *Engine) UpdateStepHealth(stepID api.StepID, health api.HealthStatus, errMsg string) error {
-    nid := e.LocalNodeID()
-    cmd := func(st api.ClusterState, ag *ClusterAggregator) error {
-        node := st.Nodes[nid]
-        if h, ok := node.Health[stepID]; ok {
-            if h.Status == health && h.Error == errMsg {
+// health.go: setStepHealth
+func (tx storeTx) setStepHealth(nid api.NodeID, sid api.StepID, h api.HealthState) (bool, error) {
+    changed := false
+    _, err := tx.Exec(tx.clusterExec, events.ClusterKey,
+        func(st api.ClusterState, ag *ClusterAggregator) error {
+            if old, ok := st.Nodes[nid].Health[sid]; ok && old == h {
                 return nil // Idempotent
             }
-        }
-        return events.Raise(ag, api.EventTypeStepHealthChanged,
-            api.StepHealthChangedEvent{
-                NodeID: nid,
-                StepID: stepID,
-                Status: health,
-                Error:  errMsg,
-            },
-        )
-    }
-    _, err := e.clusterExec.Exec(events.ClusterKey, cmd)
-    return err
+            changed = true
+            return events.Raise(ag, api.EventTypeStepHealthChanged,
+                api.StepHealthChangedEvent{
+                    NodeID: nid,
+                    StepID: sid,
+                    Status: h.Status,
+                    Error:  h.Error,
+                },
+            )
+        },
+    )
+    return changed, err
 }
 ```
 
@@ -102,20 +101,18 @@ func (tx *flowTx) startPlan(pl *api.ExecutionPlan, opts *flow.Options) error {
 Work execution (inside flowTx, after the Work Items are started):
 
 ```go
-// work-continue.go: startContinuedWork (called inside flowTx command)
-func (tx *flowTx) startContinuedWork(
-    sid api.StepID, st *api.Step, started api.WorkItems,
-) error {
-    if st.Type == api.StepTypeFlow {
-        // Child flows already started inside this transaction
-        return nil
+// work-start.go: startStepWork (called inside flowTx command)
+func (tx *flowTx) startStepWork(sid api.StepID) (bool, error) {
+    // ... complete memoized work and raise WorkStartedEvent for the rest, collecting started
+    // Child flows already started inside this transaction
+    if len(started) > 0 && st.Type != api.StepTypeFlow {
+        tx.OnSuccess(func(fl api.FlowState, _ []*timebox.Event) {
+            // Execute work AFTER commit succeeds
+            ex := fl.Executions[sid]
+            tx.newExecContext(st, ex.Inputs, fl.Metadata).executeWorkItems(started)
+        })
     }
-    tx.OnSuccess(func(fl api.FlowState, _ []*timebox.Event) {
-        // Execute work AFTER commit succeeds
-        ex := fl.Executions[sid]
-        tx.newExecContext(st, ex.Inputs, fl.Metadata).executeWorkItems(started)
-    })
-    return nil
+    // ... settle the Step when any of its work finished at once
 }
 ```
 
@@ -145,7 +142,7 @@ func (tx *flowTx) checkTerminal() error {
 - Executor: Handles conflict retries automatically (no manual retry needed)
 - Atomicity: Events and projections commit together
 - Scheduled tasks are never cancelled. Every handler rechecks the Flow's state when its task fires and does nothing when the task no longer applies
-- Memoized results are `memo_expired` scheduled tasks keyed by Step hash and input hash. Lookups and records read the pending task within the Flow's transaction, so the first success wins, and its delivery at the memo TTL removes it
+- Memoized results are `memo_expired` scheduled tasks keyed by Step hash and a hash of everything else that shapes the result (see Memoization in `docs/algorithm.md`). Lookups and records read the pending task within the Flow's transaction, so the first success wins, and its delivery at the memo TTL removes it
 
 ## Stale References After Event Raise
 
@@ -272,6 +269,7 @@ Completion transaction:
   ↓
 Terminal state (checkTerminal, inside advanceFlow):
   - Raise FlowCompletedEvent or FlowFailedEvent when appropriate, settling the parent work in the same transaction
+  - After FlowFailedEvent, raise StepSkippedEvent for each step that never started
   - Raise FlowDeactivatedEvent only after the flow is terminal, no active work or compensation remains, and the parent releases it; join eligible child deactivations to the same transaction
 ```
 
@@ -279,9 +277,9 @@ Terminal state (checkTerminal, inside advanceFlow):
 
 `advanceFlow` (`engine/internal/engine/flow-continue.go`) is the single continuation. Every path that changes Flow state calls it inside the same transaction: Flow start, work success and failure, Step skips and Predicate failures, optional-input timeouts, and recovery. Never assemble its Steps by hand at a call site.
 
-It runs, in order: settle pending Steps to a fixed point (fail unreachable Steps before each unused-step skip), check for a terminal Flow, start ready Steps, and arm the remaining optional-input inactivity windows.
+It runs, in order: settle pending Steps to a fixed point (fail every unreachable Step, then skip the unused ones together), check for a terminal Flow, start ready Steps, and arm the remaining optional-input inactivity windows.
 
-Readiness is computed from Flow state alone. An `attribute_set` event records a value and is never a trigger. Only `collect: first` is decided by a value existing. `last`, `some`, `all`, `none`, Match gates, unreachability, Goals, and compensation all depend on providers reaching a terminal state, which `step_completed`, `step_failed`, and `step_skipped` record. A Step raises its `attribute_set` events together with its `step_completed`, and advancing runs after both.
+Readiness is computed from Flow state alone. An `attribute_set` event records a value and is never a trigger. Only `collect: first` is decided by a value existing. `last`, `all`, `some`, `any`, Match gates, unreachability, Goals, and compensation all depend on providers reaching a terminal state, which `step_completed`, `step_failed`, and `step_skipped` record. A Step raises its `attribute_set` events together with its `step_completed`, and advancing runs after both.
 
 The collect-mode rules live in `engine/pkg/policy/collect.go`: `InputFulfilled` and `FulfilledAt` for readiness, `InputSatisfiable` for whether a pending input can still be met, and `CollectWindow` for accepted optional values and their inactivity deadline. The engine gathers facts from Flow state and asks policy, so readiness and reachability share one table.
 

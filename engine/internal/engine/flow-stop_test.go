@@ -653,8 +653,9 @@ func TestParentSettledAtomically(t *testing.T) {
 
 		// the parent write fails, so neither half may land
 		fail.Store(true)
+		attempt := api.Attempt{Token: "w"}
 		testify.ErrorIs(t,
-			env.Engine.CompleteWork(childStep, "w", api.Args{}, nil), ErrParentWrite)
+			env.Engine.CompleteWork(childStep, attempt, api.Args{}, nil), ErrParentWrite)
 
 		after, err := env.Engine.GetFlowState(childID)
 		testify.NoError(t, err)
@@ -669,7 +670,7 @@ func TestParentSettledAtomically(t *testing.T) {
 
 		// with the write allowed, both halves land in one commit
 		fail.Store(false)
-		testify.NoError(t, env.Engine.CompleteWork(childStep, "w", api.Args{}, nil))
+		testify.NoError(t, env.Engine.CompleteWork(childStep, attempt, api.Args{}, nil))
 
 		child, err := env.Engine.GetFlowState(childID)
 		testify.NoError(t, err)
@@ -1162,15 +1163,18 @@ func startLeafWork(
 }
 
 func completeLeaf(env *helpers.TestEngineEnv, work api.WorkStartedEvent, usage api.Usage) error {
-	return env.Engine.CompleteWork(leafStep(work), work.Token, api.Args{}, usage)
+	attempt := api.Attempt{Token: work.Token}
+	return env.Engine.CompleteWork(leafStep(work), attempt, api.Args{}, usage)
 }
 
 func failLeaf(env *helpers.TestEngineEnv, work api.WorkStartedEvent, usage api.Usage) error {
-	return env.Engine.FailWork(leafStep(work), work.Token, errLeafDeclined, usage)
+	attempt := api.Attempt{Token: work.Token}
+	return env.Engine.FailWork(leafStep(work), attempt, errLeafDeclined, usage)
 }
 
 func retryLeaf(env *helpers.TestEngineEnv, work api.WorkStartedEvent, usage api.Usage) error {
-	return env.Engine.RetryWork(leafStep(work), work.Token, errLeafDeclined, usage)
+	attempt := api.Attempt{Token: work.Token}
+	return env.Engine.RetryWork(leafStep(work), attempt, errLeafDeclined, usage)
 }
 
 func leafWork(env *helpers.TestEngineEnv, fid api.FlowID) []api.WorkStartedEvent {

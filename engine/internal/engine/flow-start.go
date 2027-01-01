@@ -3,6 +3,8 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/argyll-systems/timebox"
 
@@ -84,6 +86,11 @@ func (e *Engine) ValidatePlan(pl *api.ExecutionPlan) error {
 	return e.validatePlan(pl, nil, stepSet{})
 }
 
+// Children returns the child Goal sets a Step expands into
+func (e *Engine) Children(st *api.Step) (*api.Goals, error) {
+	return e.steps.Children(st)
+}
+
 func (e *Engine) validatePlan(
 	pl *api.ExecutionPlan, deferred util.Set[api.Name], ancestors stepSet,
 ) error {
@@ -97,12 +104,13 @@ func (e *Engine) validatePlan(
 	if err != nil {
 		return err
 	}
-	for id, pf := range pl.Feeds {
-		if _, err := e.prepareFeed(pf.Feed); err != nil {
+	for _, id := range slices.Sorted(maps.Keys(pl.Feeds)) {
+		if _, err := e.prepareFeed(pl.Feeds[id].Feed); err != nil {
 			return fmt.Errorf("%w: Feed %s: %w", api.ErrInvalidPlan, id, err)
 		}
 	}
-	for sid, st := range pl.Steps {
+	for _, sid := range slices.Sorted(maps.Keys(pl.Steps)) {
+		st := pl.Steps[sid]
 		if err := e.validateStep(st); err != nil {
 			return fmt.Errorf("%w: step %s: %w", api.ErrInvalidPlan, sid, err)
 		}
@@ -199,9 +207,13 @@ func (tx *flowTx) startChildFlow(sid api.StepID, tkn api.Token, inputs api.Args)
 	for name, value := range inputs {
 		init[name] = []any{value}
 	}
+	pl := childPlan.SetInit(init)
+	if err := pl.ValidateInputs(); err != nil {
+		return tx.raiseWorkFailed(sid, tkn, err.Error(), nil)
+	}
 	opts := flow.Defaults(flow.WithMetadata(fl.Metadata), flow.WithParent(fs, tkn))
 	_, err := tx.flowTx(childFlowID(fs, tkn), func(child *flowTx) error {
-		return child.startPlan(childPlan.SetInit(init), opts)
+		return child.startPlan(pl, opts)
 	})
 	return err
 }

@@ -153,7 +153,7 @@ A matching Schema does not prove a matching meaning, so confirm that every opera
 
 - Attribute carrying the service value unchanged: propose its candidate.
 - Attribute reshaped by a Selector: derive the Schema from the planner value. An input Selector takes that value in, and an output Selector returns it.
-- Input with `collect` set to `some` or `all`, or with `for_each`: describe one upstream value, not the collected array.
+- Input with `collect` set to `all`, `some`, or `any`, or with `for_each`: describe one upstream value, not the collected array.
 - Conflict between operations: when the values mean the same thing, propose one Schema that fits them all or align them through Mappings. When they differ in meaning, use distinct names.
 - Name with a registered Schema: reuse it when compatible, and leave it out of the proposal. Otherwise choose a distinct name.
 

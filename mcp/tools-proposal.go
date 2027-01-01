@@ -226,7 +226,7 @@ func (g *gateDefinition) apply(st *api.Step) (*api.Step, error) {
 	}
 	attr := api.AttributeSpec{Role: api.RoleRequired}
 	if old, ok := st.Attributes[g.Attribute]; ok {
-		if !old.IsRequired() || old.Collect() == api.InputCollectNone {
+		if !old.IsRequired() || old.Collect() == api.InputCollectAny {
 			return nil, errInvalidParams("gate conflicts with current role or collect")
 		}
 		if old.Match != nil && !old.Match.Equal(match) {

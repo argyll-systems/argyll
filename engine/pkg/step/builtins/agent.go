@@ -100,7 +100,7 @@ func (a *agentHandler) invoke(
 	}
 	meta[api.MetaWebhookURL] = url
 
-	req := a.request(st, applyMetaInputs(st, inputs, meta))
+	req := a.request(st, inputs.Apply(st.MetaInputs(meta)))
 	req.Schemas = st.DeclaredSchemas(rt.Schemas())
 	return a.client.postJSON(st, base+AgentInvokePath, req, meta)
 }

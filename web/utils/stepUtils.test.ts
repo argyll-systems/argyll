@@ -168,8 +168,8 @@ describe("stepUtils", () => {
     ],
     [
       "optional collect",
-      attr(AttributeRole.Optional, { optional: { collect: "some" } }),
-      [{ kind: "collect", collect: "some" }],
+      attr(AttributeRole.Optional, { optional: { collect: "any" } }),
+      [{ kind: "collect", collect: "any" }],
     ],
     [
       "first collect",
@@ -193,9 +193,9 @@ describe("stepUtils", () => {
   test.each([
     ["all", true],
     ["some", true],
+    ["any", true],
     ["first", false],
     ["last", false],
-    ["none", false],
     [undefined, false],
   ] as const)("for_each with collect %s is %s", (collect, expected) => {
     expect(canForEach(collect)).toBe(expected);
@@ -231,7 +231,7 @@ describe("stepUtils", () => {
           optional: {
             deadline: 100,
             mapping: { name: "mapped" },
-            collect: "some",
+            collect: "any",
             for_each: true,
           },
         })

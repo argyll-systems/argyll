@@ -107,10 +107,11 @@ func WorkDeadline(st *api.Step, work *api.WorkState, fallback time.Duration) (ti
 	return work.StartedAt.Add(res), true
 }
 
-// CanDispatchLocally lets a Flow Step use its saved child plan regardless of preview health. Other
-// Steps wait only when their local handler is known to be unhealthy
+// CanDispatchLocally lets a Flow Step use its saved child plan regardless of preview health, and a
+// Script Step run despite recent failures. Other Steps wait only when their local handler is known
+// to be unhealthy
 func CanDispatchLocally(kind api.StepType, health api.HealthStatus) bool {
-	return kind == api.StepTypeFlow || health != api.HealthUnhealthy
+	return kind == api.StepTypeFlow || kind == api.StepTypeScript || health != api.HealthUnhealthy
 }
 
 // HasWorkCapacity reports whether another Work Item fits within the Step's parallelism limit

@@ -55,9 +55,9 @@ func (tx *flowTx) reportUsage(target *parentWork, usage api.Usage) error {
 // flowUsage sums the usage every Work Item of a Flow reported, which for a Flow Step's Work Item
 // already holds its own child Flow's usage
 func flowUsage(fl *api.FlowState) api.Usage {
-	var res api.Usage
+	groups := make([]api.WorkItems, 0, len(fl.Executions))
 	for _, ex := range fl.Executions {
-		res = res.Add(sumUsage(ex.WorkItems))
+		groups = append(groups, ex.WorkItems)
 	}
-	return res
+	return sumUsage(groups...)
 }

@@ -41,34 +41,20 @@ func (tx *flowTx) scheduleWorkDispatch(sid api.StepID, at time.Time) error {
 
 func (tx *flowTx) handleWorkDispatch(sid api.StepID) error {
 	fl := tx.Value()
-	if fl.ID == "" || policy.FlowTerminal(fl.Status) {
+	if policy.FlowTerminal(fl.Status) || !policy.StepActive(fl.Executions[sid].Status) {
 		return nil
 	}
-	if !fl.DeactivatedAt.IsZero() {
-		return nil
-	}
+	return tx.dispatchStepWork(sid)
+}
 
-	ex := fl.Executions[sid]
-	if !policy.StepActive(ex.Status) {
-		return nil
-	}
-
-	st := fl.Plan.Steps[sid]
-
-	if policy.WorkReadyToDispatch(st, &ex, tx.Now()) &&
-		!tx.canDispatchLocally(st) {
+// dispatchStepWork starts a Step's due work from its scheduled wakeup, which stays armed for work
+// this node cannot dispatch
+func (tx *flowTx) dispatchStepWork(sid api.StepID) error {
+	held, err := tx.startStepWork(sid)
+	if err == nil && held {
 		return ErrDispatchUnavailable
 	}
-
-	started, err := tx.startPendingWork(st)
-	if err != nil {
-		return err
-	}
-	if len(started) == 0 {
-		return nil
-	}
-
-	return tx.startContinuedWork(sid, st, started)
+	return err
 }
 
 func (tx *flowTx) raiseDispatchDeferred(sid api.StepID) error {

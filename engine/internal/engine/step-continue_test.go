@@ -27,7 +27,7 @@ const (
 
 func TestOverdueOptionalRecovery(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		fixture := collectTimeoutPlan(api.InputCollectSome)
+		fixture := collectTimeoutPlan(api.InputCollectAny)
 		delete(fixture.consumer.Attributes, "seed")
 		delete(fixture.plan.Attributes, "seed")
 		for _, st := range fixture.plan.Steps {
@@ -816,7 +816,9 @@ func TestTimeoutAfterRequireds(t *testing.T) {
 }
 
 func TestFinalityDeadline(t *testing.T) {
-	for _, collect := range []api.InputCollect{api.InputCollectLast, api.InputCollectSome} {
+	for _, collect := range []api.InputCollect{
+		api.InputCollectLast, api.InputCollectSome, api.InputCollectAny,
+	} {
 		t.Run(string(collect), func(t *testing.T) {
 			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 				early := helpers.NewStepWithOutputs("early", "req")
@@ -860,7 +862,7 @@ func TestFinalityDeadline(t *testing.T) {
 									FlowID: fid,
 									StepID: sid,
 								},
-								token, outputs, nil,
+								api.Attempt{Token: token}, outputs, nil,
 							))
 					}
 				}
@@ -881,8 +883,7 @@ func TestFinalityDeadline(t *testing.T) {
 
 func TestImmediateAfterProviders(t *testing.T) {
 	for _, collect := range []api.InputCollect{
-		api.InputCollectLast, api.InputCollectSome, api.InputCollectAll,
-		api.InputCollectNone,
+		api.InputCollectLast, api.InputCollectAll, api.InputCollectSome, api.InputCollectAny,
 	} {
 		t.Run(string(collect), func(t *testing.T) {
 			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
@@ -913,10 +914,7 @@ func TestImmediateAfterProviders(t *testing.T) {
 					}))
 				earlyOut := api.Args{"req": "x"}
 				lateOut := api.Args{}
-				switch collect {
-				case api.InputCollectNone:
-					earlyOut = api.Args{}
-				case api.InputCollectAll:
+				if collect == api.InputCollectAll {
 					lateOut = api.Args{"req": "y"}
 				}
 
@@ -938,7 +936,7 @@ func TestImmediateAfterProviders(t *testing.T) {
 
 func TestOptionalWindowResets(t *testing.T) {
 	for _, collect := range []api.InputCollect{
-		api.InputCollectLast, api.InputCollectSome, api.InputCollectAll,
+		api.InputCollectLast, api.InputCollectAll, api.InputCollectSome, api.InputCollectAny,
 	} {
 		t.Run(string(collect), func(t *testing.T) {
 			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
@@ -982,8 +980,8 @@ func TestOptionalFirstKeepsValue(t *testing.T) {
 
 func TestClosedOptionalWindow(t *testing.T) {
 	for _, collect := range []api.InputCollect{
-		api.InputCollectLast, api.InputCollectSome, api.InputCollectAll,
-		api.InputCollectFirst,
+		api.InputCollectFirst, api.InputCollectLast, api.InputCollectAll, api.InputCollectSome,
+		api.InputCollectAny,
 	} {
 		t.Run(string(collect), func(t *testing.T) {
 			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
@@ -1014,7 +1012,7 @@ func TestClosedOptionalWindow(t *testing.T) {
 
 func TestClosedWindowSkipsProvider(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		pl := optionalWindowPlan(api.InputCollectSome, optionalShortWindowMS)
+		pl := optionalWindowPlan(api.InputCollectAny, optionalShortWindowMS)
 		addOptionalHold(pl)
 		pl.Steps["c"].Attributes["gate"] = &api.AttributeSpec{
 			Role: api.RoleRequired,
@@ -1037,8 +1035,8 @@ func TestClosedWindowSkipsProvider(t *testing.T) {
 
 func TestOptionalZeroSnapshot(t *testing.T) {
 	for _, collect := range []api.InputCollect{
-		api.InputCollectFirst, api.InputCollectLast, api.InputCollectSome,
-		api.InputCollectAll, api.InputCollectNone,
+		api.InputCollectFirst, api.InputCollectLast, api.InputCollectAll, api.InputCollectSome,
+		api.InputCollectAny,
 	} {
 		t.Run(string(collect), func(t *testing.T) {
 			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
@@ -1061,8 +1059,8 @@ func TestOptionalZeroSnapshot(t *testing.T) {
 
 func TestOptionalZeroInline(t *testing.T) {
 	for _, collect := range []api.InputCollect{
-		api.InputCollectFirst, api.InputCollectLast, api.InputCollectSome,
-		api.InputCollectAll, api.InputCollectNone,
+		api.InputCollectFirst, api.InputCollectLast, api.InputCollectAll, api.InputCollectSome,
+		api.InputCollectAny,
 	} {
 		t.Run(string(collect), func(t *testing.T) {
 			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
@@ -1074,13 +1072,9 @@ func TestOptionalZeroInline(t *testing.T) {
 				provider := pl.Steps["a"]
 				provider.Type = api.StepTypeScript
 				provider.HTTP = nil
-				src := `return {opt = "late", other = "needed"}`
-				if collect == api.InputCollectNone {
-					src = `return {other = "needed"}`
-				}
 				provider.Script = &api.ScriptConfig{
 					Language: api.ScriptLangLua,
-					Source:   src,
+					Source:   `return {opt = "late", other = "needed"}`,
 				}
 				provider.Attributes["other"] = &api.AttributeSpec{
 					Role: api.RoleOutput,
@@ -1095,14 +1089,10 @@ func TestOptionalZeroInline(t *testing.T) {
 					Providers: []api.StepID{provider.ID},
 					Consumers: []api.StepID{other.ID},
 				}
-				if collect != api.InputCollectNone {
-					other.Attributes["opt"] = &api.AttributeSpec{
-						Role: api.RoleRequired,
-					}
-					pl.Attributes["opt"].Consumers = append(
-						pl.Attributes["opt"].Consumers, other.ID,
-					)
+				other.Attributes["opt"] = &api.AttributeSpec{
+					Role: api.RoleRequired,
 				}
+				pl.Attributes["opt"].Consumers = append(pl.Attributes["opt"].Consumers, other.ID)
 				seed := pl.Steps["consumer"].Attributes["seed"]
 				seed.Required = &api.RequiredConfig{}
 				seed.Match = helpers.ArgEx(`value == "ready"`)
@@ -1129,9 +1119,7 @@ func TestOptionalZeroInline(t *testing.T) {
 				assert.Equal(t, api.StepActive, fl.Executions["consumer"].Status)
 				assert.Equal(t, "fallback", fl.Executions["consumer"].Inputs["opt"])
 				assert.Equal(t, "needed", fl.Executions[other.ID].Inputs["other"])
-				if collect != api.InputCollectNone {
-					assert.Equal(t, "late", fl.Executions[other.ID].Inputs["opt"])
-				}
+				assert.Equal(t, "late", fl.Executions[other.ID].Inputs["opt"])
 			})
 		})
 	}
@@ -1139,8 +1127,8 @@ func TestOptionalZeroInline(t *testing.T) {
 
 func TestOptionalZeroAtRequired(t *testing.T) {
 	for _, collect := range []api.InputCollect{
-		api.InputCollectFirst, api.InputCollectLast, api.InputCollectSome,
-		api.InputCollectAll, api.InputCollectNone,
+		api.InputCollectFirst, api.InputCollectLast, api.InputCollectAll, api.InputCollectSome,
+		api.InputCollectAny,
 	} {
 		t.Run(string(collect), func(t *testing.T) {
 			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
@@ -1155,13 +1143,9 @@ func TestOptionalZeroAtRequired(t *testing.T) {
 				provider.Attributes["seed"] = &api.AttributeSpec{
 					Role: api.RoleOutput,
 				}
-				src := `return {seed = "ready", opt = "early"}`
-				if collect == api.InputCollectNone {
-					src = `return {seed = "ready"}`
-				}
 				provider.Script = &api.ScriptConfig{
 					Language: api.ScriptLangLua,
-					Source:   src,
+					Source:   `return {seed = "ready", opt = "early"}`,
 				}
 				consumer := pl.Steps["consumer"]
 				consumer.HTTP.Invoke.Mode = api.ActionModeAsync
@@ -1172,11 +1156,8 @@ func TestOptionalZeroAtRequired(t *testing.T) {
 				assert.NoError(t, err)
 				var expected any = "early"
 				switch collect {
-				case api.InputCollectSome, api.InputCollectAll:
+				case api.InputCollectAll, api.InputCollectSome, api.InputCollectAny:
 					expected = []any{"early"}
-				case api.InputCollectNone:
-					assert.NotContains(t, fl.Executions[consumer.ID].Inputs, api.Name("opt"))
-					return
 				}
 				assert.Equal(t, expected, fl.Executions[consumer.ID].Inputs["opt"])
 			})
@@ -1185,65 +1166,59 @@ func TestOptionalZeroAtRequired(t *testing.T) {
 }
 
 func TestImpossibleOptional(t *testing.T) {
-	for _, collect := range []api.InputCollect{api.InputCollectAll, api.InputCollectNone} {
-		t.Run(string(collect), func(t *testing.T) {
-			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-				pl := optionalWindowPlan(collect, optionalLongWindowMS)
-				startOptionalWindow(t, env, pl)
-				out := api.Args{}
-				if collect == api.InputCollectNone {
-					out["opt"] = "present"
-				}
-				env.WaitFor(
-					wait.StepTerminal(api.FlowStep{
-						FlowID: "window",
-						StepID: "consumer",
-					}),
-					func() { completeOptionalWork(t, env, "a", out) },
-				)
-				fl, err := env.Engine.GetFlowState("window")
-				assert.NoError(t, err)
-				assert.Equal(t, "fallback", fl.Executions["consumer"].Inputs["opt"])
-				completeOptionalWork(t, env, "b", api.Args{})
-				completeOptionalWork(t, env, "c", api.Args{})
-				fl = env.WaitForTerminalFlow("window")
-				assert.Equal(t, api.FlowCompleted, fl.Status)
-			})
-		})
-	}
+	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+		pl := optionalWindowPlan(api.InputCollectAll, optionalLongWindowMS)
+		startOptionalWindow(t, env, pl)
+		env.WaitFor(
+			wait.StepTerminal(api.FlowStep{
+				FlowID: "window",
+				StepID: "consumer",
+			}),
+			func() { completeOptionalWork(t, env, "a", api.Args{}) },
+		)
+		fl, err := env.Engine.GetFlowState("window")
+		assert.NoError(t, err)
+		assert.Equal(t, "fallback", fl.Executions["consumer"].Inputs["opt"])
+		completeOptionalWork(t, env, "b", api.Args{})
+		completeOptionalWork(t, env, "c", api.Args{})
+		fl = env.WaitForTerminalFlow("window")
+		assert.Equal(t, api.FlowCompleted, fl.Status)
+	})
 }
 
-func TestOptionalNoneInit(t *testing.T) {
-	for _, present := range []bool{false, true} {
-		helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-			st := helpers.NewStepWithOutputs("consumer", "result")
-			st.Attributes["opt"] = &api.AttributeSpec{
-				Role: api.RoleOptional,
-				Optional: &api.OptionalConfig{
-					Collect:  api.InputCollectNone,
-					Deadline: optionalLongWindowMS,
-					Default:  `"fallback"`,
-				},
-			}
-			assert.NoError(t, env.Engine.RegisterStep(st))
-			env.MockClient.SetResponse(st.ID, api.Args{"result": "ok"})
-			init := api.InitArgs{}
-			if present {
-				init["opt"] = []any{"blocked"}
-			}
-			assert.NoError(t,
-				env.Engine.StartFlow(api.CreateFlowRequest{
-					ID:    "none-init",
-					Goals: api.Goals{Steps: []api.StepID{st.ID}},
-					Init:  init,
-				}))
-			fl := env.WaitForTerminalFlow("none-init")
-			assert.Equal(t, api.FlowCompleted, fl.Status)
-			if present {
-				assert.Equal(t, "fallback", fl.Executions[st.ID].Inputs["opt"])
-				return
-			}
-			assert.NotContains(t, fl.Executions[st.ID].Inputs, api.Name("opt"))
+func TestOptionalAnyInit(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		init api.InitArgs
+		want []any
+	}{
+		{name: "absent", want: []any{}},
+		{name: "empty", init: api.InitArgs{"opt": {}}, want: []any{}},
+		{name: "present", init: api.InitArgs{"opt": {"a", "b"}}, want: []any{"a", "b"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+				st := helpers.NewStepWithOutputs("consumer", "result")
+				st.Attributes["opt"] = &api.AttributeSpec{
+					Role: api.RoleOptional,
+					Optional: &api.OptionalConfig{
+						Collect:  api.InputCollectAny,
+						Deadline: optionalLongWindowMS,
+						Default:  `"fallback"`,
+					},
+				}
+				assert.NoError(t, env.Engine.RegisterStep(st))
+				env.MockClient.SetResponse(st.ID, api.Args{"result": "ok"})
+				assert.NoError(t,
+					env.Engine.StartFlow(api.CreateFlowRequest{
+						ID:    "any-init",
+						Goals: api.Goals{Steps: []api.StepID{st.ID}},
+						Init:  tt.init,
+					}))
+				fl := env.WaitForTerminalFlow("any-init")
+				assert.Equal(t, api.FlowCompleted, fl.Status)
+				assert.Equal(t, tt.want, fl.Executions[st.ID].Inputs["opt"])
+			})
 		})
 	}
 }
@@ -1280,11 +1255,11 @@ func TestOptionalLastTimeout(t *testing.T) {
 	})
 }
 
-func TestOptionalSomeTimeout(t *testing.T) {
+func TestOptionalAnyTimeout(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		fixture := collectTimeoutPlan(api.InputCollectSome)
+		fixture := collectTimeoutPlan(api.InputCollectAny)
 		providerA := fixture.providerA
 		providerB := fixture.providerB
 		consumer := fixture.consumer
@@ -1297,7 +1272,7 @@ func TestOptionalSomeTimeout(t *testing.T) {
 		env.MockClient.SetResponse(providerA.ID, api.Args{"opt": "real"})
 		env.MockClient.SetResponse(consumer.ID, api.Args{"result": "ok"})
 
-		id := api.FlowID("wf-opt-some-timeout")
+		id := api.FlowID("wf-opt-any-timeout")
 		fl := env.WaitForFlowStatus(id, func() {
 			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
 				"seed": {"x"},
@@ -1328,7 +1303,7 @@ func TestTimeoutAfterProviderFails(t *testing.T) {
 				"gate": {
 					Role: api.RoleRequired,
 					Required: &api.RequiredConfig{
-						Collect: api.InputCollectNone,
+						Collect: api.InputCollectAny,
 					},
 				},
 				"opt": {
@@ -1593,7 +1568,7 @@ func completeOptionalWork(
 					FlowID: fl.ID,
 					StepID: sid,
 				},
-				token, outputs, nil,
+				api.Attempt{Token: token}, outputs, nil,
 			))
 	}
 }

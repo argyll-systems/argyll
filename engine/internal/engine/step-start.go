@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"time"
-	"uuid"
 
 	"github.com/argyll-systems/argyll/engine/internal/engine/script"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
@@ -54,9 +53,7 @@ func (e *Engine) Matcher(cfg *api.ScriptConfig, value any) (bool, error) {
 		return false, errors.Join(ErrScriptEnvFailed, err)
 	}
 
-	res, err := env.Evaluate(
-		comp, script.MatchStep, api.Args{script.MatchValue: value},
-	)
+	res, err := script.Evaluate(env, comp, script.MatchStep, api.Args{script.MatchValue: value})
 	if err != nil {
 		return false, errors.Join(ErrMatchEvalFailed, err)
 	}
@@ -92,8 +89,9 @@ func (tx *flowTx) prepareStep(sid api.StepID) error {
 	if err != nil {
 		return tx.failUnstartedStep(sid, inputs, err)
 	}
+	tokens := newTokens(len(items))
 	work := map[api.Token]api.Args{}
-	for _, args := range items {
+	for i, args := range items {
 		run, err := tx.evaluateStepPredicate(st, inputs.args.Apply(args))
 		if err != nil {
 			return tx.failUnstartedStep(sid, inputs, err)
@@ -101,8 +99,7 @@ func (tx *flowTx) prepareStep(sid api.StepID) error {
 		if !run {
 			continue
 		}
-		tkn := api.Token(uuid.New().String())
-		work[tkn] = args
+		work[tokens[i]] = args
 	}
 	if policy.PredicateRejectedAll(items, work) {
 		return tx.performSkip(sid, ErrPredicateFalse.Error(), inputs, nil)
@@ -192,7 +189,7 @@ func (e *Engine) evaluateStepPredicate(st *api.Step, inputs api.Args) (bool, err
 		return false, errors.Join(ErrScriptEnvFailed, err)
 	}
 
-	res, err := env.Evaluate(comp, st, inputs)
+	res, err := script.Evaluate(env, comp, st, inputs)
 	if err != nil {
 		return false, errors.Join(ErrPredicateEvalFailed, err)
 	}
@@ -358,7 +355,9 @@ func (s *stepEval) optionalDecisionAt(
 	if anchor.At.IsZero() {
 		return optionalDecision{}
 	}
-	values, err := s.inputValues(name, attr)
+	values, at, err := policy.CollectWindow(
+		anchor.At, attr.OptionalDeadline(), s.valuesAt(name), s.optionalFilter(name, attr, anchor),
+	)
 	if err != nil {
 		return optionalDecision{
 			ready: true,
@@ -368,7 +367,6 @@ func (s *stepEval) optionalDecisionAt(
 	if attr.OptionalDeadline() == 0 {
 		return s.resolveImmediateOptional(name, attr, values, anchor)
 	}
-	values, at := policy.CollectWindow(anchor.At, attr.OptionalDeadline(), values)
 	providers, last := policy.ProvidersAt(s.flow, name, s.through)
 	fulfilled := policy.InputFulfilled(attr.Collect(), len(values), providers, s.flow.HasInit(name))
 	if fulfilled && policy.FulfilledAt(attr.Collect(), values, last.At).Before(at) {
@@ -377,7 +375,7 @@ func (s *stepEval) optionalDecisionAt(
 			values: values,
 		}
 	}
-	if policy.OptionalFallback(attr.Collect(), !at.After(s.when), len(values), providers) {
+	if policy.OptionalFallback(attr.Collect(), !at.After(s.when), providers) {
 		return optionalDecision{
 			ready:    true,
 			fallback: true,
@@ -387,27 +385,53 @@ func (s *stepEval) optionalDecisionAt(
 	return optionalDecision{nextAt: at}
 }
 
+// optionalFilter tests the candidates that arrived before an optional input's collection policy
+// decided it
+func (s *stepEval) optionalFilter(
+	name api.Name, attr *api.AttributeSpec, anchor api.Position,
+) func(*api.AttributeValue) (bool, error) {
+	decided := int64(math.MaxInt64)
+	decide := func(seq int64) { decided = min(decided, max(anchor.Seq, seq)) }
+	if attr.OptionalDeadline() == 0 {
+		decide(anchor.Seq)
+	}
+	collect := attr.Collect()
+	if collect == api.InputCollectAll {
+		if blocker, ok := policy.BlockingProvider(s.flow, name, collect); ok {
+			decide(s.flow.Executions[blocker].Completion.Seq)
+		}
+	}
+	return func(value *api.AttributeValue) (bool, error) {
+		// Init values have no producing execution, so their sequence is zero
+		at := s.flow.Executions[value.Step].Completion
+		if !at.Within(decided) {
+			return false, nil
+		}
+		ok, err := s.matches(attr, value)
+		if ok && collect == api.InputCollectFirst {
+			decide(at.Seq)
+		}
+		return ok, err
+	}
+}
+
+func (s *stepEval) matches(attr *api.AttributeSpec, value *api.AttributeValue) (bool, error) {
+	if !policy.InputHasMatch(attr) {
+		return true, nil
+	}
+	return s.engine.Matcher(attr.Match, value.Value)
+}
+
 func (s *stepEval) resolveImmediateOptional(
 	name api.Name, attr *api.AttributeSpec, values []*api.AttributeValue, anchor api.Position,
 ) optionalDecision {
-	accepted := make([]*api.AttributeValue, 0, len(values))
-	// Init values have no producing execution, so their sequence is zero
-	for _, value := range values {
-		if s.flow.Executions[value.Step].Completion.Within(anchor.Seq) {
-			accepted = append(accepted, value)
-		}
-	}
 	providers, _ := policy.ProvidersAt(s.flow, name, anchor.Seq)
-	if policy.InputFulfilled(attr.Collect(), len(accepted), providers, s.flow.HasInit(name)) {
-		return optionalDecision{
-			ready:  true,
-			values: accepted,
-		}
-	}
 	return optionalDecision{
-		ready:    true,
-		fallback: true,
-		values:   accepted,
+		ready: true,
+		fallback: !policy.InputFulfilled(
+			attr.Collect(), len(values), providers, s.flow.HasInit(name),
+		),
+		values: values,
 	}
 }
 
@@ -459,12 +483,6 @@ func (s *stepEval) usedInputProviders(
 		return nil, dec.err
 	}
 
-	if attr.Collect() == api.InputCollectNone && dec.fallback {
-		return valueProviders(dec.values), nil
-	}
-	if deps, ok := s.flow.Plan.Attributes[name]; ok && attr.Collect() == api.InputCollectNone {
-		return deps.Providers, nil
-	}
 	if dec.fallback {
 		return nil, nil
 	}
@@ -479,11 +497,14 @@ func (s *stepEval) requiredReadyAt() (api.Position, error) {
 		if !attr.IsRequired() {
 			continue
 		}
+		providers, last := policy.ProvidersAt(s.flow, name, s.through)
+		if policy.InputWaiting(attr.Collect(), providers) {
+			return api.Position{}, nil
+		}
 		values, err := s.inputValues(name, attr)
 		if err != nil {
 			return api.Position{}, err
 		}
-		providers, last := policy.ProvidersAt(s.flow, name, s.through)
 		if !policy.InputFulfilled(attr.Collect(), len(values), providers, s.flow.HasInit(name)) {
 			return api.Position{}, nil
 		}

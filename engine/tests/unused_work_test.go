@@ -18,6 +18,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/engine"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/config"
+	"github.com/argyll-systems/argyll/engine/pkg/policy"
 	"github.com/argyll-systems/argyll/engine/pkg/step/builtins"
 )
 
@@ -81,7 +82,7 @@ func BenchmarkUnusedWork(b *testing.B) {
 					assert.Len(b, fl.Executions[sid].WorkItems, 1)
 					for token := range fl.Executions[sid].WorkItems {
 						out := api.Args{"a": true, "x": 1}
-						assert.NoError(b, eng.CompleteWork(fs, token, out, nil))
+						assert.NoError(b, eng.CompleteWork(fs, api.Attempt{Token: token}, out, nil))
 					}
 				}
 				if handling == api.HandlingStandard {
@@ -136,7 +137,7 @@ func TestUnusedWork(t *testing.T) {
 		})
 	}
 	for _, mode := range []api.InputCollect{
-		api.InputCollectSome, api.InputCollectAll, api.InputCollectLast,
+		api.InputCollectLast, api.InputCollectAll, api.InputCollectSome, api.InputCollectAny,
 	} {
 		t.Run("discards partial "+string(mode), func(t *testing.T) {
 			r := start(t,
@@ -166,8 +167,8 @@ func TestCollectionUsage(t *testing.T) {
 			{mode: api.InputCollectFirst, value: "a", loser: "b"},
 			{mode: api.InputCollectLast, value: "b", loser: "a"},
 			{mode: api.InputCollectSome, value: []any{"a", "b"}},
+			{mode: api.InputCollectAny, value: []any{"a", "b"}},
 			{mode: api.InputCollectAll, value: []any{"a", "b"}},
-			{mode: api.InputCollectNone},
 		} {
 			t.Run(string(role)+" "+string(tt.mode), func(t *testing.T) {
 				goal := optional("goal", "x", tt.mode)
@@ -179,11 +180,7 @@ func TestCollectionUsage(t *testing.T) {
 				}
 				r := start(t, goals("goal"), nil, provider("a", "x"), provider("b", "x"), goal)
 				for _, sid := range []api.StepID{"a", "b"} {
-					var out api.Args
-					if tt.mode != api.InputCollectNone {
-						out = api.Args{"x": string(sid)}
-					}
-					r.complete(sid, out)
+					r.complete(sid, api.Args{"x": string(sid)})
 				}
 				assert.Equal(t, tt.value, r.step("goal").Inputs["x"])
 				if tt.loser != "" {
@@ -204,42 +201,31 @@ func TestCollectionUsage(t *testing.T) {
 }
 
 func TestFrozenUsage(t *testing.T) {
-	for _, mode := range []api.InputCollect{api.InputCollectFirst, api.InputCollectNone} {
-		t.Run(string(mode), func(t *testing.T) {
-			goal := optional("goal", "x", mode)
-			if mode == api.InputCollectFirst {
-				goal.Attributes["x"] = &api.AttributeSpec{
-					Role:  api.RoleRequired,
-					Match: helpers.ArgEx("value > 0"),
-				}
-			}
-			other := optional("other", "x", api.InputCollectSome)
-			other.Attributes["x"].Match = helpers.ArgEx("false")
-			r := start(t,
-				goals("goal", "other"), nil, provider("a", "x"), provider("b", "x"), goal, other)
-			r.complete("a", api.Args{"x": 1})
-			assert.Equal(t, api.StepActive, r.step("goal").Status)
-			if mode == api.InputCollectFirst {
-				assert.EqualValues(t, 1, r.step("goal").Inputs["x"])
-			} else {
-				assert.Equal(t, "fallback", r.step("goal").Inputs["x"])
-			}
-			r.complete("b", api.Args{"x": "not a number"})
-			assert.Len(t, r.state().Attributes["x"], 2)
-			assert.Equal(t, "fallback", r.step("other").Inputs["x"])
-			r.complete("goal", nil)
-			r.complete("other", nil)
-			r.check("a", api.WorkSucceeded)
-			r.undo("b")
-			r.settled()
-		})
-	}
+	t.Run("first", func(t *testing.T) {
+		goal := requires(service("goal"), "x")
+		goal.Attributes["x"].Match = helpers.ArgEx("value > 0")
+		other := optional("other", "x", api.InputCollectAny)
+		other.Attributes["x"].Match = helpers.ArgEx("false")
+		r := start(t,
+			goals("goal", "other"), nil, provider("a", "x"), provider("b", "x"), goal, other)
+		r.complete("a", api.Args{"x": 1})
+		assert.Equal(t, api.StepActive, r.step("goal").Status)
+		assert.EqualValues(t, 1, r.step("goal").Inputs["x"])
+		r.complete("b", api.Args{"x": "not a number"})
+		assert.Len(t, r.state().Attributes["x"], 2)
+		assert.Equal(t, []any{}, r.step("other").Inputs["x"])
+		r.complete("goal", nil)
+		r.complete("other", nil)
+		r.check("a", api.WorkSucceeded)
+		r.undo("b")
+		r.settled()
+	})
 	t.Run("zero deadline observes required readiness within a timestamp", func(t *testing.T) {
 		goal := optional("goal", "x", api.InputCollectFirst)
 		goal.Attributes["x"].Optional.Deadline = 0
 		goal.Attributes["ready"] = &api.AttributeSpec{Role: api.RoleRequired}
 		goal.Attributes["wait"] = optional("wait", "wait", api.InputCollectFirst).Attributes["wait"]
-		other := optional("other", "x", api.InputCollectSome)
+		other := optional("other", "x", api.InputCollectAny)
 		other.Attributes["x"].Match = helpers.ArgEx("false")
 		r := start(t,
 			goals("goal", "other"), nil, provider("a", "x"), service("ready", "ready"),
@@ -435,15 +421,17 @@ func TestParallelUsage(t *testing.T) {
 					second = token
 				}
 			}
+			attempt := api.Attempt{Token: second}
 			eng := r.environment.Engine
 			if outcome == "success" {
 				r.expire()
-				assert.NoError(t, eng.CompleteWork(fs, first, api.Args{"y": "first"}, nil))
+				out := api.Args{"y": "first"}
+				assert.NoError(t, eng.CompleteWork(fs, api.Attempt{Token: first}, out, nil))
 			} else {
-				assert.NoError(t, eng.FailWork(fs, first, assert.AnError, nil))
+				assert.NoError(t, eng.FailWork(fs, api.Attempt{Token: first}, assert.AnError, nil))
 			}
 			if outcome == "abandoned" {
-				assert.NoError(t, eng.RetryWork(fs, second, assert.AnError, nil))
+				assert.NoError(t, eng.RetryWork(fs, attempt, assert.AnError, nil))
 				assert.Equal(t, api.WorkFailed, r.step("b").WorkItems[second].Status)
 				r.undo("a")
 				assert.Equal(t, api.FlowActive, r.state().Status)
@@ -455,14 +443,14 @@ func TestParallelUsage(t *testing.T) {
 			assert.Equal(t, api.WorkActive, r.step("b").WorkItems[second].Status)
 			r.check("a", api.WorkSucceeded)
 			if outcome == "late" {
-				assert.NoError(t, eng.RetryWork(fs, second, assert.AnError, nil))
+				assert.NoError(t, eng.RetryWork(fs, attempt, assert.AnError, nil))
 				assert.Equal(t, api.WorkFailed, r.step("b").WorkItems[second].Status)
 				r.undo("a")
 				r.settled()
 				return
 			}
 			usage := api.Usage{"cost": 1}
-			assert.NoError(t, eng.CompleteWork(fs, second, api.Args{"y": "late"}, usage))
+			assert.NoError(t, eng.CompleteWork(fs, attempt, api.Args{"y": "late"}, usage))
 			work := r.step("b").WorkItems[second]
 			assert.Equal(t, api.WorkCompensating, work.Status)
 			assert.Equal(t, api.Args{"y": "late"}, work.Outputs)
@@ -478,7 +466,7 @@ func TestParallelUsage(t *testing.T) {
 			}
 			r.check("a", api.WorkSucceeded)
 			assert.ErrorIs(t,
-				eng.CompleteWork(fs, second, nil, usage), api.ErrInvalidWorkTransition)
+				eng.CompleteWork(fs, attempt, nil, usage), api.ErrInvalidWorkTransition)
 			assert.Equal(t, usage, r.step("b").WorkItems[second].Usage)
 			assert.NoError(t, eng.CompleteCompensation(fs, second))
 			r.undo("a")
@@ -495,7 +483,7 @@ func TestTerminalRetry(t *testing.T) {
 	r.fail("g")
 	r.check("a", api.WorkSucceeded)
 	fs, token := r.item("b")
-	assert.NoError(t, r.environment.Engine.RetryWork(fs, token, assert.AnError, nil))
+	r.retry("b")
 	assert.NoError(t, r.environment.Engine.RecoverFlow(r.flowID))
 	r.undo("a")
 	r.check("b", api.WorkFailed)
@@ -504,7 +492,8 @@ func TestTerminalRetry(t *testing.T) {
 	deactivated := r.state().DeactivatedAt
 	assert.False(t, deactivated.IsZero())
 	r.restart()
-	err := r.environment.Engine.CompleteWork(fs, token, api.Args{"y": "late"}, nil)
+	attempt := api.Attempt{Token: token}
+	err := r.environment.Engine.CompleteWork(fs, attempt, api.Args{"y": "late"}, nil)
 	assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
 	r.check("b", api.WorkFailed)
 	assert.Equal(t, api.StepFailed, r.step("b").Status)
@@ -513,8 +502,7 @@ func TestTerminalRetry(t *testing.T) {
 
 func TestTerminalPendingRetry(t *testing.T) {
 	r := start(t, goals("b", "g"), nil, service("b"), service("g"))
-	fs, token := r.item("b")
-	assert.NoError(t, r.environment.Engine.RetryWork(fs, token, assert.AnError, nil))
+	r.retry("b")
 	r.check("b", api.WorkPending)
 	r.fail("g")
 	r.check("b", api.WorkFailed)
@@ -612,8 +600,9 @@ func TestTerminalParallel(t *testing.T) {
 			}
 			waiting, waitingSecret := callback(t, urls)
 			late, secret := callback(t, urls)
+			attempt := api.Attempt{Token: waiting}
 			assert.NoError(t,
-				r.environment.Engine.RetryWork(fs, waiting, assert.AnError, api.Usage{"cost": 3}))
+				r.environment.Engine.RetryWork(fs, attempt, assert.AnError, api.Usage{"cost": 3}))
 			assert.Equal(t, api.WorkPending, r.step("b").WorkItems[waiting].Status)
 
 			r.fail("g")
@@ -690,6 +679,179 @@ func TestTerminalParallel(t *testing.T) {
 	}
 }
 
+func TestTerminalUnstarted(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		settle func(*run)
+		status api.StepStatus
+	}{
+		{
+			name:   "provider succeeds late",
+			settle: func(r *run) { r.complete("a", api.Args{"x": "late"}) },
+			status: api.StepCompleted,
+		},
+		{
+			name:   "provider fails late",
+			settle: func(r *run) { r.fail("a") },
+			status: api.StepFailed,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := requires(service("b", "y"), "x")
+			c := requires(service("c"), "y")
+			r := start(t, goals("c", "g"), nil, service("a", "x"), b, c, service("g"))
+			r.fail("g")
+			r.unstarted("b", "c")
+			assert.Equal(t, api.StepActive, r.step("a").Status)
+			assert.True(t, r.state().DeactivatedAt.IsZero())
+			tt.settle(r)
+			assert.Equal(t, tt.status, r.step("a").Status)
+			r.deactivated()
+			r.restart()
+			r.swept("b", "c")
+		})
+	}
+	for _, retained := range []bool{false, true} {
+		name := "provider waits to retry"
+		targets := goals("b", "g")
+		if retained {
+			name = "goal waits to retry"
+			targets = goals("b", "g", "a")
+		}
+		t.Run(name, func(t *testing.T) {
+			a := service("a")
+			a.Attributes["measured"] = &api.AttributeSpec{
+				Role:   api.RoleMetric,
+				Metric: &api.MetricConfig{Selector: helpers.ArgEx("succeeded")},
+			}
+			b := requires(service("b"), "measured")
+			b.Attributes["unmeasured"] = &api.AttributeSpec{
+				Role:   api.RoleMetric,
+				Metric: &api.MetricConfig{Selector: helpers.ArgEx("skipped")},
+			}
+			r := prepare(t, a, b, service("g"))
+			for _, metric := range []api.Name{"measured", "unmeasured"} {
+				err := r.environment.Engine.RegisterFeed(&api.Feed{
+					ID:         api.FeedID(metric),
+					Name:       metric,
+					Seed:       "[]",
+					Fold:       helpers.ArgEx("[...feed, " + string(metric) + ".value]"),
+					Attributes: api.Slice[api.Name]{metric},
+				})
+				assert.NoError(t, err)
+			}
+			r.begin(targets, nil)
+			r.retry("a")
+			r.fail("g")
+			r.unstarted("b")
+			assert.Equal(t, api.StepFailed, r.step("a").Status)
+			_, ok := r.state().Attributes["measured"]
+			assert.Equal(t, retained, ok)
+			assert.EqualValues(t, []any{false}, r.feed("measured"))
+			assert.EqualValues(t, []any{}, r.feed("unmeasured"))
+			r.deactivated()
+			r.swept("b")
+		})
+	}
+	t.Run("optional window expires", func(t *testing.T) {
+		b := optional("b", "x", api.InputCollectFirst)
+		c := optional("c", "x", api.InputCollectFirst)
+		c.Attributes["x"].Optional.Deadline = 1
+		r := start(t, goals("b", "g"), nil, provider("a", "x"), b, service("g"), c)
+		r.fail("g")
+		r.unstarted("b")
+		before, err := r.environment.Engine.GetFlowEvents(r.flowID)
+		assert.NoError(t, err)
+		r.elapsed.Add(windowMS)
+		assert.NoError(t, r.environment.Engine.Start())
+		control := *r
+		control.flowID = "control"
+		fs := api.FlowStep{
+			FlowID: control.flowID,
+			StepID: "c",
+		}
+		r.environment.WaitFor(wait.StepStarted(fs), func() {
+			control.begin(goals("c"), nil)
+			r.elapsed.Add(1)
+		})
+		assert.Equal(t, "fallback", control.step("c").Inputs["x"])
+		after, err := r.environment.Engine.GetFlowEvents(r.flowID)
+		assert.NoError(t, err)
+		assert.Equal(t, before, after)
+		r.complete("a", api.Args{"x": "late"})
+		r.undo("a")
+		r.deactivated()
+		r.swept("b")
+	})
+	t.Run("child flow releases its parent", func(t *testing.T) {
+		r := start(t,
+			firstOf(goals("parent"), goals("f")), nil, provider("a", "x"),
+			requires(service("b"), "x"), service("g"), service("f"), nested("parent", "b", "g"))
+		child := r.child("parent")
+		child.fail("g")
+		child.unstarted("b")
+		assert.Equal(t, api.StepFailed, r.step("parent").Status)
+		assert.Equal(t, api.StepActive, r.step("f").Status)
+		child.complete("a", api.Args{"x": "late"})
+		child.undo("a")
+		child.deactivated()
+		child.swept("b")
+		r.complete("f", nil)
+		r.settled()
+	})
+}
+
+func TestTerminalOutput(t *testing.T) {
+	for _, retained := range []bool{false, true} {
+		name := "provider"
+		targets := goals("b", "g")
+		if retained {
+			name = "goal"
+			targets = goals("b", "g", "a")
+		}
+		t.Run(name, func(t *testing.T) {
+			a := provider("a", "x")
+			a.Attributes["x"].Compensated = true
+			r := start(t, targets, nil, a, requires(service("b"), "x"), service("g"))
+			undone := make(chan api.Args, 2)
+			r.environment.MockClient.SetCompensate("a",
+				func(_ *api.Step, args api.Args, _ api.Metadata) error {
+					undone <- args
+					return nil
+				},
+			)
+			r.fail("g")
+			r.unstarted("b")
+			out := api.Args{"x": "late"}
+			r.complete("a", out)
+			_, token := r.item("a")
+			ex := r.step("a")
+			assert.Equal(t, api.StepCompleted, ex.Status)
+			assert.Equal(t, out, ex.WorkItems[token].Outputs)
+			assert.False(t, ex.WorkItems[token].Discarded)
+			if retained {
+				assert.Equal(t, out, ex.Outputs)
+				assert.Len(t, r.state().Attributes["x"], 1)
+			} else {
+				assert.Empty(t, ex.Outputs)
+				assert.NotContains(t, r.state().Attributes, api.Name("x"))
+			}
+			select {
+			case args := <-undone:
+				assert.Equal(t, out, args)
+			case <-time.After(wait.DefaultTimeout):
+				t.Fatal("timeout waiting for compensation")
+			}
+			r.undo("a")
+			r.deactivated()
+			r.restart()
+			r.swept("b")
+			assert.Empty(t, undone)
+			assert.Len(t, r.events[api.CompStartedEvent](api.EventTypeCompStarted), 1)
+		})
+	}
+}
+
 func TestTerminalOrder(t *testing.T) {
 	b := provider("b", "y")
 	b.Attributes["x"] = &api.AttributeSpec{Role: api.RoleRequired}
@@ -706,6 +868,100 @@ func TestTerminalOrder(t *testing.T) {
 	r.undo("b")
 	r.undo("a")
 	r.deactivated()
+}
+
+func TestSkippedGoal(t *testing.T) {
+	skipping := func(outputs ...api.Name) *api.Step {
+		p := service("p", outputs...)
+		p.Predicate = helpers.ArgEx("false")
+		return p
+	}
+	for _, order := range [][]api.StepID{{"b", "a"}, {"a", "b"}} {
+		t.Run(string(order[0])+" finishes first", func(t *testing.T) {
+			p := requires(skipping(), "x")
+			r := start(t, goals("p", "b"), nil, provider("a", "x"), p, service("b"))
+			for _, sid := range order {
+				assert.Equal(t, api.FlowActive, r.state().Status)
+				r.complete(sid, api.Args{"x": "a"})
+			}
+			assert.Equal(t, api.StepSkipped, r.step("p").Status)
+			assert.Equal(t, engine.ErrPredicateFalse.Error(), r.step("p").Error)
+			r.check("a", api.WorkSucceeded)
+			r.settled()
+			r.restart()
+			r.settled()
+		})
+	}
+	t.Run("fallback waits for its pending goal", func(t *testing.T) {
+		r := start(t,
+			firstOf(goals("g"), goals("p", "b")), nil, service("g"), service("a", "x"), skipping(),
+			requires(service("b"), "x"))
+		r.fail("g")
+		assert.Equal(t, api.StepSkipped, r.step("p").Status)
+		assert.Equal(t, api.StepPending, r.step("b").Status)
+		assert.Equal(t, api.FlowActive, r.state().Status)
+		r.complete("a", api.Args{"x": "a"})
+		r.complete("b", nil)
+		r.settled()
+	})
+	for _, fallback := range []bool{false, true} {
+		name := "skipped provider leaves its consumer unreachable"
+		if fallback {
+			name += " and activates the fallback"
+		}
+		t.Run(name, func(t *testing.T) {
+			targets := []api.Goals{goals("p", "b")}
+			steps := []*api.Step{skipping("y"), requires(service("b"), "y")}
+			if fallback {
+				targets = append(targets, goals("f"))
+				steps = append(steps, service("f"))
+			}
+			r := start(t, firstOf(targets...), nil, steps...)
+			assert.Equal(t, api.StepSkipped, r.step("p").Status)
+			assert.Equal(t, api.StepFailed, r.step("b").Status)
+			if !fallback {
+				assert.Equal(t, api.FlowFailed, r.state().Status)
+				r.deactivated()
+				return
+			}
+			assert.Equal(t, api.FlowActive, r.state().Status)
+			r.complete("f", nil)
+			r.settled()
+		})
+	}
+}
+
+func TestSkippedRetention(t *testing.T) {
+	for _, kind := range []string{"succeeds", "fails"} {
+		t.Run("primary "+kind, func(t *testing.T) {
+			a := provider("a", "x")
+			a.Attributes["extra"] = &api.AttributeSpec{Role: api.RoleOutput}
+			b := requires(service("b"), "x")
+			p := optional("p", "z", api.InputCollectFirst)
+			p.Predicate = helpers.ArgEx("false")
+			targets := firstOf(goals("b", "p"), goals("a", "g"))
+			r := start(t, targets, nil, a, b, service("g", "z"), p)
+			r.fail("g")
+			assert.Equal(t, api.StepSkipped, r.step("p").Status)
+			assert.Equal(t, api.StepPending, r.step("b").Status)
+			assert.Equal(t, api.FlowActive, r.state().Status)
+			out := api.Args{"x": "late", "extra": "kept"}
+			r.complete("a", out)
+			assert.Equal(t, out, r.step("a").Outputs)
+			assert.Len(t, r.state().Attributes["extra"], 1)
+			assert.Equal(t, "late", r.step("b").Inputs["x"])
+			if kind == "succeeds" {
+				r.complete("b", nil)
+				r.check("a", api.WorkSucceeded)
+				r.settled()
+				return
+			}
+			r.fail("b")
+			assert.Equal(t, api.FlowFailed, r.state().Status)
+			r.undo("a")
+			r.deactivated()
+		})
+	}
 }
 
 func TestFallbackUsage(t *testing.T) {
@@ -848,7 +1104,8 @@ func TestUnusedFailure(t *testing.T) {
 	r.complete("g", nil)
 	r.complete("a", api.Args{"x": "late"})
 	fs, token := r.item("a")
-	assert.NoError(t, r.environment.Engine.NotCompleteCompensation(fs, token, "retry"))
+	attempt := api.Attempt{Token: token}
+	assert.NoError(t, r.environment.Engine.NotCompleteCompensation(fs, attempt, "retry"))
 	assert.NoError(t, r.environment.Engine.RecoverFlow(r.flowID))
 	r.check("a", api.WorkCompPending)
 	assert.True(t, r.state().DeactivatedAt.IsZero())
@@ -878,22 +1135,22 @@ func TestPendingUsage(t *testing.T) {
 	r.settled()
 }
 
-func TestNoneUsage(t *testing.T) {
-	t.Run("presence makes required none impossible", func(t *testing.T) {
-		g := service("goal")
-		g.Attributes["x"] = &api.AttributeSpec{
-			Role:     api.RoleRequired,
-			Required: &api.RequiredConfig{Collect: api.InputCollectNone},
-		}
-		r := start(t, goals("goal"), nil, provider("a", "x"), g)
-		r.complete("a", api.Args{"x": true})
-		assert.Equal(t, api.StepFailed, r.step("goal").Status)
+func TestAnyUsage(t *testing.T) {
+	t.Run("values no match accepts are undone", func(t *testing.T) {
+		g := requires(service("goal"), "x")
+		g.Attributes["x"].Required = &api.RequiredConfig{Collect: api.InputCollectAny}
+		g.Attributes["x"].Match = helpers.ArgEx("value > 1")
+		r := start(t, goals("goal"), nil, provider("a", "x"), provider("b", "x"), g)
+		r.complete("a", api.Args{"x": 1})
+		r.complete("b", api.Args{"x": 2})
+		assert.Equal(t, api.Args{"x": []any{2}}, r.step("goal").Inputs)
+		r.complete("goal", nil)
 		r.undo("a")
-		assert.Equal(t, api.FlowFailed, r.state().Status)
-		r.deactivated()
+		r.check("b", api.WorkSucceeded)
+		r.settled()
 	})
-	t.Run("expiry does not establish absence", func(t *testing.T) {
-		g := optional("goal", "x", api.InputCollectNone)
+	t.Run("expiry falls back while a provider is outstanding", func(t *testing.T) {
+		g := optional("goal", "x", api.InputCollectAny)
 		r := start(t, goals("goal"), nil, provider("a", "x"), g)
 		r.expire()
 		assert.Equal(t, "fallback", r.step("goal").Inputs["x"])
@@ -942,16 +1199,32 @@ func (r *run) item(sid api.StepID) (api.FlowStep, api.Token) {
 	return api.FlowStep{}, ""
 }
 
+func (r *run) child(sid api.StepID) *run {
+	r.test.Helper()
+	_, token := r.item(sid)
+	res := *r
+	res.flowID = r.flowID + ":" + api.FlowID(sid) + ":" + api.FlowID(token)
+	return &res
+}
+
 func (r *run) complete(sid api.StepID, out api.Args) {
 	r.test.Helper()
 	fs, token := r.item(sid)
-	assert.NoError(r.test, r.environment.Engine.CompleteWork(fs, token, out, nil))
+	attempt := api.Attempt{Token: token}
+	assert.NoError(r.test, r.environment.Engine.CompleteWork(fs, attempt, out, nil))
 }
 
 func (r *run) fail(sid api.StepID) {
 	r.test.Helper()
 	fs, token := r.item(sid)
-	assert.NoError(r.test, r.environment.Engine.FailWork(fs, token, assert.AnError, nil))
+	attempt := api.Attempt{Token: token}
+	assert.NoError(r.test, r.environment.Engine.FailWork(fs, attempt, assert.AnError, nil))
+}
+
+func (r *run) retry(sid api.StepID) {
+	r.test.Helper()
+	_, token := r.item(sid)
+	r.retryItem(sid, token)
 }
 
 func (r *run) expire() {
@@ -986,8 +1259,44 @@ func (r *run) deactivated() {
 	fl := r.state()
 	assert.False(r.test, fl.DeactivatedAt.IsZero())
 	for _, ex := range fl.Executions {
-		assert.NotEqual(r.test, api.StepActive, ex.Status)
+		assert.True(r.test, policy.StepTerminal(ex.Status))
 	}
+}
+
+func (r *run) unstarted(ids ...api.StepID) {
+	r.test.Helper()
+	assert.Equal(r.test, api.FlowFailed, r.state().Status)
+	for _, sid := range ids {
+		ex := r.step(sid)
+		assert.Equal(r.test, api.StepSkipped, ex.Status)
+		assert.Equal(r.test, engine.ErrFlowFailed.Error(), ex.Error)
+		assert.Empty(r.test, ex.WorkItems)
+	}
+}
+
+func (r *run) swept(ids ...api.StepID) {
+	r.test.Helper()
+	evs, err := r.environment.Engine.GetFlowEvents(r.flowID)
+	assert.NoError(r.test, err)
+	var order []api.EventType
+	for _, ev := range evs {
+		switch typ := api.EventType(ev.Type); typ {
+		case api.EventTypeFlowCompleted, api.EventTypeFlowFailed, api.EventTypeStepSkipped,
+			api.EventTypeFlowDeactivated:
+			order = append(order, typ)
+		}
+	}
+	want := []api.EventType{api.EventTypeFlowFailed}
+	for range ids {
+		want = append(want, api.EventTypeStepSkipped)
+	}
+	assert.Equal(r.test, append(want, api.EventTypeFlowDeactivated), order)
+	var skipped []api.StepID
+	for _, ev := range r.events[api.StepSkippedEvent](api.EventTypeStepSkipped) {
+		skipped = append(skipped, ev.StepID)
+	}
+	assert.ElementsMatch(r.test, ids, skipped)
+	r.unstarted(ids...)
 }
 
 func (r *run) begin(targets api.Goals, init api.InitArgs) {

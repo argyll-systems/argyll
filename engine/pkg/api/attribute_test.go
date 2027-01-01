@@ -808,7 +808,7 @@ func TestValidateEdgeCases(t *testing.T) {
 			api.InputCollectLast,
 			api.InputCollectAll,
 			api.InputCollectSome,
-			api.InputCollectNone,
+			api.InputCollectAny,
 		} {
 			spec := &api.AttributeSpec{
 				Role:     api.RoleRequired,
@@ -840,16 +840,17 @@ func TestValidateEdgeCases(t *testing.T) {
 		assert.NoError(t, err)
 	})
 
-	t.Run("for_each_with_collect_some", func(t *testing.T) {
-		spec := &api.AttributeSpec{
-			Role: api.RoleRequired,
-			Required: &api.RequiredConfig{
-				ForEach: true,
-				Collect: api.InputCollectSome,
-			},
+	t.Run("for_each_with_collect_some_or_any", func(t *testing.T) {
+		for _, collect := range []api.InputCollect{api.InputCollectSome, api.InputCollectAny} {
+			spec := &api.AttributeSpec{
+				Role: api.RoleRequired,
+				Required: &api.RequiredConfig{
+					ForEach: true,
+					Collect: collect,
+				},
+			}
+			assert.NoError(t, spec.Validate("test_arg"))
 		}
-		err := spec.Validate("test_arg")
-		assert.NoError(t, err)
 	})
 
 	t.Run("for_each_with_default_collect", func(t *testing.T) {

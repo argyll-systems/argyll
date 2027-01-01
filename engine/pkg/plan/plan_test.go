@@ -138,28 +138,6 @@ func TestInitSatisfiedExcluded(t *testing.T) {
 	}
 }
 
-func TestCollectNoneInitBlocked(t *testing.T) {
-	provider := planProvider("provider", "data")
-	consumer := planConsumer("consumer", "data", api.InputCollectNone)
-	cat := makeCatalogState(api.Steps{
-		provider.ID: provider,
-		consumer.ID: consumer,
-	})
-
-	pl, err := createPlan(
-		cat, []api.StepID{consumer.ID}, api.InitArgs{"data": {"ready"}},
-	)
-	assert.NoError(t, err)
-
-	assert.Empty(t, pl.Steps)
-	assert.Empty(t, pl.Required)
-	assert.Equal(t,
-		map[api.StepID][]api.Name{
-			consumer.ID: {"data"},
-		},
-		pl.Excluded.Blocked)
-}
-
 func TestBlockedProviderNoDownstream(t *testing.T) {
 	blocked := &api.Step{
 		ID:   "blocked",
@@ -167,10 +145,8 @@ func TestBlockedProviderNoDownstream(t *testing.T) {
 		Type: api.StepTypeService,
 		Attributes: api.AttributeSpecs{
 			"flag": {
-				Role: api.RoleRequired,
-				Required: &api.RequiredConfig{
-					Collect: api.InputCollectNone,
-				},
+				Role:  api.RoleRequired,
+				Match: helpers.ArgEx(`value == "go"`),
 			},
 			"data": {Role: api.RoleOutput},
 		},
@@ -227,12 +203,13 @@ func TestInitPrunesProviders(t *testing.T) {
 	}{
 		{name: "last", collect: api.InputCollectLast, init: []any{"ready"}},
 		{name: "some", collect: api.InputCollectSome, init: []any{"ready"}},
+		{name: "any", collect: api.InputCollectAny, init: []any{"ready"}},
 		{name: "all", collect: api.InputCollectAll, init: []any{"ready"}},
 		{name: "first-empty", collect: api.InputCollectFirst, init: []any{}},
 		{name: "last-empty", collect: api.InputCollectLast, init: []any{}},
 		{name: "some-empty", collect: api.InputCollectSome, init: []any{}},
+		{name: "any-empty", collect: api.InputCollectAny, init: []any{}},
 		{name: "all-empty", collect: api.InputCollectAll, init: []any{}},
-		{name: "none-empty", collect: api.InputCollectNone, init: []any{}},
 	}
 
 	for _, tt := range tests {
@@ -279,8 +256,8 @@ func TestInitFreezesProvidedName(t *testing.T) {
 	assert.Contains(t, pl.Attributes["other"].Providers, provider.ID)
 }
 
-func TestCollectNoneSatisfied(t *testing.T) {
-	consumer := planConsumer("consumer", "data", api.InputCollectNone)
+func TestCollectAnyNoProviders(t *testing.T) {
+	consumer := planConsumer("consumer", "data", api.InputCollectAny)
 	cat := makeCatalogState(api.Steps{
 		consumer.ID: consumer,
 	})
@@ -292,10 +269,10 @@ func TestCollectNoneSatisfied(t *testing.T) {
 	assert.Empty(t, pl.Required)
 }
 
-func TestCollectNoneProvider(t *testing.T) {
+func TestCollectAnyProvider(t *testing.T) {
 	for _, name := range []string{"absent", "declared"} {
 		t.Run(name, func(t *testing.T) {
-			provider := planConsumer("provider", "blocked", api.InputCollectNone)
+			provider := planConsumer("provider", "signal", api.InputCollectAny)
 			provider.Attributes["x"] = provider.Attributes["result"]
 			delete(provider.Attributes, "result")
 			consumer := planConsumer("consumer", "x", api.InputCollectFirst)
@@ -304,7 +281,7 @@ func TestCollectNoneProvider(t *testing.T) {
 				consumer.ID: consumer,
 			}
 			if name == "declared" {
-				steps["blocker"] = planProvider("blocker", "blocked")
+				steps["signaler"] = planProvider("signaler", "signal")
 			}
 			cat := makeCatalogState(steps)
 			pl, err := createPlan(cat, []api.StepID{consumer.ID}, api.InitArgs{})
@@ -313,14 +290,14 @@ func TestCollectNoneProvider(t *testing.T) {
 			assert.Contains(t, pl.Steps, consumer.ID)
 			assert.Empty(t, pl.Required)
 			if name == "declared" {
-				assert.Contains(t, pl.Steps, api.StepID("blocker"))
+				assert.Contains(t, pl.Steps, api.StepID("signaler"))
 			}
 		})
 	}
 }
 
-func TestCollectSomeInitNoProviders(t *testing.T) {
-	consumer := planConsumer("consumer", "data", api.InputCollectSome)
+func TestCollectAnyInitNoProviders(t *testing.T) {
+	consumer := planConsumer("consumer", "data", api.InputCollectAny)
 	cat := makeCatalogState(api.Steps{
 		consumer.ID: consumer,
 	})

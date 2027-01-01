@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 
 	"github.com/argyll-systems/argyll/engine/internal/engine/script"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
@@ -57,7 +59,7 @@ func (m *Mapper) MapValue(
 		return nil, false
 	}
 
-	result, err := env.Evaluate(compiled, st, api.Args{name: value})
+	result, err := script.Evaluate(env, compiled, st, api.Args{name: value})
 	if err != nil {
 		return nil, false
 	}
@@ -102,8 +104,8 @@ func (m *Mapper) MapOutputs(st *api.Step, outputs api.Args) api.Args {
 }
 
 func (m *Mapper) validateStep(st *api.Step) error {
-	for name, attr := range st.Attributes {
-		mapping := attr.Mapping()
+	for _, name := range slices.Sorted(maps.Keys(st.Attributes)) {
+		mapping := st.Attributes[name].Mapping()
 		if mapping == nil || mapping.Selector == nil {
 			continue
 		}

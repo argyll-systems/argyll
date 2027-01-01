@@ -15,7 +15,7 @@ func TestExternalInput(t *testing.T) {
 	optional := &api.AttributeSpec{Role: api.RoleOptional}
 	cfg := &api.ScriptConfig{Source: "true"}
 	gated := requiredMatch(cfg, api.InputCollectFirst)
-	none := requiredMatch(cfg, api.InputCollectNone)
+	anyOf := requiredMatch(cfg, api.InputCollectAny)
 
 	for _, tt := range []struct {
 		name     string
@@ -30,8 +30,10 @@ func TestExternalInput(t *testing.T) {
 		{name: "gate input", input: gated, gate: policy.MatchUnknown, external: true},
 		{name: "closed", input: gated, gate: policy.MatchUnmatched},
 		{name: "init", input: gated, gate: policy.MatchUnmatched, declared: true, external: true},
-		{name: "none", input: none, gate: policy.MatchMatched},
-		{name: "none init", input: none, gate: policy.MatchMatched, declared: true, external: true},
+		{name: "any", input: anyOf, gate: policy.MatchMatched},
+		{name: "any init", input: anyOf, gate: policy.MatchMatched, declared: true, external: true},
+		{name: "any deferred", input: anyOf, gate: policy.MatchUnknown, declared: true},
+		{name: "any closed", input: anyOf, gate: policy.MatchUnmatched, declared: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.external, policy.ExternalInput(tt.input, tt.gate, tt.declared))
@@ -41,11 +43,11 @@ func TestExternalInput(t *testing.T) {
 
 func TestCollectsList(t *testing.T) {
 	for collect, list := range map[api.InputCollect]bool{
+		api.InputCollectAny:   true,
 		api.InputCollectSome:  true,
 		api.InputCollectAll:   true,
 		api.InputCollectFirst: false,
 		api.InputCollectLast:  false,
-		api.InputCollectNone:  false,
 	} {
 		t.Run(string(collect), func(t *testing.T) {
 			assert.Equal(t, list, policy.CollectsList(collect))
@@ -60,20 +62,21 @@ func TestOptionalFallback(t *testing.T) {
 		name     string
 		collect  api.InputCollect
 		state    policy.ProviderSummary
-		count    int
 		expired  bool
 		fallback bool
 	}{
 		{name: "expired", collect: api.InputCollectAll, state: open, expired: true, fallback: true},
 		{name: "pending", collect: api.InputCollectAll, state: open},
 		{name: "impossible", collect: api.InputCollectAll, fallback: true},
-		{name: "present", collect: api.InputCollectNone, count: 1, fallback: true},
-		{name: "absent", collect: api.InputCollectNone},
-		{name: "more possible", collect: api.InputCollectLast, count: 1},
+		{name: "any pending", collect: api.InputCollectAny},
+		{name: "any expired", collect: api.InputCollectAny, expired: true, fallback: true},
+		{name: "some pending", collect: api.InputCollectSome},
+		{name: "some done", collect: api.InputCollectSome, state: done, fallback: true},
+		{name: "more possible", collect: api.InputCollectLast},
 		{name: "done", collect: api.InputCollectLast, state: done, fallback: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got := policy.OptionalFallback(tt.collect, tt.expired, tt.count, tt.state)
+			got := policy.OptionalFallback(tt.collect, tt.expired, tt.state)
 			assert.Equal(t, tt.fallback, got)
 		})
 	}
@@ -100,7 +103,7 @@ func TestRequiresAllProviders(t *testing.T) {
 		api.InputCollectFirst: false,
 		api.InputCollectLast:  false,
 		api.InputCollectSome:  false,
-		api.InputCollectNone:  false,
+		api.InputCollectAny:   false,
 	} {
 		t.Run(string(collect), func(t *testing.T) {
 			assert.Equal(t, all, policy.RequiresAllProviders(collect))
@@ -166,51 +169,37 @@ func TestCollectWindow(t *testing.T) {
 					SetAt: base.Add(at),
 				})
 			}
-			got, at := policy.CollectWindow(base, tt.timeout, values)
+			seen := 0
+			got, at, err := policy.CollectWindow(
+				base, tt.timeout, values, func(*api.AttributeValue) (bool, error) {
+					seen++
+					return true, nil
+				},
+			)
+			assert.NoError(t, err)
 			assert.Len(t, got, tt.count)
+			assert.Equal(t, tt.count, seen)
 			assert.Equal(t, base.Add(tt.end), at)
 		})
 	}
-}
 
-func TestInitBlocksRuntime(t *testing.T) {
-	required := func(collect api.InputCollect) *api.AttributeSpec {
-		return &api.AttributeSpec{
-			Role:     api.RoleRequired,
-			Required: &api.RequiredConfig{Collect: collect},
-		}
-	}
-	assert.False(t, policy.InitBlocksRuntime(required(api.InputCollectFirst), true))
-	assert.False(t, policy.InitBlocksRuntime(required(api.InputCollectNone), false))
+	t.Run("rejected arrivals do not extend", func(t *testing.T) {
+		values := []*api.AttributeValue{{SetAt: base.Add(500 * time.Millisecond)}}
+		got, at, err := policy.CollectWindow(
+			base, 1000, values, func(*api.AttributeValue) (bool, error) { return false, nil },
+		)
+		assert.NoError(t, err)
+		assert.Empty(t, got)
+		assert.Equal(t, base.Add(time.Second), at)
+	})
 
-	assert.False(t,
-		policy.InitBlocksRuntime(
-			&api.AttributeSpec{
-				Role: api.RoleOptional,
-				Optional: &api.OptionalConfig{
-					Collect: api.InputCollectNone,
-				},
-			},
-			true,
-		))
-	assert.True(t, policy.InitBlocksRuntime(
-		&api.AttributeSpec{
-			Role: api.RoleRequired,
-			Required: &api.RequiredConfig{
-				Collect: api.InputCollectNone,
-			},
-		},
-		true,
-	))
-	assert.False(t, policy.InitBlocksRuntime(
-		&api.AttributeSpec{
-			Role: api.RoleConst,
-			Const: &api.ConstConfig{
-				Value: "fixed",
-			},
-		},
-		true,
-	))
+	t.Run("error", func(t *testing.T) {
+		_, _, err := policy.CollectWindow(
+			base, 1000, []*api.AttributeValue{{SetAt: base}},
+			func(*api.AttributeValue) (bool, error) { return false, assert.AnError },
+		)
+		assert.ErrorIs(t, err, assert.AnError)
+	})
 }
 
 func TestRequiredInputMissing(t *testing.T) {
@@ -220,7 +209,8 @@ func TestRequiredInputMissing(t *testing.T) {
 		missing bool
 	}{
 		{name: "first", input: requiredMatch(nil, api.InputCollectFirst), missing: true},
-		{name: "none", input: requiredMatch(nil, api.InputCollectNone)},
+		{name: "some", input: requiredMatch(nil, api.InputCollectSome), missing: true},
+		{name: "any", input: requiredMatch(nil, api.InputCollectAny)},
 		{name: "optional", input: &api.AttributeSpec{Role: api.RoleOptional}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -238,8 +228,8 @@ func TestResolvedValues(t *testing.T) {
 		{collect: api.InputCollectFirst, expected: values[:1]},
 		{collect: api.InputCollectLast, expected: values[2:]},
 		{collect: api.InputCollectSome, expected: values},
+		{collect: api.InputCollectAny, expected: values},
 		{collect: api.InputCollectAll, expected: values},
-		{collect: api.InputCollectNone},
 	} {
 		t.Run(string(tt.collect), func(t *testing.T) {
 			assert.Equal(t, tt.expected, policy.ResolvedValues(tt.collect, values))
@@ -262,6 +252,10 @@ func TestProviderOutputNeeded(t *testing.T) {
 		AllCollectable: true,
 	}))
 	assert.True(t, policy.ProviderOutputNeeded(api.InputCollectSome, policy.InputOutlook{
+		HasValue:       true,
+		AllCollectable: true,
+	}))
+	assert.True(t, policy.ProviderOutputNeeded(api.InputCollectAny, policy.InputOutlook{
 		HasValue:       true,
 		AllCollectable: true,
 	}))
@@ -347,12 +341,6 @@ func TestInputFulfilled(t *testing.T) {
 		AllSucceeded: false,
 	}
 
-	none := api.InputCollectNone
-	assert.True(t, policy.InputFulfilled(none, 0, terminal, false))
-	assert.False(t, policy.InputFulfilled(none, 1, terminal, false))
-	assert.False(t, policy.InputFulfilled(none, 0, incomplete, false))
-	assert.True(t, policy.InputFulfilled(none, 0, terminal, true))
-
 	first := api.InputCollectFirst
 	assert.True(t, policy.InputFulfilled(first, 1, incomplete, false))
 	assert.False(t, policy.InputFulfilled(first, 0, terminal, false))
@@ -364,10 +352,18 @@ func TestInputFulfilled(t *testing.T) {
 	assert.False(t, policy.InputFulfilled(last, 0, terminal, true))
 
 	some := api.InputCollectSome
-	assert.True(t, policy.InputFulfilled(some, 1, terminal, false))
+	assert.True(t, policy.InputFulfilled(some, 1, partial, false))
 	assert.False(t, policy.InputFulfilled(some, 1, incomplete, false))
 	assert.False(t, policy.InputFulfilled(some, 0, terminal, false))
-	assert.True(t, policy.InputFulfilled(some, 0, terminal, true))
+	assert.False(t, policy.InputFulfilled(some, 0, terminal, true))
+
+	anyOf := api.InputCollectAny
+	assert.True(t, policy.InputFulfilled(anyOf, 1, terminal, false))
+	assert.False(t, policy.InputFulfilled(anyOf, 1, incomplete, false))
+	assert.True(t, policy.InputFulfilled(anyOf, 1, partial, false))
+	assert.True(t, policy.InputFulfilled(anyOf, 0, terminal, false))
+	assert.False(t, policy.InputFulfilled(anyOf, 0, incomplete, false))
+	assert.True(t, policy.InputFulfilled(anyOf, 0, terminal, true))
 
 	all := api.InputCollectAll
 	assert.True(t, policy.InputFulfilled(all, 1, terminal, false))
@@ -391,6 +387,10 @@ func TestInputSatisfiable(t *testing.T) {
 			Providable: yes,
 		}))
 		assert.False(t, policy.InputSatisfiable(collect, policy.InputOutlook{
+			Providable: no,
+		}))
+		assert.False(t, policy.InputSatisfiable(collect, policy.InputOutlook{
+			HasInit:    true,
 			Providable: no,
 		}))
 	}
@@ -419,26 +419,8 @@ func TestInputSatisfiable(t *testing.T) {
 		Providable:     no,
 	}))
 
-	assert.True(t, policy.InputSatisfiable(api.InputCollectSome, policy.InputOutlook{
-		HasInit:    true,
+	assert.True(t, policy.InputSatisfiable(api.InputCollectAny, policy.InputOutlook{
 		Providable: no,
-	}))
-	assert.False(t, policy.InputSatisfiable(api.InputCollectFirst, policy.InputOutlook{
-		HasInit:    true,
-		Providable: no,
-	}))
-	assert.False(t, policy.InputSatisfiable(api.InputCollectLast, policy.InputOutlook{
-		HasInit:    true,
-		Providable: no,
-	}))
-
-	none := api.InputCollectNone
-	assert.True(t, policy.InputSatisfiable(none, policy.InputOutlook{
-		Providable: no,
-	}))
-	assert.False(t, policy.InputSatisfiable(none, policy.InputOutlook{
-		HasValue:   true,
-		Providable: yes,
 	}))
 }
 
@@ -453,7 +435,7 @@ func TestFulfilledAt(t *testing.T) {
 
 	assert.Equal(t, base.Add(time.Minute), policy.FulfilledAt(api.InputCollectFirst, values, done))
 	for _, collect := range []api.InputCollect{
-		api.InputCollectLast, api.InputCollectSome, api.InputCollectAll,
+		api.InputCollectLast, api.InputCollectAll, api.InputCollectSome, api.InputCollectAny,
 	} {
 		t.Run(string(collect), func(t *testing.T) {
 			assert.Equal(t, done, policy.FulfilledAt(collect, values, done))
@@ -465,7 +447,7 @@ func TestFulfilledAt(t *testing.T) {
 			assert.Equal(t, at, policy.FulfilledAt(collect, values, time.Time{}))
 		})
 	}
-	assert.Equal(t, done, policy.FulfilledAt(api.InputCollectNone, nil, done))
+	assert.Equal(t, done, policy.FulfilledAt(api.InputCollectAny, nil, done))
 }
 
 func TestResolveInputValue(t *testing.T) {
@@ -486,12 +468,13 @@ func TestResolveInputValue(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, []any{"a", "b"}, val)
 
-	val, ok = policy.ResolveInputValue(api.InputCollectAll, values)
+	val, ok = policy.ResolveInputValue(api.InputCollectAny, values)
 	assert.True(t, ok)
 	assert.Equal(t, []any{"a", "b"}, val)
 
-	_, ok = policy.ResolveInputValue(api.InputCollectNone, values)
-	assert.False(t, ok)
+	val, ok = policy.ResolveInputValue(api.InputCollectAll, values)
+	assert.True(t, ok)
+	assert.Equal(t, []any{"a", "b"}, val)
 
 	_, ok = policy.ResolveInputValue(api.InputCollectFirst, nil)
 	assert.False(t, ok)
@@ -499,7 +482,10 @@ func TestResolveInputValue(t *testing.T) {
 	_, ok = policy.ResolveInputValue(api.InputCollectLast, nil)
 	assert.False(t, ok)
 
-	val, ok = policy.ResolveInputValue(api.InputCollectSome, nil)
+	_, ok = policy.ResolveInputValue(api.InputCollectSome, nil)
+	assert.False(t, ok)
+
+	val, ok = policy.ResolveInputValue(api.InputCollectAny, nil)
 	assert.True(t, ok)
 	assert.Equal(t, []any{}, val)
 

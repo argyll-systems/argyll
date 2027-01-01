@@ -11,19 +11,22 @@ func Providers(fl *api.FlowState, name api.Name) (ProviderSummary, api.Position)
 	return ProvidersAt(fl, name, math.MaxInt64)
 }
 
-// ProvidersAt returns the provider outcomes visible through seq and their latest completion
+// ProvidersAt returns the provider outcomes visible through seq and their latest completion. A name
+// that init declares has no provider to wait for
 func ProvidersAt(fl *api.FlowState, name api.Name, seq int64) (ProviderSummary, api.Position) {
-	deps, ok := fl.Plan.Attributes[name]
+	_, ok := fl.Plan.Attributes[name]
+	declared := fl.HasInit(name)
 	res := ProviderSummary{
 		Terminal:       true,
 		AllSucceeded:   true,
-		AllCollectable: ok,
+		AllCollectable: ok || declared,
 	}
-	if !ok || len(deps.Providers) == 0 {
+	providers := fl.Plan.ProvidersOf(name)
+	if declared || len(providers) == 0 {
 		return res, api.Position{At: fl.CreatedAt}
 	}
 	var last api.Position
-	for _, sid := range deps.Providers {
+	for _, sid := range providers {
 		ex := fl.Executions[sid]
 		if !StepTerminal(ex.Status) || !ex.Completion.Within(seq) {
 			res.Terminal = false
@@ -40,14 +43,14 @@ func ProvidersAt(fl *api.FlowState, name api.Name, seq int64) (ProviderSummary, 
 
 // HasInputProvider checks for a retained output or a provider that can still complete
 func HasInputProvider(fl *api.FlowState, name api.Name, canComplete func(api.StepID) bool) bool {
-	deps, ok := fl.Plan.Attributes[name]
-	if !ok {
+	if _, ok := fl.Plan.Attributes[name]; !ok || fl.HasInit(name) {
 		return false
 	}
-	if len(deps.Providers) == 0 {
-		return !fl.HasInit(name)
+	providers := fl.Plan.ProvidersOf(name)
+	if len(providers) == 0 {
+		return true
 	}
-	for _, sid := range deps.Providers {
+	for _, sid := range providers {
 		ex := fl.Executions[sid]
 		if !StepTerminal(ex.Status) && canComplete(sid) {
 			return true
@@ -57,6 +60,28 @@ func HasInputProvider(fl *api.FlowState, name api.Name, canComplete func(api.Ste
 		}
 	}
 	return false
+}
+
+// BlockingProvider returns the provider whose outcome left an input unsatisfiable
+func BlockingProvider(
+	fl *api.FlowState, name api.Name, collect api.InputCollect,
+) (api.StepID, bool) {
+	firstDecides := collect == api.InputCollectAll
+	var res api.StepID
+	for _, sid := range fl.Plan.ProvidersOf(name) {
+		ex := fl.Executions[sid]
+		if !StepTerminal(ex.Status) {
+			continue
+		}
+		if firstDecides && StepSucceeded(ex.Status) && hasValueFrom(fl, name, sid) {
+			continue
+		}
+		earlier := ex.Completion.Within(fl.Executions[res].Completion.Seq)
+		if res == "" || earlier == firstDecides {
+			res = sid
+		}
+	}
+	return res, res != ""
 }
 
 func hasValueFrom(fl *api.FlowState, name api.Name, sid api.StepID) bool {

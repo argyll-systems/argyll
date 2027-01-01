@@ -99,7 +99,7 @@ func TestScriptOutput(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, 1, rt.completeCalls)
 	assert.Equal(t, api.Args{"result": 42}, rt.completeOut)
-	assert.Equal(t, api.HealthHealthy, rt.healthStatus)
+	assert.Equal(t, 0, rt.healthCalls)
 }
 
 func TestScriptOutputArgEx(t *testing.T) {
@@ -129,7 +129,7 @@ func TestScriptOutputArgEx(t *testing.T) {
 		"total": 42.0,
 		"label": "n",
 	}, rt.completeOut)
-	assert.Equal(t, api.HealthHealthy, rt.healthStatus)
+	assert.Equal(t, 0, rt.healthCalls)
 }
 
 func TestScriptFailure(t *testing.T) {
@@ -150,7 +150,5 @@ func TestScriptFailure(t *testing.T) {
 	err = handler.Invoke(rt, st, api.Args{}, "token-1")
 	assert.Error(t, err)
 	assert.ErrorIs(t, err, builtins.ErrScriptCompileFailed)
-	assert.Equal(t, api.HealthUnhealthy, rt.healthStatus)
-	assert.Error(t, rt.healthError)
-	assert.ErrorIs(t, err, rt.healthError)
+	assert.Equal(t, 0, rt.healthCalls)
 }

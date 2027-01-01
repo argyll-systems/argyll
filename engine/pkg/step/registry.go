@@ -42,6 +42,7 @@ type (
 	Runtime interface {
 		FlowID() api.FlowID
 		StepID() api.StepID
+		Attempt() int
 		Metadata() api.Metadata
 		Schemas() api.Schemas
 		CompleteWork(api.Token, api.Args) error

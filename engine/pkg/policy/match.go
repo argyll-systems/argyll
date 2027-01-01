@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
@@ -15,6 +16,7 @@ type (
 		Values    func(api.Name) []*api.AttributeValue
 		Providers func(api.Name) ProviderSummary
 		Match     api.Matcher
+		Since     time.Time
 	}
 
 	// RequiredMatchSpec carries layer facts needed to evaluate required Match gates for an
@@ -58,7 +60,8 @@ func InputHasMatch(attr *api.AttributeSpec) bool {
 	return attr.IsMatchable() && attr.Match != nil && attr.Match.Source != ""
 }
 
-// MatchGateNames returns the required and Feed inputs that gate a Step, in name order
+// MatchGateNames returns the required and Feed inputs whose Match Predicates decide whether a Step
+// runs, in name order
 func MatchGateNames(st *api.Step) []api.Name {
 	var names []api.Name
 	for name, attr := range st.Attributes {
@@ -76,20 +79,21 @@ func RequiredMatchStepGate(facts RequiredMatchStep) (MatchGate, error) {
 	return matchStepGate(facts, false)
 }
 
-// RuntimeMatchStepGate waits for terminal providers before testing each input for a skip
+// RuntimeMatchStepGate waits for the providers an input still needs before testing it for a skip.
+// Until then it tests only the values set at or after Since, to report their Match errors
 func RuntimeMatchStepGate(facts RequiredMatchStep) (MatchGate, error) {
 	return matchStepGate(facts, true)
 }
 
-// RequiredInputHasMatch reports whether a required or Feed input has a Match Predicate that gates
-// step-level readiness and skip decisions. An optional input's Match Predicate filters its
-// candidates but never gates the Step
+// RequiredInputHasMatch reports whether a required or Feed input has a Match Predicate that is
+// evaluated before the Step starts. An optional input evaluates its own while collecting
 func RequiredInputHasMatch(attr *api.AttributeSpec) bool {
 	return (attr.IsRequired() || attr.IsFeed()) && InputHasMatch(attr)
 }
 
 // RequiredMatchStatus evaluates one required input's Match Predicate against each candidate value
-// and applies the input's collect policy to those results
+// and applies the input's collect policy to those results. collect:any accepts zero matches, so its
+// evaluation reports errors and leaves the Step ungated
 func RequiredMatchStatus(facts RequiredMatchSpec) (MatchStatus, error) {
 	if !InputHasMatch(facts.Attr) {
 		return MatchNotGated, nil
@@ -101,15 +105,11 @@ func RequiredMatchStatus(facts RequiredMatchSpec) (MatchStatus, error) {
 	}
 
 	collect := facts.Attr.Collect()
-	if collect == api.InputCollectNone && len(matched) > 0 {
-		return MatchUnmatched, nil
+	if collect == api.InputCollectAny {
+		return MatchNotGated, nil
 	}
 	if collect == api.InputCollectAll && unmatched > 0 {
 		return MatchUnmatched, nil
-	}
-	// A collect:some gate opens on the first match, before the full list is ready
-	if collect == api.InputCollectSome {
-		collect = api.InputCollectFirst
 	}
 	if InputFulfilled(collect, len(matched), facts.Provider, false) {
 		return MatchMatched, nil
@@ -168,20 +168,30 @@ func MatchCandidateValues(
 func matchStepGate(facts RequiredMatchStep, terminalOnly bool) (MatchGate, error) {
 	res := MatchGate{Status: MatchNotGated}
 	for _, name := range MatchGateNames(facts.Step) {
-		providers := facts.Providers(name)
-		if terminalOnly && !providers.Terminal {
-			res.Status = MatchUnknown
-			continue
-		}
 		attr := facts.Step.Attributes[name]
+		collect := attr.Collect()
+		providers := facts.Providers(name)
+		if terminalOnly && collect == api.InputCollectAll && !providers.AllCollectable {
+			providers.Terminal = true
+		}
+		waiting := terminalOnly && InputWaiting(collect, providers)
+		values := facts.Values(name)
+		if waiting {
+			values = slices.DeleteFunc(slices.Clone(values), func(v *api.AttributeValue) bool {
+				return v.SetAt.Before(facts.Since)
+			})
+		}
 		decision, err := RequiredMatchStatus(RequiredMatchSpec{
 			Attr:     attr,
-			Values:   facts.Values(name),
+			Values:   values,
 			Provider: providers,
 			Match:    facts.Match,
 		})
 		if err != nil {
 			return MatchGate{Status: MatchUnknown}, fmt.Errorf("%w: input %s", err, name)
+		}
+		if waiting && decision != MatchNotGated {
+			decision = MatchUnknown
 		}
 		switch decision {
 		case MatchUnmatched:

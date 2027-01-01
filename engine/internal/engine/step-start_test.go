@@ -158,6 +158,7 @@ func TestCollectLists(t *testing.T) {
 		collect api.InputCollect
 	}{
 		{name: "some", collect: api.InputCollectSome},
+		{name: "any", collect: api.InputCollectAny},
 		{name: "all", collect: api.InputCollectAll},
 	}
 
@@ -195,21 +196,22 @@ func TestCollectLists(t *testing.T) {
 	}
 }
 
-func TestCollectNone(t *testing.T) {
+func TestOptionalAnyEmpty(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		provider := collectProvider("provider-none")
+		provider := collectProvider("provider-any")
 		consumer := &api.Step{
-			ID:   "consumer-none",
+			ID:   "consumer-any",
 			Name: "Consumer",
 			Type: api.StepTypeService,
 			Attributes: api.AttributeSpecs{
 				"data": {
 					Role: api.RoleOptional,
 					Optional: &api.OptionalConfig{
-						Collect: api.InputCollectNone,
-						Default: `"fallback"`,
+						Collect:  api.InputCollectAny,
+						Default:  `"fallback"`,
+						Deadline: optionalLongWindowMS,
 					},
 				},
 				"result": {Role: api.RoleOutput},
@@ -241,12 +243,12 @@ func TestCollectNone(t *testing.T) {
 		env.MockClient.SetResponse(provider.ID, api.Args{})
 		env.MockClient.SetInvoke(consumer.ID,
 			func(_ *api.Step, args api.Args, _ api.Metadata) (api.Args, error) {
-				assert.Equal(t, "fallback", args["data"])
+				assert.Equal(t, []any{}, args["data"])
 				return api.Args{"result": "ok"}, nil
 			},
 		)
 
-		id := api.FlowID("wf-collect-none")
+		id := api.FlowID("wf-collect-any")
 		fl := env.WaitForFlowStatus(id, func() {
 			err := env.Engine.StartPlan(id, pl)
 			assert.NoError(t, err)
@@ -255,20 +257,20 @@ func TestCollectNone(t *testing.T) {
 	})
 }
 
-func TestCollectNoneProviderNoValue(t *testing.T) {
+func TestCollectAnyProviderNoValue(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		provider := helpers.NewStepWithOutputs("provider-none-empty", "data")
+		provider := helpers.NewStepWithOutputs("provider-any-empty", "data")
 		consumer := &api.Step{
-			ID:   "consumer-none-empty",
+			ID:   "consumer-any-empty",
 			Name: "Consumer",
 			Type: api.StepTypeService,
 			Attributes: api.AttributeSpecs{
 				"data": {
 					Role: api.RoleRequired,
 					Required: &api.RequiredConfig{
-						Collect: api.InputCollectNone,
+						Collect: api.InputCollectAny,
 					},
 				},
 				"result": {Role: api.RoleOutput},
@@ -293,29 +295,30 @@ func TestCollectNoneProviderNoValue(t *testing.T) {
 		})
 		assert.NoError(t, err)
 
-		id := api.FlowID("wf-collect-none-empty")
+		id := api.FlowID("wf-collect-any-empty")
 		fl := env.WaitForFlowStatus(id, func() {
 			assert.NoError(t, env.Engine.StartPlan(id, pl))
 		})
 		assert.Equal(t, api.FlowCompleted, fl.Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions[provider.ID].Status)
 		assert.Equal(t, api.StepCompleted, fl.Executions[consumer.ID].Status)
+		assert.Equal(t, []any{}, fl.Executions[consumer.ID].Inputs["data"])
 	})
 }
 
-func TestCollectNoneNoProvider(t *testing.T) {
+func TestCollectAnyNoProvider(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
 		st := &api.Step{
-			ID:   "consumer-none-no-provider",
+			ID:   "consumer-any-no-provider",
 			Name: "Consumer",
 			Type: api.StepTypeService,
 			Attributes: api.AttributeSpecs{
 				"data": {
 					Role: api.RoleRequired,
 					Required: &api.RequiredConfig{
-						Collect: api.InputCollectNone,
+						Collect: api.InputCollectAny,
 					},
 				},
 				"result": {Role: api.RoleOutput},
@@ -332,12 +335,12 @@ func TestCollectNoneNoProvider(t *testing.T) {
 		assert.NoError(t, env.Engine.RegisterStep(st))
 		env.MockClient.SetInvoke(st.ID,
 			func(_ *api.Step, args api.Args, _ api.Metadata) (api.Args, error) {
-				assert.NotContains(t, args, "data")
+				assert.Equal(t, []any{}, args["data"])
 				return api.Args{"result": "ok"}, nil
 			},
 		)
 
-		id := api.FlowID("wf-collect-none-no-provider")
+		id := api.FlowID("wf-collect-any-no-provider")
 		fl := env.WaitForFlowStatus(id, func() {
 			err := env.Engine.StartPlan(id, pl)
 			assert.NoError(t, err)
@@ -346,19 +349,19 @@ func TestCollectNoneNoProvider(t *testing.T) {
 	})
 }
 
-func TestCollectSomeInit(t *testing.T) {
+func TestCollectAnyInit(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
 		st := &api.Step{
-			ID:   "consumer-some-init-no-provider",
+			ID:   "consumer-any-init-no-provider",
 			Name: "Consumer",
 			Type: api.StepTypeService,
 			Attributes: api.AttributeSpecs{
 				"data": {
 					Role: api.RoleRequired,
 					Required: &api.RequiredConfig{
-						Collect: api.InputCollectSome,
+						Collect: api.InputCollectAny,
 					},
 				},
 				"result": {Role: api.RoleOutput},
@@ -380,7 +383,7 @@ func TestCollectSomeInit(t *testing.T) {
 			},
 		)
 
-		id := api.FlowID("wf-collect-some-init-no-provider")
+		id := api.FlowID("wf-collect-any-init-no-provider")
 		fl := env.WaitForFlowStatus(id, func() {
 			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
 				"data": {"ready"},
@@ -396,10 +399,11 @@ func TestEmptyInit(t *testing.T) {
 		collect api.InputCollect
 		status  api.FlowStatus
 	}{
-		{collect: api.InputCollectSome, status: api.FlowCompleted},
+		{collect: api.InputCollectAny, status: api.FlowCompleted},
 		{collect: api.InputCollectAll, status: api.FlowCompleted},
 		{collect: api.InputCollectFirst, status: api.FlowFailed},
 		{collect: api.InputCollectLast, status: api.FlowFailed},
+		{collect: api.InputCollectSome, status: api.FlowFailed},
 	}
 
 	for _, tt := range tests {
@@ -865,7 +869,7 @@ func TestMatchFilters(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		fixture := collectPlan("match-some", api.InputCollectSome)
+		fixture := collectPlan("match-any", api.InputCollectAny)
 		providerA := fixture.providerA
 		providerB := fixture.providerB
 		consumer := fixture.consumer
@@ -885,7 +889,7 @@ func TestMatchFilters(t *testing.T) {
 			},
 		)
 
-		id := api.FlowID("wf-match-some")
+		id := api.FlowID("wf-match-any")
 		fl := env.WaitForFlowStatus(id, func() {
 			assert.NoError(t, env.Engine.StartPlan(id, pl))
 		})
@@ -897,7 +901,7 @@ func TestMatchFiltersForEachItems(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
 
-		fixture := collectPlan("match-foreach", api.InputCollectSome)
+		fixture := collectPlan("match-foreach", api.InputCollectAny)
 		providerA := fixture.providerA
 		providerB := fixture.providerB
 		consumer := fixture.consumer
@@ -1048,7 +1052,7 @@ func TestInputSources(t *testing.T) {
 				consumer.Attributes["order"] = &api.AttributeSpec{Role: api.RoleRequired}
 				consumer.Attributes["lines"] = &api.AttributeSpec{
 					Role:     api.RoleRequired,
-					Required: &api.RequiredConfig{Collect: api.InputCollectSome},
+					Required: &api.RequiredConfig{Collect: api.InputCollectAny},
 				}
 				consumer.Attributes["region"] = &api.AttributeSpec{
 					Role:     api.RoleOptional,

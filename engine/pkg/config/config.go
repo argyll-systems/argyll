@@ -141,5 +141,9 @@ func (c *Config) Validate() error {
 	if c.Work.MemoTTL <= 0 {
 		return ErrInvalidMemoTTL
 	}
+
+	if max(c.StepTimeout, c.Work.MaxBackoff, c.Work.MemoTTL) > api.MaxDuration {
+		return api.ErrDurationTooLong
+	}
 	return nil
 }

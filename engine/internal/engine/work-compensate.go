@@ -17,6 +17,7 @@ import (
 
 type compRuntime struct {
 	*ExecContext
+	attempt int
 }
 
 // CompleteCompensation marks a compensation as successfully completed
@@ -33,11 +34,23 @@ func (e *Engine) FailCompensation(fs api.FlowStep, tkn api.Token, errMsg string)
 	})
 }
 
-// NotCompleteCompensation records a transient compensation failure and schedules a retry
-func (e *Engine) NotCompleteCompensation(fs api.FlowStep, tkn api.Token, errMsg string) error {
+// NotCompleteCompensation records the current compensation attempt's transient failure and
+// schedules a retry
+func (e *Engine) NotCompleteCompensation(
+	fs api.FlowStep, attempt api.Attempt, errMsg string,
+) error {
 	return e.flowTx(fs.FlowID, func(tx *flowTx) error {
-		return tx.scheduleCompensationRetry(fs.StepID, tkn, errMsg)
+		work := tx.Value().Executions[fs.StepID].WorkItems[attempt.Token]
+		if work.RetryCount != attempt.Number {
+			return nil
+		}
+		return tx.scheduleCompensationRetry(fs.StepID, attempt.Token, errMsg)
 	})
+}
+
+// Attempt returns the retry count the compensation started with
+func (r compRuntime) Attempt() int {
+	return r.attempt
 }
 
 // CompleteWork records compensation success, so a compensator settles as an invocation does
@@ -47,7 +60,11 @@ func (r compRuntime) CompleteWork(tkn api.Token, _ api.Args) error {
 
 // RetryWork requests another compensation attempt within the retry limit
 func (r compRuntime) RetryWork(tkn api.Token, cause error) error {
-	return r.engine.NotCompleteCompensation(r.flowStep, tkn, errorText(cause))
+	attempt := api.Attempt{
+		Token:  tkn,
+		Number: r.attempt,
+	}
+	return r.engine.NotCompleteCompensation(r.flowStep, attempt, errorText(cause))
 }
 
 // FailWork records a permanent compensation failure
@@ -171,7 +188,7 @@ func (tx *flowTx) startPendingCompensations(st *api.Step, ex *api.ExecutionState
 		return nil
 	}
 
-	toCompensate := map[api.Token]api.Args{}
+	toCompensate := map[api.Attempt]api.Args{}
 
 	for tkn, work := range ex.WorkItems {
 		if !policy.WorkSucceeded(work.Status) {
@@ -180,13 +197,17 @@ func (tx *flowTx) startPendingCompensations(st *api.Step, ex *api.ExecutionState
 		if err := tx.raiseCompStarted(st.ID, tkn); err != nil {
 			return err
 		}
-		toCompensate[tkn] = compensationArgs(st, ex, &work)
+		attempt := api.Attempt{
+			Token:  tkn,
+			Number: work.RetryCount,
+		}
+		toCompensate[attempt] = compensationArgs(st, ex, &work)
 	}
 
 	exec := tx.newExecContext(st, nil, tx.Value().Metadata)
 	tx.OnSuccess(func(_ api.FlowState, _ []*timebox.Event) {
-		for tkn, args := range toCompensate {
-			go exec.performCompensation(args, tkn)
+		for attempt, args := range toCompensate {
+			go exec.performCompensation(args, attempt)
 		}
 	})
 	return nil
@@ -244,7 +265,7 @@ func (tx *flowTx) scheduleCompensationRetry(sid api.StepID, tkn api.Token, errMs
 	return tx.scheduleCompensationTask(sid, tkn, nextRetryAt)
 }
 
-func (e *ExecContext) performCompensation(args api.Args, tkn api.Token) {
+func (e *ExecContext) performCompensation(args api.Args, attempt api.Attempt) {
 	comp, err := e.engine.steps.Compensator(e.step)
 	if err != nil {
 		slog.Error("Failed to resolve step compensator", log.StepID(e.StepID()), log.Error(err))
@@ -253,9 +274,12 @@ func (e *ExecContext) performCompensation(args api.Args, tkn api.Token) {
 	if comp == nil {
 		return
 	}
-	rt := compRuntime{e}
-	if err := comp(rt, e.step, args, tkn); err != nil {
-		settleFailure(rt, tkn, err)
+	rt := compRuntime{
+		ExecContext: e,
+		attempt:     attempt.Number,
+	}
+	if err := comp(rt, e.step, args, attempt.Token); err != nil {
+		settleFailure(rt, attempt.Token, err)
 	}
 }
 
@@ -291,7 +315,11 @@ func (tx *flowTx) handleCompensationRetry(sid api.StepID, tkn api.Token) error {
 	}
 
 	st := fl.Plan.Steps[sid]
-	if !tx.canDispatchLocally(st) {
+	dispatchable, err := tx.canDispatchLocally(st)
+	if err != nil {
+		return err
+	}
+	if !dispatchable {
 		return ErrDispatchUnavailable
 	}
 
@@ -299,10 +327,14 @@ func (tx *flowTx) handleCompensationRetry(sid api.StepID, tkn api.Token) error {
 		return err
 	}
 	args := compensationArgs(st, &ex, &work)
+	attempt := api.Attempt{
+		Token:  tkn,
+		Number: work.RetryCount,
+	}
 
 	exec := tx.newExecContext(st, nil, tx.Value().Metadata)
 	tx.OnSuccess(func(api.FlowState, []*timebox.Event) {
-		go exec.performCompensation(args, tkn)
+		go exec.performCompensation(args, attempt)
 	})
 	return nil
 }

@@ -8,9 +8,9 @@ import styles from "./AttributeCollectControl.module.css";
 const INPUT_COLLECT_TYPES: InputCollect[] = [
   "first",
   "last",
-  "some",
   "all",
-  "none",
+  "some",
+  "any",
 ];
 
 export const useAttributeCollectControl = (

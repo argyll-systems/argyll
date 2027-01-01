@@ -85,7 +85,7 @@ func TestCallbackBeforeDeadlineSurvives(t *testing.T) {
 		fl, err := env.Engine.GetFlowState(id)
 		assert.NoError(t, err)
 		for tkn := range fl.Executions[st.ID].WorkItems {
-			assert.NoError(t, env.Engine.CompleteWork(fs, tkn, api.Args{}, nil))
+			assert.NoError(t, env.Engine.CompleteWork(fs, api.Attempt{Token: tkn}, api.Args{}, nil))
 		}
 
 		fl = env.WaitForTerminalFlow(id)

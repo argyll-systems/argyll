@@ -73,26 +73,37 @@ func TestClosedCollectAllProviders(t *testing.T) {
 	}
 }
 
-func TestCollectNoneGoalBlocked(t *testing.T) {
-	none := planConsumer("none", "x", api.InputCollectNone)
-	cat := makeCatalogState(api.Steps{none.ID: none})
+func TestBlockedPrimaryGoalPlanned(t *testing.T) {
+	primary := planConsumer("primary", "x", api.InputCollectFirst)
+	withGate(primary, "mode", `value == "on"`)
+	fallback := planConsumer("fallback", "x", api.InputCollectFirst)
+	cat := makeCatalogState(api.Steps{
+		primary.ID:  primary,
+		fallback.ID: fallback,
+	})
+	goals := api.Goals{
+		Steps: []api.StepID{primary.ID},
+		Else:  &api.Goals{Steps: []api.StepID{fallback.ID}},
+	}
 	for name, create := range planners {
 		t.Run(name, func(t *testing.T) {
-			goals := api.Goals{Steps: []api.StepID{none.ID}}
-			pl, err := create(gateRequest(cat, goals, api.InitArgs{"x": {1}}))
+			pl, err := create(gateRequest(cat, goals, api.InitArgs{
+				"x":    {1},
+				"mode": {"off"},
+			}))
 			assert.NoError(t, err)
-			assert.Empty(t, pl.Steps)
-			assert.Equal(t, map[api.StepID][]api.Name{none.ID: {"x"}}, pl.Excluded.Blocked)
+			assert.Equal(t, api.Steps{primary.ID: primary, fallback.ID: fallback}, pl.Steps)
+			assert.NoError(t, pl.ValidateStructure())
 		})
 	}
 }
 
-func TestGatedCollectNone(t *testing.T) {
+func TestGatedCollectAny(t *testing.T) {
 	load := planProvider("load", "data")
 	send := planConsumer("send", "data", api.InputCollectFirst)
 	send.Attributes["flag"] = &api.AttributeSpec{
 		Role:     api.RoleRequired,
-		Required: &api.RequiredConfig{Collect: api.InputCollectNone},
+		Required: &api.RequiredConfig{Collect: api.InputCollectAny},
 		Match:    helpers.ArgEx(`value == "stop"`),
 	}
 	cat := makeCatalogState(api.Steps{
@@ -101,27 +112,19 @@ func TestGatedCollectNone(t *testing.T) {
 	})
 	goals := api.Goals{Steps: []api.StepID{send.ID}}
 
-	t.Run("no matching value opens the gate", func(t *testing.T) {
-		pl, err := plan.Create(gateRequest(cat, goals, api.InitArgs{"flag": {"go"}}))
-		assert.NoError(t, err)
-		assert.Equal(t, api.Steps{send.ID: send, load.ID: load}, pl.Steps)
-		assert.Empty(t, pl.Excluded.Blocked)
-	})
-
-	t.Run("a matching value closes the gate", func(t *testing.T) {
-		pl, err := plan.Create(gateRequest(cat, goals, api.InitArgs{"flag": {"stop"}}))
-		assert.NoError(t, err)
-		assert.Equal(t, api.Steps{send.ID: send}, pl.Steps)
-		assert.Equal(t, []api.Name{"flag"}, pl.Required)
-	})
-
-	t.Run("a failing match leaves the gate unknown", func(t *testing.T) {
-		init := api.InitArgs{"flag": {map[string]any{}}}
-		pl, err := plan.Create(gateRequest(cat, goals, init))
-		assert.NoError(t, err)
-		assert.Equal(t, api.Steps{send.ID: send, load.ID: load}, pl.Steps)
-		assert.Equal(t, []api.Name{"flag"}, pl.Required)
-	})
+	for name, value := range map[string]any{
+		"unmatched": "go",
+		"matched":   "stop",
+		"failing":   map[string]any{},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pl, err := plan.Create(gateRequest(cat, goals, api.InitArgs{"flag": {value}}))
+			assert.NoError(t, err)
+			assert.Equal(t, api.Steps{send.ID: send, load.ID: load}, pl.Steps)
+			assert.Empty(t, pl.Excluded.Blocked)
+			assert.Equal(t, []api.Name{"flag"}, pl.Required)
+		})
+	}
 }
 
 func TestGateErrorIsUnknown(t *testing.T) {
@@ -295,16 +298,9 @@ func TestChildNeedsProviderForOmittedInputs(t *testing.T) {
 	wrap.Flow = &api.FlowConfig{Goals: api.Goals{Steps: []api.StepID{send.ID}}}
 	for name, attr := range map[string]*api.AttributeSpec{
 		"meta": {Role: api.RoleMeta},
-		"none": {
-			Role:     api.RoleRequired,
-			Required: &api.RequiredConfig{Collect: api.InputCollectNone},
-		},
-		"optional-none": {
-			Role: api.RoleOptional,
-			Optional: &api.OptionalConfig{
-				Collect: api.InputCollectNone,
-				Default: "true",
-			},
+		"optional-any": {
+			Role:     api.RoleOptional,
+			Optional: &api.OptionalConfig{Collect: api.InputCollectAny},
 		},
 	} {
 		wrap.Attributes["data"] = attr
@@ -324,6 +320,29 @@ func TestChildNeedsProviderForOmittedInputs(t *testing.T) {
 				assert.Empty(t, child.Required)
 			})
 		}
+	}
+}
+
+func TestCollectAnyPassedToChild(t *testing.T) {
+	load := planProvider("load", "data")
+	send := planConsumer("send", "data", api.InputCollectFirst)
+	wrap := planConsumer(wrapID, "data", api.InputCollectAny)
+	wrap.Type = api.StepTypeFlow
+	wrap.Flow = &api.FlowConfig{Goals: api.Goals{Steps: []api.StepID{send.ID}}}
+	cat := makeCatalogState(api.Steps{
+		send.ID: send,
+		wrap.ID: wrap,
+	})
+	req := gateRequest(cat, api.Goals{Steps: []api.StepID{wrap.ID}}, nil)
+	req.Children = subFlowChildren
+	for mode, create := range planners {
+		t.Run(mode, func(t *testing.T) {
+			pl, err := create(req)
+			assert.NoError(t, err)
+			assert.Empty(t, pl.Required)
+			assert.NotContains(t, pl.Children[wrap.ID].Steps, load.ID)
+			assert.Equal(t, []api.Name{"data"}, pl.Children[wrap.ID].Required)
+		})
 	}
 }
 

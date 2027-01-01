@@ -3,8 +3,6 @@ package engine
 import (
 	"time"
 
-	"github.com/argyll-systems/timebox"
-
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
@@ -51,29 +49,14 @@ func (tx *flowTx) scheduleRetry(sid api.StepID, tkn api.Token) error {
 }
 
 func (tx *flowTx) continueStepWork(sid api.StepID) error {
-	st := tx.Value().Plan.Steps[sid]
-	started, err := tx.startPendingWork(st)
-	if err != nil {
+	held, err := tx.startStepWork(sid)
+	if err != nil || !held {
 		return err
 	}
-	if len(started) > 0 {
-		return tx.startContinuedWork(sid, st, started)
+	if err := tx.raiseDispatchDeferred(sid); err != nil {
+		return err
 	}
-	if len(tx.Value().Executions[sid].WorkItems) == 0 {
-		return tx.settleStep(sid)
-	}
-	return nil
-}
-
-func (tx *flowTx) startContinuedWork(sid api.StepID, st *api.Step, started api.WorkItems) error {
-	if st.Type == api.StepTypeFlow {
-		return nil
-	}
-	tx.OnSuccess(func(fl api.FlowState, _ []*timebox.Event) {
-		ex := fl.Executions[sid]
-		tx.newExecContext(st, ex.Inputs, fl.Metadata).executeWorkItems(started)
-	})
-	return nil
+	return tx.scheduleWorkDispatch(sid, tx.Now().Add(localDispatchBackoff))
 }
 
 func (tx *flowTx) scheduleRetryTask(sid api.StepID, tkn api.Token, retryAt time.Time) error {
@@ -88,46 +71,22 @@ func (tx *flowTx) scheduleRetryTask(sid api.StepID, tkn api.Token, retryAt time.
 }
 
 func (tx *flowTx) handleRetry(sid api.StepID, tkn api.Token) error {
-	var inputs api.Args
-	var st *api.Step
-	var meta api.Metadata
-
 	fl := tx.Value()
-	if fl.ID == "" || policy.FlowTerminal(fl.Status) {
-		return nil
-	}
-
 	ex := fl.Executions[sid]
-	if _, ok := ex.WorkItems[tkn]; !ok {
+	if policy.FlowTerminal(fl.Status) || !policy.StepActive(ex.Status) {
 		return nil
 	}
-
-	st = fl.Plan.Steps[sid]
 
 	work := ex.WorkItems[tkn]
-	if policy.WorkClaimableForRetry(work.Status) &&
-		!tx.canDispatchLocally(st) {
-		return ErrDispatchUnavailable
-	}
-
-	inputs = ex.Inputs
-	meta = fl.Metadata
-
-	started, retryAt, err := tx.startRetryWorkItem(st, tkn)
-	if err != nil {
-		return err
-	}
-	if !retryAt.IsZero() {
+	action, retryAt := policy.RetryStartDecision(&work, tx.Now())
+	switch action {
+	case policy.RetryStartWait:
 		return tx.scheduleRetryTask(sid, tkn, retryAt)
-	}
-	if len(started) == 0 {
+	case policy.RetryStartCheckPending:
+		return tx.dispatchStepWork(sid)
+	default:
 		return nil
 	}
-
-	tx.OnSuccess(func(api.FlowState, []*timebox.Event) {
-		tx.newExecContext(st, inputs, meta).executeWorkItems(started)
-	})
-	return nil
 }
 
 func (e *Engine) resolveRetryConfig(config *api.WorkConfig) *api.WorkConfig {

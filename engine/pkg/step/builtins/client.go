@@ -168,7 +168,7 @@ func (c *httpClient) Compensate(st *api.Step, args api.Args, meta api.Metadata) 
 }
 
 func (s Services) validate() error {
-	for svc, tr := range s {
+	for _, svc := range slices.Sorted(maps.Keys(s)) {
 		u, err := api.ParseServiceURL(svc)
 		if err != nil || strings.ContainsAny(u.Path, "?#") {
 			return ErrInvalidServiceURL
@@ -176,7 +176,7 @@ func (s Services) validate() error {
 		if u.String() != svc {
 			return fmt.Errorf("%w: expected %s", ErrInvalidServiceURL, u)
 		}
-		if tr == nil {
+		if s[svc] == nil {
 			return fmt.Errorf("%w: %s", ErrNoServiceTransport, svc)
 		}
 	}

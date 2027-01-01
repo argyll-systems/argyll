@@ -123,14 +123,15 @@ func TestMemoizedLateSuccess(t *testing.T) {
 			FlowID: fl.ID,
 			StepID: st.ID,
 		}
-		assert.NoError(t, env.Engine.FailWork(fs, tokens["fail"], assert.AnError, nil))
-		outputs := api.Args{"output": "saved"}
-		assert.NoError(t, env.Engine.CompleteWork(fs, tokens["late"], outputs, nil))
+		attempt := api.Attempt{Token: tokens["fail"]}
+		assert.NoError(t, env.Engine.FailWork(fs, attempt, assert.AnError, nil))
+		attempt.Token = tokens["late"]
+		assert.NoError(t, env.Engine.CompleteWork(fs, attempt, api.Args{"output": "saved"}, nil))
 		fl, err = env.Engine.GetFlowState(fl.ID)
 		assert.NoError(t, err)
 		late := fl.Executions[st.ID].WorkItems[tokens["late"]]
 		assert.Equal(t, api.WorkSucceeded, late.Status)
-		assert.Equal(t, outputs, late.Outputs)
+		assert.Equal(t, api.Args{"output": "saved"}, late.Outputs)
 
 		assert.NoError(t, env.Engine.StartPlan("reused", pl.SetInit(api.InitArgs{
 			"input": {"late"},
@@ -176,17 +177,19 @@ func TestMemoizedConcurrentResults(t *testing.T) {
 		done := make(chan error, memoConcurrentWriters)
 		go func() {
 			<-ready
-			done <- env.Engine.CompleteWork(first, "first", api.Args{"raw": 1}, nil)
+			attempt := api.Attempt{Token: "first"}
+			done <- env.Engine.CompleteWork(first, attempt, api.Args{"raw": 1}, nil)
 		}()
 		go func() {
 			<-ready
-			done <- other.CompleteWork(second, "second", api.Args{"raw": 2}, nil)
+			attempt := api.Attempt{Token: "second"}
+			done <- other.CompleteWork(second, attempt, api.Args{"raw": 2}, nil)
 		}()
 		close(ready)
 		assert.NoError(t, <-done)
 		assert.NoError(t, <-done)
 		assert.NoError(t,
-			env.Engine.CompleteWork(late, "late", api.Args{"raw": 3}, nil))
+			env.Engine.CompleteWork(late, api.Attempt{Token: "late"}, api.Args{"raw": 3}, nil))
 		assert.NoError(t, env.Engine.StartPlan("reuse-first", pl))
 		assert.NoError(t, other.StartPlan("reuse-second", pl))
 		var reused []any
@@ -335,7 +338,8 @@ func TestMemoizedRollback(t *testing.T) {
 		}
 		assert.NoError(t, env.SeedStartedWork(fs, pl, "token"))
 		backend.reject.Store(true)
-		err := env.Engine.CompleteWork(fs, "token", api.Args{"raw": "lost"}, nil)
+		attempt := api.Attempt{Token: "token"}
+		err := env.Engine.CompleteWork(fs, attempt, api.Args{"raw": "lost"}, nil)
 		assert.ErrorIs(t, err, ErrMemoAppend)
 		env.MockClient.SetResponse(st.ID, api.Args{"raw": "fresh"})
 		assert.NoError(t, env.Engine.StartPlan("after-rollback", pl))
@@ -439,7 +443,7 @@ func TestMemoizedWorkHistory(t *testing.T) {
 							FlowID: "history",
 							StepID: st.ID,
 						},
-						"first", api.Args{"raw": "saved"}, nil,
+						api.Attempt{Token: "first"}, api.Args{"raw": "saved"}, nil,
 					))
 				}
 				other, err := env.NewEngineInstance()
@@ -501,7 +505,8 @@ func TestMemoizedAgentSchemas(t *testing.T) {
 			StepID: st.ID,
 		}
 		assert.NoError(t, env.SeedStartedWork(fs, integer, "work"))
-		assert.NoError(t, env.Engine.CompleteWork(fs, "work", api.Args{"score": 7}, nil))
+		attempt := api.Attempt{Token: "work"}
+		assert.NoError(t, env.Engine.CompleteWork(fs, attempt, api.Args{"score": 7}, nil))
 
 		// The same Schemas reuse the result, and changed Schemas send the work to the agent again
 		assert.NoError(t, env.Engine.StartPlan("same", integer))

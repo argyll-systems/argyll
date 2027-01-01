@@ -56,7 +56,7 @@ class InputCollect(str, Enum):
     LAST = "last"
     ALL = "all"
     SOME = "some"
-    NONE = "none"
+    ANY = "any"
 
 
 class ScriptLanguage(str, Enum):

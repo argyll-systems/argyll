@@ -696,41 +696,34 @@ describe("Attributes", () => {
     ).toBeInTheDocument();
   });
 
-  test.each([
-    ["2024-01-01T00:00:00Z", "none"],
-    ["0001-01-01T00:00:00Z", "failed"],
-  ])(
-    "labels a collect:none input of a failed Step started at %s",
-    (started_at, status) => {
-      const step: Step = {
-        ...createStep([], [], []),
-        attributes: {
-          blocker: {
-            role: AttributeRole.Required,
-            required: { collect: "none" },
-          },
+  test("shows an empty collection as received", () => {
+    const step: Step = {
+      ...createStep([], [], []),
+      attributes: {
+        signals: {
+          role: AttributeRole.Required,
+          required: { collect: "any" },
         },
-      };
-      render(
-        <Attributes
-          step={step}
-          satisfiedArgs={new Set()}
-          execution={{
-            step_id: "step-1",
-            flow_id: "wf-1",
-            status: "failed",
-            inputs: {},
-            started_at,
-          }}
-        />
-      );
-      expect(
-        screen.getByRole("img", {
-          name: t(`liveStep.attributeStatus.${status}`),
-        })
-      ).toBeInTheDocument();
-    }
-  );
+      },
+    };
+    render(
+      <Attributes
+        step={step}
+        satisfiedArgs={new Set(["signals"])}
+        execution={{
+          step_id: "step-1",
+          flow_id: "wf-1",
+          status: "completed",
+          inputs: { signals: [] },
+          started_at: "2024-01-01T00:00:00Z",
+        }}
+      />
+    );
+    expect(screen.getAllByText("[]")).not.toHaveLength(0);
+    expect(
+      screen.getByRole("img", { name: t("liveStep.attributeStatus.satisfied") })
+    ).toBeInTheDocument();
+  });
 
   test("shows not-winner badge for output when completed but not winner", () => {
     const step: Step = {

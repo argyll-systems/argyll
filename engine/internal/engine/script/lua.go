@@ -5,11 +5,13 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/Shopify/go-lua"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
+	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
 type (
@@ -60,8 +62,9 @@ const (
 var luaPreludeSource string
 
 var (
-	ErrLuaLoad      = errors.New("lua load error")
-	ErrLuaExecution = errors.New("lua execution error")
+	ErrLuaLoad        = errors.New("lua load error")
+	ErrLuaExecution   = errors.New("lua execution error")
+	ErrLuaKeyConflict = errors.New("lua keys share an object key")
 )
 
 // _G reaches the globals table directly and getmetatable reaches a library table behind its
@@ -90,9 +93,10 @@ func NewLuaEnv() *LuaEnv {
 // Evaluate runs compiled Lua source with the provided inputs and returns its result
 func (e *LuaEnv) Evaluate(c Compiled, _ *api.Step, inputs api.Args) (any, error) {
 	var result any
-	err := e.withCompiledResult(c, inputs, func(L *lua.State) {
-		result = luaToGo(L, -1)
-		L.Pop(1)
+	err := e.withCompiledResult(c, inputs, func(L *lua.State) error {
+		var err error
+		result, err = luaToGo(L, -1)
+		return err
 	})
 	return result, err
 }
@@ -148,7 +152,9 @@ func (e *LuaEnv) installPrelude(L *lua.State) error {
 	return nil
 }
 
-func (e *LuaEnv) withCompiledResult(c Compiled, inputs api.Args, onResult func(*lua.State)) error {
+func (e *LuaEnv) withCompiledResult(
+	c Compiled, inputs api.Args, onResult func(*lua.State) error,
+) error {
 	proc := c.(*compiledLua)
 	st, err := e.getState()
 	if err != nil {
@@ -175,8 +181,7 @@ func (e *LuaEnv) withCompiledResult(c Compiled, inputs api.Args, onResult func(*
 		return errors.Join(ErrLuaExecution, err)
 	}
 
-	onResult(L)
-	return nil
+	return onResult(L)
 }
 
 func (e *LuaEnv) getState() (*luaState, error) {
@@ -374,41 +379,25 @@ func luaNumberToGo(L *lua.State, index int) any {
 	return num
 }
 
-func luaToGo(L *lua.State, index int) any {
+func luaToGo(L *lua.State, index int) (any, error) {
 	switch L.TypeOf(index) {
-	case lua.TypeNil:
-		return nil
 	case lua.TypeBoolean:
-		return L.ToBoolean(index)
+		return L.ToBoolean(index), nil
 	case lua.TypeNumber:
-		return luaNumberToGo(L, index)
+		return luaNumberToGo(L, index), nil
 	case lua.TypeString:
 		s, _ := L.ToString(index)
-		return s
+		return s, nil
 	case lua.TypeTable:
 		return luaTableToAny(L, index)
 	default:
-		return nil
+		return nil, nil
 	}
 }
 
-func luaTableToAny(L *lua.State, index int) any {
+func luaTableToAny(L *lua.State, index int) (any, error) {
 	absIndex := luaAbsIndex(L, index)
-	isArray := true
-	length := 0
-
-	L.PushNil()
-	for L.Next(absIndex) {
-		if !L.IsNumber(-2) {
-			isArray = false
-			L.Pop(2)
-			break
-		}
-		length++
-		L.Pop(1)
-	}
-
-	if isArray && length > 0 {
+	if length := luaListLength(L, absIndex); length > 0 {
 		return convertLuaArray(L, convertLuaArrayArgs{
 			index:  absIndex,
 			length: length,
@@ -416,21 +405,55 @@ func luaTableToAny(L *lua.State, index int) any {
 	}
 
 	result := map[string]any{}
+	converted := util.Set[string]{}
 	L.PushNil()
 	for L.Next(absIndex) {
-		var key string
-		if !L.IsString(-2) {
-			key = fmt.Sprintf("%v", luaToGo(L, -2))
-			result[key] = luaToGo(L, -1)
-			L.Pop(1)
-			continue
+		raw, err := luaToGo(L, -2)
+		if err != nil {
+			return nil, err
 		}
-		key, _ = L.ToString(-2)
-		result[key] = luaToGo(L, -1)
+		value, err := luaToGo(L, -1)
+		if err != nil {
+			return nil, err
+		}
+		key := fmt.Sprintf("%v", raw)
+		text := L.TypeOf(-2) == lua.TypeString
+		if converted.Contains(key) && !text {
+			return nil, fmt.Errorf("%w: %s", ErrLuaKeyConflict, key)
+		}
+		if !text {
+			converted.Add(key)
+		}
+		// A string key outranks any other that formats the same, whatever order they arrive in
+		if _, ok := result[key]; !ok || text {
+			result[key] = value
+		}
 		L.Pop(1)
 	}
 
-	return result
+	return result, nil
+}
+
+// luaListLength returns how many values a table holds under the integer keys 1 through that count,
+// or 0 when it has any other key
+func luaListLength(L *lua.State, index int) int {
+	length := 0
+	highest := 0.0
+	L.PushNil()
+	for L.Next(index) {
+		key, _ := L.ToNumber(-2)
+		if L.TypeOf(-2) != lua.TypeNumber || key < 1 || key != math.Trunc(key) {
+			L.Pop(2)
+			return 0
+		}
+		length++
+		highest = max(highest, key)
+		L.Pop(1)
+	}
+	if highest != float64(length) {
+		return 0
+	}
+	return length
 }
 
 type convertLuaArrayArgs struct {
@@ -438,15 +461,19 @@ type convertLuaArrayArgs struct {
 	length int
 }
 
-func convertLuaArray(L *lua.State, args convertLuaArrayArgs) []any {
+func convertLuaArray(L *lua.State, args convertLuaArrayArgs) ([]any, error) {
 	arr := make([]any, args.length)
 	absIndex := luaAbsIndex(L, args.index)
 	for i := 1; i <= args.length; i++ {
 		L.RawGetInt(absIndex, i)
-		arr[i-1] = luaToGo(L, -1)
+		value, err := luaToGo(L, -1)
+		if err != nil {
+			return nil, err
+		}
+		arr[i-1] = value
 		L.Pop(1)
 	}
-	return arr
+	return arr, nil
 }
 
 func luaAbsIndex(L *lua.State, index int) int {

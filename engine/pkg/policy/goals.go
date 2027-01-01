@@ -28,14 +28,33 @@ func FlowImpossible(fl *api.FlowState, canComplete func(api.StepID) bool) bool {
 			continue
 		}
 		impossible := slices.ContainsFunc(g.Steps, func(sid api.StepID) bool {
-			ex := fl.Executions[sid]
-			return !StepPrunedByRequiredMatch(ex.Status, ex.Error) && !canComplete(sid)
+			return !StepComplete(fl.Executions[sid].Status) && !canComplete(sid)
 		})
 		if !impossible {
 			return false
 		}
 	}
 	return true
+}
+
+// FailedGoal returns the first Goal to fail in the last Goal set to fail
+func FailedGoal(fl *api.FlowState) (api.StepID, bool) {
+	var res api.StepID
+	for g := &fl.Plan.Goals; g != nil; g = g.Else {
+		var first api.StepID
+		for _, sid := range g.Steps {
+			ex := fl.Executions[sid]
+			if StepFailed(ex.Status) &&
+				(first == "" || ex.Completion.Within(fl.Executions[first].Completion.Seq)) {
+				first = sid
+			}
+		}
+		seq := fl.Executions[first].Completion.Seq
+		if first != "" && (res == "" || fl.Executions[res].Completion.Within(seq)) {
+			res = first
+		}
+	}
+	return res, res != ""
 }
 
 // StartGoals returns the first Goal set that has not failed
@@ -145,8 +164,8 @@ func reachableSteps(
 
 func appendPlanned(todo []api.StepID, pl *api.ExecutionPlan, sid api.StepID) []api.StepID {
 	for name, attr := range pl.Steps[sid].Attributes {
-		if deps, ok := pl.Attributes[name]; ok && attr.IsConsumer() {
-			todo = append(todo, deps.Providers...)
+		if attr.IsConsumer() {
+			todo = append(todo, pl.ProvidersOf(name)...)
 		}
 	}
 	return todo

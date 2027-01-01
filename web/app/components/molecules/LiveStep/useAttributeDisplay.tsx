@@ -73,9 +73,6 @@ const skippedBadge = (): React.ReactElement =>
 const failedBadge = (): React.ReactElement =>
   badge("failed", IconAttributeStatusFailed);
 
-const noValueBadge = () =>
-  badge("satisfied", IconAttributeStatusSatisfied, "none");
-
 const optionalResolvedBadge = (
   context: StatusBadgeContext
 ): React.ReactElement => {
@@ -83,7 +80,6 @@ const optionalResolvedBadge = (
     return badge("defaulted", IconAttributeStatusDefaulted);
   if (context.isSatisfied)
     return badge("satisfied", IconAttributeStatusSatisfied);
-  if (context.collectedNone) return noValueBadge();
   return badge("skipped", IconAttributeStatusOmitted, "omitted");
 };
 
@@ -114,7 +110,6 @@ const requiredStatusBadge = (
     return context.isAvailable ? progressBadge() : pendingBadge();
   }
   if (context.isUnsatisfied) return failedBadge();
-  if (context.collectedNone) return noValueBadge();
   if (context.isSatisfied)
     return badge("satisfied", IconAttributeStatusSatisfied);
   if (

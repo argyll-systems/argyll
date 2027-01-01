@@ -3,6 +3,7 @@ package policy_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
@@ -83,11 +84,36 @@ func TestRequiredMatchStatus(t *testing.T) {
 			expected: policy.MatchMatched,
 		},
 		{
-			name:     "some collect evaluates individual candidates",
+			name:     "some collect matches one accepted candidate",
 			attr:     requiredMatch(cfg, api.InputCollectSome),
 			values:   matchValues("email", "postal"),
+			provider: terminalProvider(),
 			match:    matchString("email"),
 			expected: policy.MatchMatched,
+		},
+		{
+			name:     "some collect closes without matches",
+			attr:     requiredMatch(cfg, api.InputCollectSome),
+			values:   matchValues("postal"),
+			provider: terminalProvider(),
+			match:    matchString("email"),
+			expected: policy.MatchUnmatched,
+		},
+		{
+			name:     "any collect leaves the step ungated",
+			attr:     requiredMatch(cfg, api.InputCollectAny),
+			values:   matchValues("postal"),
+			provider: terminalProvider(),
+			match:    matchString("email"),
+			expected: policy.MatchNotGated,
+		},
+		{
+			name:     "any collect reports an eval error",
+			attr:     requiredMatch(cfg, api.InputCollectAny),
+			values:   matchValues("email"),
+			match:    failed,
+			expected: policy.MatchUnknown,
+			err:      true,
 		},
 		{
 			name:     "all collect fails on any unmatched candidate",
@@ -100,21 +126,6 @@ func TestRequiredMatchStatus(t *testing.T) {
 			name:     "all collect matches after terminal providers",
 			attr:     requiredMatch(cfg, api.InputCollectAll),
 			values:   matchValues("email", "email"),
-			provider: terminalProvider(),
-			match:    matchString("email"),
-			expected: policy.MatchMatched,
-		},
-		{
-			name:     "none collect fails on matched candidate",
-			attr:     requiredMatch(cfg, api.InputCollectNone),
-			values:   matchValues("email"),
-			match:    matchString("email"),
-			expected: policy.MatchUnmatched,
-		},
-		{
-			name:     "none collect matches after terminal providers",
-			attr:     requiredMatch(cfg, api.InputCollectNone),
-			values:   matchValues("postal"),
 			provider: terminalProvider(),
 			match:    matchString("email"),
 			expected: policy.MatchMatched,
@@ -214,26 +225,65 @@ func TestMatchGateNames(t *testing.T) {
 	assert.Equal(t, []api.Name{"a", "z"}, policy.MatchGateNames(st))
 }
 
+func TestRuntimeMatchError(t *testing.T) {
+	for _, collect := range []api.InputCollect{
+		api.InputCollectFirst, api.InputCollectLast, api.InputCollectAll, api.InputCollectSome,
+		api.InputCollectAny,
+	} {
+		t.Run(string(collect), func(t *testing.T) {
+			attr := requiredMatch(&api.ScriptConfig{Source: "true"}, collect)
+			_, err := policy.RuntimeMatchStepGate(policy.RequiredMatchStep{
+				Step:   &api.Step{Attributes: api.AttributeSpecs{"key": attr}},
+				Values: func(api.Name) []*api.AttributeValue { return matchValues("value") },
+				Providers: func(api.Name) policy.ProviderSummary {
+					return policy.ProviderSummary{AllCollectable: true}
+				},
+				Match: func(*api.ScriptConfig, any) (bool, error) { return false, assert.AnError },
+			})
+			assert.ErrorIs(t, err, assert.AnError)
+		})
+	}
+}
+
 func TestRuntimeMatchStepGate(t *testing.T) {
-	attr := requiredMatch(&api.ScriptConfig{Source: "true"}, api.InputCollectNone)
 	for _, tc := range []struct {
 		name      string
+		collect   api.InputCollect
 		providers policy.ProviderSummary
 		status    policy.MatchStatus
 		unmatched []api.Name
 	}{
 		{
-			name:   "pending",
-			status: policy.MatchUnknown,
+			name:    "any pending",
+			collect: api.InputCollectAny,
+			status:  policy.MatchNotGated,
 		},
 		{
-			name:      "terminal",
+			name:      "any terminal",
+			collect:   api.InputCollectAny,
 			providers: terminalProvider(),
+			status:    policy.MatchNotGated,
+		},
+		{
+			name:      "all pending",
+			collect:   api.InputCollectAll,
+			providers: policy.ProviderSummary{AllCollectable: true},
+			status:    policy.MatchUnknown,
+		},
+		{
+			name:      "all lost a provider",
+			collect:   api.InputCollectAll,
 			status:    policy.MatchUnmatched,
 			unmatched: []api.Name{"key"},
 		},
+		{
+			name:    "first has a match",
+			collect: api.InputCollectFirst,
+			status:  policy.MatchMatched,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			attr := requiredMatch(&api.ScriptConfig{Source: "true"}, tc.collect)
 			gate, err := policy.RuntimeMatchStepGate(policy.RequiredMatchStep{
 				Step:      &api.Step{Attributes: api.AttributeSpecs{"key": attr}},
 				Values:    func(api.Name) []*api.AttributeValue { return matchValues("value") },
@@ -243,6 +293,40 @@ func TestRuntimeMatchStepGate(t *testing.T) {
 			assert.NoError(t, err)
 			assert.Equal(t, tc.status, gate.Status)
 			assert.Equal(t, tc.unmatched, gate.Unmatched)
+		})
+	}
+}
+
+func TestWaitingMatch(t *testing.T) {
+	values := matchValues("old", "new")
+	values[1].SetAt = time.Unix(1, 0)
+	for _, tt := range []struct {
+		name     string
+		collect  api.InputCollect
+		terminal bool
+		want     int
+	}{
+		{name: "last waiting", collect: api.InputCollectLast, want: 1},
+		{name: "last finished", collect: api.InputCollectLast, terminal: true, want: 2},
+		{name: "first never waits", collect: api.InputCollectFirst, want: 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			seen := 0
+			attr := requiredMatch(&api.ScriptConfig{Source: "true"}, tt.collect)
+			_, err := policy.RuntimeMatchStepGate(policy.RequiredMatchStep{
+				Step:   &api.Step{Attributes: api.AttributeSpecs{"key": attr}},
+				Values: func(api.Name) []*api.AttributeValue { return values },
+				Providers: func(api.Name) policy.ProviderSummary {
+					return policy.ProviderSummary{Terminal: tt.terminal}
+				},
+				Match: func(*api.ScriptConfig, any) (bool, error) {
+					seen++
+					return false, nil
+				},
+				Since: time.Unix(1, 0),
+			})
+			assert.NoError(t, err)
+			assert.Equal(t, tt.want, seen)
 		})
 	}
 }

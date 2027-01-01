@@ -38,8 +38,7 @@ type (
 		// making the Step's execution unnecessary
 		Satisfied map[StepID][]Name `json:"satisfied,omitempty"`
 
-		// Blocked maps Step ID to input names whose init values prevent the Step from ever
-		// satisfying its Collection Policy, or whose init or Feed values close its Match gate
+		// Blocked maps Step ID to input names whose init or Feed values close its Match gate
 		Blocked map[StepID][]Name `json:"blocked,omitempty"`
 
 		// Missing maps Step ID to the required input names that could not be satisfied, including
@@ -67,6 +66,15 @@ func (p *ExecutionPlan) SetInit(init InitArgs) *ExecutionPlan {
 	res := *p
 	res.Init = init
 	return &res
+}
+
+// ProvidersOf returns the planned providers of an Attribute, or none when init supplies it
+func (p *ExecutionPlan) ProvidersOf(name Name) []StepID {
+	edges, ok := p.Attributes[name]
+	if _, supplied := p.Init[name]; !ok || supplied {
+		return nil
+	}
+	return edges.Providers
 }
 
 // Equal reports whether two plans describe the same execution
@@ -105,33 +113,35 @@ func (p *ExecutionPlan) ValidateStructure() error {
 		return fmt.Errorf("%w: %w", ErrInvalidPlan, ErrGoalsRequired)
 	}
 	for _, sid := range p.Goals.AllSteps() {
-		if !p.Excluded.Contains(sid) && p.Steps[sid] == nil {
+		if _, ok := p.Excluded.Satisfied[sid]; !ok && p.Steps[sid] == nil {
 			return fmt.Errorf("%w: %w: %s", ErrInvalidPlan, ErrGoalNotFound, sid)
 		}
 	}
-	for sid, outputs := range p.Excluded.Satisfied {
+	for _, sid := range slices.Sorted(maps.Keys(p.Excluded.Satisfied)) {
 		_, blocked := p.Excluded.Blocked[sid]
 		_, missing := p.Excluded.Missing[sid]
-		if len(outputs) == 0 || blocked || missing {
+		if len(p.Excluded.Satisfied[sid]) == 0 || blocked || missing {
 			return fmt.Errorf("%w: invalid satisfied step %s", ErrInvalidPlan, sid)
 		}
 	}
-	for sid := range p.Excluded.Blocked {
+	for _, sid := range slices.Sorted(maps.Keys(p.Excluded.Blocked)) {
 		if _, missing := p.Excluded.Missing[sid]; missing {
 			return fmt.Errorf("%w: conflicting exclusions for step %s", ErrInvalidPlan, sid)
 		}
 	}
-	for sid, st := range p.Steps {
+	for _, sid := range slices.Sorted(maps.Keys(p.Steps)) {
+		st := p.Steps[sid]
 		if st == nil || st.ID != sid || p.Excluded.Contains(sid) {
 			return fmt.Errorf("%w: step %s", ErrInvalidPlan, sid)
 		}
-		for name, attr := range st.Attributes {
-			if attr == nil {
+		for _, name := range slices.Sorted(maps.Keys(st.Attributes)) {
+			if st.Attributes[name] == nil {
 				return fmt.Errorf("%w: missing attribute %s on %s", ErrInvalidPlan, name, sid)
 			}
 		}
 	}
-	for name, edges := range p.Attributes {
+	for _, name := range slices.Sorted(maps.Keys(p.Attributes)) {
+		edges := p.Attributes[name]
 		if edges == nil {
 			return fmt.Errorf("%w: missing edges for %q", ErrInvalidPlan, name)
 		}
@@ -148,12 +158,13 @@ func (p *ExecutionPlan) ValidateStructure() error {
 			}
 		}
 	}
-	for sid, child := range p.Children {
-		if p.Steps[sid] == nil || child == nil {
+	for _, sid := range slices.Sorted(maps.Keys(p.Children)) {
+		if p.Steps[sid] == nil || p.Children[sid] == nil {
 			return fmt.Errorf("%w: invalid child plan for %s", ErrInvalidPlan, sid)
 		}
 	}
-	for id, pf := range p.Feeds {
+	for _, id := range slices.Sorted(maps.Keys(p.Feeds)) {
+		pf := p.Feeds[id]
 		if pf.Feed == nil || pf.Feed.ID != id || len(pf.Sources) == 0 {
 			return fmt.Errorf("%w: invalid Feed %s", ErrInvalidPlan, id)
 		}
@@ -169,8 +180,8 @@ func (p *ExecutionPlan) ValidateStructure() error {
 
 // ValidateSatisfied checks excluded outputs against init and deferred child inputs
 func (p *ExecutionPlan) ValidateSatisfied(deferred func(Name) bool) error {
-	for sid, outputs := range p.Excluded.Satisfied {
-		for _, name := range outputs {
+	for _, sid := range slices.Sorted(maps.Keys(p.Excluded.Satisfied)) {
+		for _, name := range p.Excluded.Satisfied[sid] {
 			if _, ok := p.Init[name]; !ok && (deferred == nil || !deferred(name)) {
 				return fmt.Errorf("%w: satisfied step %s lacks init output %q",
 					ErrInvalidPlan, sid, name)
@@ -341,8 +352,10 @@ func (p *ExecutionPlan) edgeAttribute(sid StepID, name Name) *AttributeSpec {
 }
 
 func (p *ExecutionPlan) validateFeedValues() error {
-	for sid, st := range p.Steps {
-		for name, attr := range st.Attributes {
+	for _, sid := range slices.Sorted(maps.Keys(p.Steps)) {
+		st := p.Steps[sid]
+		for _, name := range slices.Sorted(maps.Keys(st.Attributes)) {
+			attr := st.Attributes[name]
 			if !attr.IsFeed() {
 				continue
 			}

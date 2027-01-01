@@ -112,7 +112,7 @@ func (s *Server) exclusionReason(
 	id := args.StepID
 	switch {
 	case pl.Excluded.Blocked[id] != nil:
-		return "blocked by a gate or input collection rule", nil
+		return "blocked by a closed gate", nil
 	case pl.Excluded.Satisfied[id] != nil:
 		return "outputs already supplied by init", nil
 	case pl.Excluded.Missing[id] != nil:

@@ -191,8 +191,8 @@ func (tx *catalogTx) raiseStepUpdatedEvent(st *api.Step) error {
 	})
 }
 
-// raiseStepEvent raises the event and records the Step's health in one transaction, so a registered
-// Step always has the health it implies
+// raiseStepEvent raises the event and resets the Step's health in one transaction, so a registered
+// Step always has the health of its own definition
 func (tx *catalogTx) raiseStepEvent(st *api.Step, raise func([]api.SpaceID) error) error {
 	cat := tx.ag.Value()
 	spaces, err := tx.matchingSpaceIDs(&cat, st)
@@ -202,15 +202,7 @@ func (tx *catalogTx) raiseStepEvent(st *api.Step, raise func([]api.SpaceID) erro
 	if err := raise(spaces); err != nil {
 		return err
 	}
-	return resetStepHealth(tx.storeTx, st)
-}
-
-func resetStepHealth(tx storeTx, st *api.Step) error {
-	h, err := tx.steps.Health(st)
-	if err != nil {
-		return err
-	}
-	return updateStepHealth(tx, st.ID, h.Status, h.Error)
+	return tx.resetStepHealth(st)
 }
 
 func stepsIncluding(cat *api.CatalogState, newStep *api.Step) api.Steps {

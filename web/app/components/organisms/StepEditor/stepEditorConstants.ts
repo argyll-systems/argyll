@@ -49,15 +49,12 @@ export const getMappingValueHintKey = ({
       return hasDefault
         ? "stepEditor.scriptValue.lastOrDefault"
         : "stepEditor.scriptValue.last";
-    case "some":
     case "all":
+    case "some":
+    case "any":
       return hasDefault
         ? "stepEditor.scriptValue.arrayOrDefault"
         : "stepEditor.scriptValue.collected";
-    case "none":
-      return hasDefault
-        ? "stepEditor.scriptValue.defaultOnly"
-        : "stepEditor.scriptValue.none";
     default:
       return hasDefault
         ? "stepEditor.scriptValue.firstOrDefault"

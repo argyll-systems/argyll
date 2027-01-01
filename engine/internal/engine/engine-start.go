@@ -7,17 +7,12 @@ import (
 )
 
 var (
-	ErrLoadLocalHealth = errors.New("failed to load local health")
-	ErrRecoverFlows    = errors.New("failed to recover flows")
+	ErrRecoverFlows = errors.New("failed to recover flows")
 )
 
 // Start begins processing Flows and events
 func (e *Engine) Start() error {
 	slog.Info("Engine starting")
-
-	if err := e.loadLocalHealth(); err != nil {
-		return errors.Join(ErrLoadLocalHealth, err)
-	}
 
 	e.schedulerWG.Go(func() {
 		err := e.scheduler.Run(e.ctx)

@@ -531,7 +531,7 @@ func TestDeferredDispatchResumesWhenHealthy(t *testing.T) {
 		id := api.FlowID("wf-reconcile-deferred")
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{st.ID}},
-			Steps: api.Steps{st.ID: st},
+			Steps: api.Steps{st.ID: mustStep(env, st.ID)},
 		}
 		assert.NoError(t, env.Engine.StartPlan(id, pl))
 

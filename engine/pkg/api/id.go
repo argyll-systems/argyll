@@ -19,6 +19,12 @@ type (
 		StepID StepID
 	}
 
+	// Attempt identifies one try at a Work Item, numbered by the retries before it
+	Attempt struct {
+		Token  Token
+		Number int
+	}
+
 	// NodeID uniquely identifies a cluster node
 	NodeID string
 

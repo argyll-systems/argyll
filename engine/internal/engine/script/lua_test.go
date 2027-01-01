@@ -422,6 +422,86 @@ func TestLuaExplicitNil(t *testing.T) {
 	assert.Equal(t, api.Args{"result": nil}, outputs)
 }
 
+func TestLuaTableKeys(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		src  string
+		want any
+	}{
+		{
+			name: "list",
+			src:  `{"one", "two"}`,
+			want: []any{"one", "two"},
+		},
+		{
+			name: "list assigned out of order",
+			src:  `{[2] = "two", [1] = "one"}`,
+			want: []any{"one", "two"},
+		},
+		{
+			name: "numeric strings",
+			src:  `{["1"] = "one", ["2"] = "two"}`,
+			want: map[string]any{"1": "one", "2": "two"},
+		},
+		{
+			name: "mixed",
+			src:  `{"one", name = "two", ["3"] = "three"}`,
+			want: map[string]any{"1": "one", "name": "two", "3": "three"},
+		},
+		{
+			name: "sparse",
+			src:  `{[1] = "one", [3] = "three"}`,
+			want: map[string]any{"1": "one", "3": "three"},
+		},
+		{
+			name: "fractional and negative",
+			src:  `{[1.5] = "a", [-1] = "b", [0] = "c"}`,
+			want: map[string]any{"1.5": "a", "-1": "b", "0": "c"},
+		},
+		{
+			name: "string outranks number",
+			src:  `{[1] = "number", ["1"] = "string"}`,
+			want: map[string]any{"1": "string"},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			env := script.NewLuaEnv()
+			st := &api.Step{
+				ID:   "keys",
+				Type: api.StepTypeScript,
+				Script: &api.ScriptConfig{
+					Language: api.ScriptLangLua,
+					Source:   "return {result = " + tt.src + "}",
+				},
+			}
+			comp, err := env.Compile(st, st.Script)
+			assert.NoError(t, err)
+			result, err := evalScript(env, comp, st, api.Args{})
+			assert.NoError(t, err)
+			assert.Equal(t, tt.want, result["result"])
+		})
+	}
+}
+
+func TestLuaKeyConflict(t *testing.T) {
+	env := script.NewLuaEnv()
+	for _, src := range []string{
+		"return {result = {[{}] = 1, [{}] = 2}}",
+		"return {[function() end] = 1, [function() end] = 2}",
+		"return {result = {{[{}] = 1, [{}] = 2}}}",
+	} {
+		st := &api.Step{
+			ID:     "keys",
+			Type:   api.StepTypeScript,
+			Script: helpers.Lua(src),
+		}
+		comp, err := env.Compile(st, st.Script)
+		assert.NoError(t, err)
+		_, err = evalScript(env, comp, st, api.Args{})
+		assert.ErrorIs(t, err, script.ErrLuaKeyConflict)
+	}
+}
+
 func TestLuaEmptyTable(t *testing.T) {
 	env := script.NewLuaEnv()
 

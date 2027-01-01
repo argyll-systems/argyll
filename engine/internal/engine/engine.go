@@ -37,8 +37,8 @@ type (
 		scheduler   *scheduler.Scheduler
 		clock       scheduler.Clock
 		eventHub    *event.Hub
-		health      map[api.StepID]api.HealthState
-		healthMu    sync.RWMutex
+		scriptRuns  map[api.StepID]scriptRuns
+		scriptMu    sync.Mutex
 		schedulerWG sync.WaitGroup
 	}
 
@@ -107,14 +107,14 @@ func New(cfg *config.Config, deps Dependencies, open OpenBackend) (*Engine, erro
 
 	ctx, cancel := context.WithCancel(context.Background())
 	e := &Engine{
-		scripts:  deps.Scripts,
-		steps:    deps.Steps,
-		config:   cfg,
-		ctx:      ctx,
-		cancel:   cancel,
-		clock:    deps.Clock,
-		eventHub: deps.EventHub,
-		health:   map[api.StepID]api.HealthState{},
+		scripts:    deps.Scripts,
+		steps:      deps.Steps,
+		config:     cfg,
+		ctx:        ctx,
+		cancel:     cancel,
+		clock:      deps.Clock,
+		eventHub:   deps.EventHub,
+		scriptRuns: map[api.StepID]scriptRuns{},
 	}
 	e.mapper = NewMapper(e)
 

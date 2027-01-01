@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
@@ -34,10 +36,10 @@ func checkMatchPlacement(st map[string]any) error {
 		return errInvalidParams("put match beside role on a required or Feed Attribute")
 	}
 	attrs, _ := asMap(st["attributes"])
-	for name, raw := range attrs {
-		attr, _ := asMap(raw)
-		for key, cfg := range attr {
-			if containsMatch(cfg) {
+	for _, name := range slices.Sorted(maps.Keys(attrs)) {
+		attr, _ := asMap(attrs[name])
+		for _, key := range slices.Sorted(maps.Keys(attr)) {
+			if containsMatch(attr[key]) {
 				return errInvalidParams(
 					"move match from inside attributes." + name + "." + key + " to attributes." +
 						name + ".match beside role",

@@ -814,7 +814,7 @@ paths:
         Register a Schema for an untyped Attribute name. Registering an equal
         Schema again succeeds unchanged. Registered Steps that declare the name must
         have const values and optional defaults that conform to it, with a
-        `collect: all` or `collect: some` default as an array of conforming
+        `collect: all`, `some`, or `any` default as an array of conforming
         values. Their Argyll Expressions must read the name in ways that can
         succeed, and a Script Step result must fit the Schema of each output
         it produces.
@@ -881,8 +881,8 @@ paths:
       description: |
         Replace the Schema of a typed Attribute name. Registered Steps that
         declare the name must have const values and optional defaults that
-        conform to the new Schema. A default for a `collect: all` or
-        `collect: some` input is an array of conforming values. Their Argyll
+        conform to the new Schema. A default for a `collect: all`,
+        `some`, or `any` input is an array of conforming values. Their Argyll
         Expressions must read the name in ways that can succeed, and a Script
         Step result must fit the Schema of each output it produces. Flows
         that already started keep the Schemas their plans recorded.
@@ -1961,6 +1961,14 @@ components:
           description: Map of Step ID to Step registration
           additionalProperties:
             $ref: "#/components/schemas/StepRegistration"
+        revisions:
+          type: object
+          description: |
+            Map of Step ID to the sequence of the catalog event that last
+            registered or updated it
+          additionalProperties:
+            type: integer
+            format: int64
         spaces:
           type: object
           description: Defined planning Spaces and the Steps they select
@@ -2285,8 +2293,8 @@ components:
           description: Most tokens one model turn may produce
           example: 4096
         timeout:
-          type: integer
-          format: int64
+          allOf:
+            - $ref: "#/components/schemas/DurationMillis"
           description: |
             Optional attempt timeout in milliseconds. If omitted, the global
             engine timeout applies
@@ -2361,13 +2369,16 @@ components:
             boolean. For inputs it runs against each candidate before
             collection.
 
-            On a `required` input the Match is a gate on the Step. `first` and
-            `some` open once a candidate matches. `last` tests every candidate
-            and opens once all providers finish with at least one match, then
-            collects the last matching value. `all` opens only when every
-            upstream candidate matches, and `none` opens only when no candidate
-            matches. A declared empty init list leaves nothing to match, so
-            `none` opens and the others close. A closed gate skips the Step.
+            On a `required` input under `first`, `last`, `all`, or `some`, the
+            Match is a gate on the Step. `first` opens once a candidate matches.
+            `last` and `some` test every candidate and open once all providers
+            finish with at least one match, then collect the last matching value
+            or all of them. `all` opens only when every upstream candidate
+            matches. A declared empty init list leaves nothing to match, so the
+            gate closes. A closed gate skips the Step.
+
+            Under `any`, the Match filters the candidates, and the input
+            collects those that match, even when there are none.
 
             On an `optional` input, the Collection Policy applies to matching
             candidates, with the configured default as its fallback.
@@ -2406,27 +2417,29 @@ components:
             - `last`: last value after all potential providers finish
             - `all`: array of values after every provider completes successfully
               and supplies the Attribute
-            - `some`: array of the supplied values after all potential providers
-              finish, when at least one supplies the Attribute
-            - `none`: satisfied only when no provider produces the Attribute
+            - `some`: array of one or more supplied values after all potential
+              providers finish
+            - `any`: array of zero or more supplied values after all potential
+              providers finish
 
-            If a required value is missing and no provider can supply it, the
-            consumer fails with `required input no longer available`. The Flow
-            fails if its Goals are no longer reachable.
+            If a required `first`, `last`, `all`, or `some` input is missing a
+            value and no provider can supply it, the consumer fails with
+            `required input no longer available`. The Flow fails if its Goals
+            are no longer reachable.
           enum:
             - first
             - last
             - all
             - some
-            - none
+            - any
           default: first
           example: "first"
         for_each:
           type: boolean
           description: |
             Expand into one Work Item per collected candidate value. Valid only
-            when `collect` is `all` or `some`, since those are the only policies
-            that resolve to an array of candidates.
+            when `collect` is `all`, `some`, or `any`, the policies that resolve
+            to an array of candidates.
           default: false
           example: false
         mapping:
@@ -2450,15 +2463,15 @@ components:
             - last
             - all
             - some
-            - none
+            - any
           default: first
           example: "first"
         for_each:
           type: boolean
           description: |
             Expand into one Work Item per collected candidate value. Valid only
-            when `collect` is `all` or `some`, since those are the only policies
-            that resolve to an array of candidates.
+            when `collect` is `all`, `some`, or `any`, the policies that resolve
+            to an array of candidates.
           default: false
           example: false
         default:
@@ -2478,8 +2491,9 @@ components:
             finishes with zero values leaves the deadline in place. Expiry is
             final, including across engine restarts and waits for other inputs.
             The default deadline of zero evaluates the Collection Policy as
-            soon as the required inputs become ready.
+            soon as the required inputs become ready. The longest is one year.
           minimum: 0
+          maximum: 31536000000
           default: 0
           example: 2000
         mapping:
@@ -2636,8 +2650,8 @@ components:
             a path with a `.` or `..` segment, fails the work.
           example: "https://step.example.com/process-text"
         timeout:
-          type: integer
-          format: int64
+          allOf:
+            - $ref: "#/components/schemas/DurationMillis"
           description: |
             Optional per-action timeout in milliseconds. If omitted or <= 0,
             `compensate` falls back to the `invoke` timeout, and `invoke` falls
@@ -2775,6 +2789,12 @@ components:
             Goal must be a current member of the Space.
           example: "payments"
 
+    DurationMillis:
+      type: integer
+      format: int64
+      description: Duration in milliseconds, up to 100 years
+      maximum: 3153600000000
+
     WorkConfig:
       type: object
       description: |
@@ -2790,14 +2810,14 @@ components:
             `-1` means unlimited retries.
           example: 3
         init_backoff:
-          type: integer
-          format: int64
+          allOf:
+            - $ref: "#/components/schemas/DurationMillis"
           description: |
             Initial backoff delay in milliseconds. `0` means use global default.
           example: 1000
         max_backoff:
-          type: integer
-          format: int64
+          allOf:
+            - $ref: "#/components/schemas/DurationMillis"
           description: |
             Maximum backoff delay in milliseconds. `0` means use global default.
           example: 30000
@@ -2813,8 +2833,8 @@ components:
             execution defaults to sequential (`1`).
           example: 10
         memo_ttl:
-          type: integer
-          format: int64
+          allOf:
+            - $ref: "#/components/schemas/DurationMillis"
           description: |
             How long memoized outputs stay reusable, in milliseconds. `0` means
             use global default.
@@ -3234,12 +3254,9 @@ components:
         blocked:
           type: object
           description: |
-            Steps skipped because one or more inputs can never satisfy their
-            Collection Policy with the supplied init state. For example, a
-            nonempty init array for a `collect: none` input blocks that Step
-            because absence can no longer be proven. A provider whose `match`
-            already fails against init values or a Feed's captured value is
-            blocked by those inputs too. Map of Step ID to blocked input names.
+            Providers left out because their `match` already fails against init
+            values or a Feed's captured value. Map of Step ID to the input
+            names that closed its gate.
           additionalProperties:
             type: array
             items:

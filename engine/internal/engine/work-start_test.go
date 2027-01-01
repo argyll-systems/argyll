@@ -138,7 +138,7 @@ func TestDeferredAfterMemoHit(t *testing.T) {
 		env.MockClient.SetResponse(st.ID, api.Args{})
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{st.ID}},
-			Steps: api.Steps{st.ID: st},
+			Steps: api.Steps{st.ID: mustStep(env, st.ID)},
 			Attributes: api.AttributeGraph{
 				"items": &api.AttributeEdges{Consumers: []api.StepID{st.ID}},
 			},
@@ -301,7 +301,7 @@ func TestDispatchRecovery(t *testing.T) {
 		}
 		pl := &api.ExecutionPlan{
 			Goals: api.Goals{Steps: []api.StepID{st.ID}},
-			Steps: api.Steps{st.ID: st},
+			Steps: api.Steps{st.ID: mustStep(env, st.ID)},
 		}
 
 		env.WaitFor(wait.StepStarted(fs), func() {

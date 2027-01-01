@@ -94,7 +94,7 @@ export const getStepType = (step: Step): StepType => {
 
 // the engine rejects for_each unless collect gathers several values
 export const canForEach = (collect?: InputCollect): boolean =>
-  collect === "all" || collect === "some";
+  collect === "all" || collect === "some" || collect === "any";
 
 export type AttributeModifier =
   | { kind: "collect"; collect?: InputCollect; forEach?: boolean }

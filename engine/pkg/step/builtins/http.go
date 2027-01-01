@@ -72,8 +72,7 @@ func invokeHTTP(client Client, callback CallbackURL) step.WorkFunc {
 			}
 			meta[api.MetaWebhookURL] = url
 		}
-		inputs = applyMetaInputs(st, inputs, meta)
-		outputs, err := client.Invoke(st, inputs, meta)
+		outputs, err := client.Invoke(st, inputs.Apply(st.MetaInputs(meta)), meta)
 		if err != nil {
 			return err
 		}
@@ -103,23 +102,9 @@ func callbackURL(
 }
 
 func metadata(rt step.Runtime, token api.Token) api.Metadata {
-	return rt.Metadata().Apply(api.Metadata{
-		api.MetaFlowID:    rt.FlowID(),
-		api.MetaStepID:    rt.StepID(),
-		api.MetaWorkToken: token,
-	})
-}
-
-func applyMetaInputs(st *api.Step, inputs api.Args, meta api.Metadata) api.Args {
-	metaArgs := api.Args{}
-	for name, attr := range st.Attributes {
-		if !attr.IsMeta() {
-			continue
-		}
-		if value, ok := meta[attr.MetaKey()]; ok {
-			mapped, _ := st.MappedName(name)
-			metaArgs[mapped] = value
-		}
+	fs := api.FlowStep{
+		FlowID: rt.FlowID(),
+		StepID: rt.StepID(),
 	}
-	return inputs.Apply(metaArgs)
+	return rt.Metadata().ForWork(fs, token)
 }

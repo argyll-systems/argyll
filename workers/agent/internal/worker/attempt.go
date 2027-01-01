@@ -234,9 +234,6 @@ func inputSchema(st *api.Step, schemas api.Schemas) ([]byte, error) {
 		if !attr.IsRuntimeInput() {
 			continue
 		}
-		if attr.Collect() == api.InputCollectNone && attr.OptionalDefault() == "" {
-			continue
-		}
 		mapped, _ := st.MappedName(name)
 		value, err := inputValueSchema(st, name, schemas)
 		if err != nil {

@@ -20,7 +20,6 @@ export interface StatusBadgeContext {
   isAvailable?: boolean;
   executionStatus?: string;
   isUnsatisfied?: boolean;
-  collectedNone?: boolean;
   isWinner?: boolean;
   compensation?: CompensationStatus;
   wasDefaulted?: boolean;

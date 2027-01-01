@@ -12,7 +12,7 @@ interface AttributeCompletion {
 type JsonSchema = Record<string, unknown>;
 
 const TYPED_ROLES = new Set(["required", "optional", "const"]);
-const COLLECTED = new Set(["some", "all", "none"]);
+const COLLECTED = new Set(["all", "some", "any"]);
 const SUBSCHEMA_KEYS = ["allOf", "anyOf", "oneOf"];
 
 // Attribute names come from Step authors, so only the engine's own field

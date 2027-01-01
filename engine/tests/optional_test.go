@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -8,6 +9,80 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
+
+// TestClosedWindow tests that a value arriving after an optional input was decided is never tested,
+// while an eligible one still reports its Match error
+func TestClosedWindow(t *testing.T) {
+	for _, collect := range []api.InputCollect{
+		api.InputCollectFirst, api.InputCollectLast, api.InputCollectAll, api.InputCollectSome,
+		api.InputCollectAny,
+	} {
+		for _, deadline := range []int64{0, windowMS} {
+			g := optional("g", "x", collect)
+			g.Attributes["x"].Optional.Deadline = deadline
+			g.Attributes["x"].Match = helpers.ArgEx("1 / value > 0")
+			g.Attributes["y"] = optional("g", "y", api.InputCollectFirst).Attributes["y"]
+			g.Attributes["y"].Optional.Deadline = api.Hour
+			steps := []*api.Step{g, service("a", "x"), service("b", "y")}
+
+			t.Run(string(collect)+"/"+strconv.FormatInt(deadline, 10), func(t *testing.T) {
+				r := start(t, goals("g", "a"), nil, steps...)
+				r.elapsed.Add(deadline + 1)
+				r.complete("a", api.Args{"x": 0})
+				assert.Equal(t, api.StepPending, r.step("g").Status)
+				r.restart()
+				r.complete("b", api.Args{"y": 1})
+				assert.Equal(t, api.Args{"x": "fallback", "y": 1}, r.step("g").Inputs)
+				r.complete("g", nil)
+				r.settled()
+			})
+
+			if deadline == 0 {
+				continue
+			}
+			t.Run(string(collect)+"/eligible", func(t *testing.T) {
+				r := start(t, goals("g", "a"), nil, steps...)
+				r.complete("a", api.Args{"x": 0})
+				r.complete("b", api.Args{"y": 1})
+				assert.Equal(t, api.StepFailed, r.step("g").Status)
+				assert.Contains(t, r.step("g").Error, "input x")
+			})
+		}
+	}
+}
+
+// TestDecidedOptional tests that a collection policy's decision stands when a value its Match
+// cannot evaluate arrives afterward
+func TestDecidedOptional(t *testing.T) {
+	for _, tt := range []struct {
+		collect api.InputCollect
+		settle  func(*run)
+		want    any
+	}{
+		{
+			collect: api.InputCollectFirst,
+			settle:  func(r *run) { r.complete("a", api.Args{"x": 1}) },
+			want:    1,
+		},
+		{
+			collect: api.InputCollectAll,
+			settle:  func(r *run) { r.fail("a") },
+			want:    "fallback",
+		},
+	} {
+		t.Run(string(tt.collect), func(t *testing.T) {
+			g := optional("g", "x", tt.collect)
+			g.Attributes["x"].Match = helpers.ArgEx("1 / value > 0")
+			g.Attributes["y"] = optional("g", "y", api.InputCollectFirst).Attributes["y"]
+			r := start(t,
+				goals("g", "c"), nil, g, service("a", "x"), service("b", "y"), service("c", "x"))
+			tt.settle(r)
+			r.complete("c", api.Args{"x": 0})
+			r.complete("b", api.Args{"y": 1})
+			assert.Equal(t, api.Args{"x": tt.want, "y": 1}, r.step("g").Inputs)
+		})
+	}
+}
 
 // TestOptionalInputsWithDefaults verifies that Steps with optional inputs use default values when
 // those inputs aren't provided by upstream Steps

@@ -57,7 +57,8 @@ Reducers in [flow.go](../engine/pkg/events/flow.go) record what each event carri
 - `work_started` and `comp_started` restart the attempt clock and add the attempt's callback hash.
 - `work_succeeded`, `work_failed`, and `work_not_completed` add the attempt's usage to the Work Item. `child_usage_updated` replaces it.
 - When applying `work_succeeded` for an invocation with a callback, the reducer sets `discarded` if handling is standard and the Step or Flow was already terminal. This decision follows event order and survives replay, clock changes, and later sibling failures.
-- `work_retry_scheduled` and `comp_retry_scheduled` set the incremented `retryCount` and `nextRetryAt`.
+- `work_retry_scheduled` and `comp_retry_scheduled` set the incremented `retryCount` and `nextRetryAt`. A result that settles the item before that retry starts restores the earlier `retryCount` and clears `nextRetryAt`.
+- A success clears the item's error, and a failure replaces it.
 
 Flow transactions advance execution. WebSocket publication notifies subscribers after commit.
 
@@ -77,8 +78,8 @@ CREATE_PLAN(request):
 
     available := declared
     REPEAT until no progress:
-        FOR each reachable step with no BLOCKED_INPUTS, an unclosed gate, and
-            every required input other than collect:NONE available:
+        FOR each reachable step with an unclosed gate and every required FIRST, LAST,
+            ALL, and SOME input available:
                 mark the step satisfiable and its output names available
 
     FOR each goal set, including ELSE sets, with fresh visit marks:
@@ -103,7 +104,6 @@ COLLECT_PLAN_STEP(step):
     IF already visited: RETURN
     mark visited
     IF the step has outputs and all are declared: RETURN
-    IF BLOCKED_INPUTS(step) is nonempty: record them as blocking the step and RETURN
 
     include step
     gate := PLANNING_GATE(step)
@@ -113,7 +113,7 @@ COLLECT_PLAN_STEP(step):
 
     FOR each required or optional input:
         external := input is required AND
-            (gate is MATCHED or NOT_GATED OR the input has a match predicate)
+            (gate is MATCHED or NOT_GATED OR the input is match-gated)
         IF the input is declared:
             report providers whose outputs are all declared for exclusion
             IF external: record the input as externally required
@@ -127,12 +127,8 @@ COLLECT_PLAN_STEP(step):
         ELSE:
             report omitted providers for exclusion
             FOR each selected provider: COLLECT_PLAN_STEP(provider)
-        IF selected is empty AND external AND collect is not NONE:
+        IF selected is empty AND external AND collect is not ANY:
             record the input as externally required
-
-BLOCKED_INPUTS(step):
-    RETURN required collect:NONE inputs without a match predicate
-        that init declares with values or that are placeholders
 
 PLANNING_GATE(step):
     evaluate MATCH_STATUS once per step and plan for each match-gated input, where
@@ -145,8 +141,7 @@ PLANNING_GATE(step):
 
 CHILD_INIT(step), under each input's mapped name:
     const and feed inputs become init values
-    required inputs and optional inputs with defaults become placeholders,
-        except collect:NONE
+    required inputs and optional inputs with defaults become placeholders
 
 SNAPSHOT_FEED(feed):
     read the Feed once for the whole plan tree, keeping its value or error
@@ -157,7 +152,7 @@ A closed gate means `PLANNING_GATE` returned UNMATCHED. A closed Step would only
 
 A plan's required list names every external required input. Subtract the names declared in `init` to find the inputs still needed. The preview planner uses the same traversal, and falls back to all of an input's providers when none are satisfiable.
 
-An Attribute name accepts any JSON value until the catalog registers a JSON Schema for it. A Flow keeps the Schemas its plan copied. The engine checks Schemas when Steps, Schemas, and supplied plans arrive, against const values and optional defaults, and passes runtime values through. It also checks that typed inputs fit the shape each Argyll Expression needs, as argex infers it. Each input takes its Schema's shape under its Collection Policy: an array for `some` and `all`, one item at a time under `for_each`, possibly absent when optional, and any value after an input Selector. A `match` script reads one candidate value. A Script Step's result shape must satisfy the Schema of each output it produces. Lua Script Steps, Metric Selectors, Feed Folds, and Space Selectors stay untyped.
+An Attribute name accepts any JSON value until the catalog registers a JSON Schema for it. A Flow keeps the Schemas its plan copied. The engine checks Schemas when Steps, Schemas, and supplied plans arrive, against const values and optional defaults, and passes runtime values through. It also checks that typed inputs fit the shape each Argyll Expression needs, as argex infers it. Each input takes its Schema's shape under its Collection Policy: an array for `all`, `some`, and `any`, one item at a time under `for_each`, possibly absent when optional, and any value after an input Selector. A `match` script reads one candidate value. A Script Step's result shape must satisfy the Schema of each output it produces. Lua Script Steps, Metric Selectors, Feed Folds, and Space Selectors stay untyped.
 
 ## Starting a Flow
 
@@ -180,7 +175,7 @@ BEGIN_PLAN(id, plan, options):
     ADVANCE_FLOW()
 ```
 
-Goal-based starts compare Goals and init, so concurrent requests share the winning Flow even when their Feed snapshots differ. Each Flow checks required inputs when it starts, since a child receives its runtime values at dispatch.
+Goal-based starts compare Goals and init, so concurrent requests share the winning Flow even when their Feed snapshots differ. Each Flow checks required inputs when it starts, since a child receives its runtime values at dispatch. A child runs its saved plan. Values that arrive only at runtime, such as an optional parent input without a default, join that plan's init and satisfy collection like any declared name, while the Goals and Steps the planner excluded stay as planned.
 
 `POST /engine/flows/plan` accepts a complete plan tree, including Steps outside the catalog. The handler calls `ValidatePlan` on the tree, then `StartPlan`, which enters `BEGIN_PLAN` directly. Validation checks each plan's structure, cycles, Schemas, Steps, and Feed Folds, and its wiring under the same match and collection rules as the planner. A child plan must match its parent Step's Goals, and may be absent when that Step's gate is closed. Embedded applications call `ValidatePlan` for plans from other sources, since `StartPlan` trusts its caller.
 
@@ -188,65 +183,69 @@ Goal-based starts compare Goals and init, so concurrent requests share the winni
 
 Sources: [collect.go](../engine/pkg/policy/collect.go), [match.go](../engine/pkg/policy/match.go), [providers.go](../engine/pkg/policy/providers.go).
 
-A Match Predicate filters an input's candidate values and keeps their arrival order. On a required or Feed input it also gates the Step. On an optional input it only filters.
+A Match Predicate filters an input's candidate values and keeps their arrival order. On a Feed input, or a required input under `first`, `last`, `all`, or `some`, it also gates the Step, and the input is match-gated. An optional or `any` input accepts having no matches, so its Match Predicate only filters.
 
 ```text
 INPUT_VALUES(input):
     RETURN recorded values, filtered by the input's match predicate if it has one
 
 PROVIDERS(name, cutoff = INFINITY):
+    a name init declares has no planned providers here
     a provider is terminal when its step is terminal with completion.Seq <= cutoff
     terminal     := every planned provider is terminal
-    collectable  := the name has plan edges, and every terminal provider
-                    COMPLETED and recorded a value
+    collectable  := init declares the name or the plan has edges for it, and every
+                    terminal provider COMPLETED and recorded a value
     allSucceeded := terminal AND every provider COMPLETED and recorded a value
     last         := latest completion among terminal providers,
                     or Position(STATE.createdAt, 0) with no planned providers
 
 INPUT_FULFILLED(mode, name, values, providers):
-    collected := values is nonempty OR init declares name
-    FIRST: values is nonempty
-    LAST:  values is nonempty AND providers.terminal
-    SOME:  collected AND providers.terminal
-    ALL:   collected AND providers.terminal AND providers.allSucceeded
-    NONE:  values is empty AND providers.terminal
+    FIRST:       values is nonempty
+    LAST | SOME: values is nonempty AND providers.terminal
+    ALL:         (values is nonempty OR init declares name) AND providers.allSucceeded
+    ANY:         providers.terminal
 
 RESOLVE_VALUE(mode, values):
-    FIRST: first value, or OMIT when empty
-    LAST:  last value, or OMIT when empty
-    SOME | ALL: array of values in arrival order, possibly empty
-    NONE:  OMIT
+    FIRST:     first value, or OMIT when empty
+    LAST:      last value, or OMIT when empty
+    SOME:      array of values in arrival order, or OMIT when empty
+    ALL | ANY: array of values in arrival order, possibly empty
 
 MATCH_STATUS(input, candidates, providers):
     matched, unmatched := evaluate the predicate against all candidates
-    NONE: UNMATCHED if any matched
-    ALL:  UNMATCHED if any unmatched
-    FIRST | SOME: MATCHED if any matched
+    ANY:   RETURN NOT_GATED
+    ALL:   UNMATCHED if any unmatched
+    FIRST: MATCHED if any matched
     otherwise, IF NOT providers.terminal: RETURN UNKNOWN
-    NONE: MATCHED
-    LAST: MATCHED if any matched, otherwise UNMATCHED
-    ALL:  MATCHED if any matched AND providers.allSucceeded, otherwise UNMATCHED
-    FIRST | SOME: UNMATCHED
+    LAST | SOME: MATCHED if any matched, otherwise UNMATCHED
+    ALL:   MATCHED if any matched AND providers.allSucceeded, otherwise UNMATCHED
+    FIRST: UNMATCHED
+
+GATE_WAITING(input):
+    FIRST: no value matches AND NOT providers.terminal
+    ALL:   NOT providers.terminal AND providers.collectable
+    otherwise: NOT providers.terminal
 
 CLOSED_MATCH_INPUTS(step):
-    FOR each match-gated input whose providers are terminal, in name order:
+    FOR each required or feed input with a match predicate, in name order:
         IF MATCH_STATUS fails: RETURN the error, naming the input
-        collect the input if its status is UNMATCHED
+        IF NOT GATE_WAITING: collect the input if its status is UNMATCHED
+            // ALL counts its providers as terminal here
 ```
 
-A Feed input's gate tests the one value the plan captured, so the planner decides it. An evaluation error takes precedence over gate decisions. The planner keeps every candidate and the Step fails with the error at runtime.
+A Feed input's gate tests the one value the plan captured, so the planner decides it. An evaluation error takes precedence over gate decisions, including the decision to wait for more providers. The planner keeps every candidate and the Step fails with the error at runtime. Once a closed gate has skipped its Step, later candidates leave that outcome alone, even ones whose evaluation would fail.
 
 An empty init list has these results:
 
-| Input | `first`, `last` | `some`, `all` |
-| --- | --- | --- |
-| Required | Step fails | empty list |
-| Required with match | Step skips | Step skips |
-| Optional | default or omitted | empty list |
+| Input | `first`, `last`, `some` | `all` | `any` |
+| --- | --- | --- | --- |
+| Required | Step fails | empty list | empty list |
+| Required with match | Step skips | Step skips | empty list |
+| Optional | default or omitted | empty list | empty list |
 
-With a nonempty init list, an optional `some` or `all` input resolves to the values its Match Predicate accepts, possibly none.
+With a nonempty init list, an `any` input and an optional `all` input resolve to the values their Match Predicate accepts, possibly none. `some` collects one or more values and `any` collects zero or more. A Step Predicate states any other count, such as `length(signals) >= 3`.
 
-A `for_each` input requires `collect: all` or `collect: some`, and Step preparation fans its list out into one Work Item per element.
+A `for_each` input requires `collect: all`, `collect: some`, or `collect: any`, and Step preparation fans its list out into one Work Item per element.
 
 ## Required readiness and optional windows
 
@@ -265,37 +264,44 @@ REQUIRED_READY_AT(step):
         anchor := LATEST(anchor, at)
     RETURN anchor
 
-COLLECT_WINDOW(anchorAt, interval, values):
-    deadline := anchorAt + interval
-    FOR each value in arrival order:
-        IF value.SetAt >= deadline: BREAK
+COLLECT_WINDOW(input, anchor):
+    deadline := anchor.At + input.deadline
+    decided := INFINITY
+    IF input.deadline = 0: decided := anchor.Seq
+    IF collect is ALL: decided := completion.Seq of the first provider that finished
+        without a value, or anchor.Seq if later
+    FOR each recorded value in arrival order:
+        IF input.deadline > 0 AND value.SetAt >= deadline: BREAK
+        IF its producing step completed after decided: CONTINUE
+        IF input has a match predicate:
+            IF it fails: RETURN ERROR naming the input
+            IF it rejects value: CONTINUE
         accept value
-        deadline := MAX(deadline, value.SetAt + interval)
+        deadline := MAX(deadline, value.SetAt + input.deadline)
+        IF collect is FIRST: decided := its producing step's completion.Seq,
+            or anchor.Seq if later
     RETURN accepted, deadline
 
 OPTIONAL_DECISION(step, input, anchor, now):
     IF anchor is NOT_READY: RETURN WAIT
-    values := INPUT_VALUES(input), or RETURN ERROR naming the input
+    accepted, deadline := COLLECT_WINDOW(input, anchor), or RETURN its ERROR
 
     IF input.deadline = 0:
-        accepted := values whose producing step completed at or before anchor.Seq
         providers := PROVIDERS(input.name, anchor.Seq)
         RETURN USE(accepted) if INPUT_FULFILLED, otherwise FALLBACK
 
-    accepted, deadline := COLLECT_WINDOW(anchor.At, input.deadline, values)
     providers := PROVIDERS(input.name)
     IF INPUT_FULFILLED and it became fulfilled before deadline: RETURN USE(accepted)
     IF providers.terminal OR now >= deadline: RETURN FALLBACK
-    IF collect is NONE AND accepted is nonempty: RETURN FALLBACK
     IF collect is ALL AND NOT providers.collectable: RETURN FALLBACK
     RETURN WAIT_UNTIL(deadline)
 ```
 
-An input becomes fulfilled at the first accepted value for `first`, at the last provider completion for `none`, and at the later of the last accepted value and the last provider completion for the other modes.
+An input becomes fulfilled at the first accepted value for `first`, and at the later of the last accepted value and the last provider completion for the other modes.
 
-FALLBACK uses the configured JSON default, or omits the input when it has none. Partial results are discarded. USE, FALLBACK, and ERROR all count as decided, so the Step starts, and preparation fails it on an ERROR.
+FALLBACK uses the configured JSON default, or omits the input when it has none. Partial results are discarded. An `any` input whose providers all finish before the deadline is fulfilled, so it resolves to an empty list when they supplied no accepted value. USE, FALLBACK, and ERROR all count as decided, so the Step starts, and preparation fails it on an ERROR.
 
-Each value arriving while the window is open extends it. A zero deadline freezes collection at the anchor. For example, a `collect: none` FALLBACK stays in place when Argyll later skips an unneeded provider.
+Each accepted value arriving while the window is open extends it. A zero deadline freezes collection at the anchor. A value that arrives once the input is decided is never tested, so it cannot change the decision or fail the Step, even while another optional input keeps the Step waiting. For example, a `collect: any` FALLBACK stays in place when Argyll later skips an unneeded provider.
 
 ## Goals and output demand
 
@@ -321,15 +327,14 @@ CAN_STEP_COMPLETE(step):
     IF step is terminal: RETURN step is COMPLETED
     IF CLOSED_MATCH_INPUTS(step) fails or is nonempty: RETURN TRUE
         // Preparation records the skip or the failure
-    IF any match-gated input still has nonterminal providers: RETURN TRUE
+    IF any match-gated input is GATE_WAITING: RETURN TRUE
     FOR each required input:
         IF INPUT_VALUES fails: RETURN TRUE
         supplied := INPUT_VALUES is nonempty OR HAS_PROVIDER(input.name)
         declared := init declares input.name
-        NONE:         require INPUT_VALUES is empty
-        ALL:          require PROVIDERS(input.name).collectable AND (declared OR supplied)
-        SOME:         require declared OR supplied
-        FIRST | LAST: require supplied
+        FIRST | LAST | SOME: require supplied
+        ALL: require PROVIDERS(input.name).collectable AND (declared OR supplied)
+        ANY: no requirement
     RETURN whether every requirement held
 
 HAS_PROVIDER(name):
@@ -339,8 +344,8 @@ HAS_PROVIDER(name):
         or is nonterminal and CAN_STEP_COMPLETE
 
 FLOW_FAILED():
-    every goal set satisfies GOAL_SET_FAILED, or has a goal that fails CAN_STEP_COMPLETE
-        and was not skipped by a required match
+    every goal set satisfies GOAL_SET_FAILED, or has a goal that is not SKIPPED
+        and fails CAN_STEP_COMPLETE
 
 NEEDS_OUTPUT(name, scope):
     RETURN FALSE if init declares name
@@ -373,11 +378,12 @@ ADVANCE_FLOW():
     SCHEDULE_OPTIONAL_TIMEOUTS()
 
 SETTLE_PENDING():
-    REPEAT until neither applies, restarting after each event:
-        IF any PENDING step fails CAN_STEP_COMPLETE:
+    REPEAT until neither applies:
+        IF any PENDING step, in step ID order, fails CAN_STEP_COMPLETE:
             EMIT step_failed(required input unavailable, or the input error)
-        ELSE IF any PENDING step fails OUTPUTS_NEEDED(step, KEPT_GOALS()):
+        ELSE FOR each PENDING step that fails OUTPUTS_NEEDED(step, KEPT_GOALS()):
             EMIT step_skipped("outputs not needed")
+                // One snapshot decides them all, so a skipped provider fails none of them
 
 CAN_START(step):
     IF step is not PENDING: RETURN FALSE
@@ -388,10 +394,11 @@ CAN_START(step):
     RETURN REQUIRED_READY_AT is ready AND every optional input is decided
 
 START_READY_PENDING_STEPS():
-    WHILE flow is not terminal and any step satisfies CAN_START:
-        FOR each such step, in step ID order:
+    REPEAT until no step starts:
+        FOR each step, in step ID order:
             IF flow is terminal: RETURN
-            IF step is still PENDING: PREPARE_STEP(step)
+            IF CAN_START(step): PREPARE_STEP(step)
+                // A step that settles at once can change the active goals
 ```
 
 Failing every unreachable Step before each skip keeps the outcome independent of iteration order.
@@ -412,7 +419,8 @@ PREPARE_STEP(step):
     FOR each item:
         evaluate the step predicate on inputs overlaid with the item's inputs
         IF it fails: FAIL(predicate error, inputs)
-        keep the item under a fresh work token if the predicate is TRUE
+        keep the item under a fresh work token, ascending in item order, if the
+            predicate is TRUE
     IF there were items and none were kept: SKIP(predicate false, inputs)
     EMIT step_started(inputs, kept items)
     CONTINUE_STEP_WORK(step)
@@ -439,7 +447,8 @@ COMPUTE_WORK_ITEMS(step, inputs):
     IF arrays is empty: RETURN one item with no overrides
     IF any array is empty: RETURN no items
     IF the Cartesian product exceeds 10,000 items: RETURN an error
-    RETURN the product as per-item input overrides
+    RETURN the product as per-item input overrides, in array order with the first input
+        by name varying slowest
 ```
 
 `step_started`, `step_failed`, and `step_skipped` carry the sources beside the inputs.
@@ -452,41 +461,42 @@ Sources: [work-start.go](../engine/internal/engine/work-start.go), [step-dispatc
 
 ```text
 CONTINUE_STEP_WORK(step):
-    started := START_PENDING_WORK(step)
-    IF started is nonempty: AFTER_COMMIT invoke its HTTP and Agent items concurrently
-    ELSE IF the step has no work items: SETTLE_STEP(step)
-
-START_PENDING_WORK(step):
-    canDispatch := step is a nested flow or its local health is not UNHEALTHY
-    FOR each work token in sorted order:
-        IF step is no longer ACTIVE or its active items reach its parallelism
-            (default 1): BREAK
-        IF item is not PENDING or its nextRetryAt > tx.now: CONTINUE
-        IF MEMO_LOOKUP finds outputs:
-            EMIT work_succeeded(memoized outputs)
-            SETTLE_STEP(step)
-            RETURN started
-        IF canDispatch: START_WORK_ITEM(step, item) and add the item to started
-    IF NOT canDispatch and due pending work has capacity:
+    IF START_STEP_WORK(step) is HELD:
         EMIT dispatch_deferred
         schedule a dispatch wakeup after the local dispatch backoff
-    RETURN started
+
+START_STEP_WORK(step):
+    canDispatch := step is a nested flow or a Script Step, or its local health is not UNHEALTHY
+    FOR each work token in sorted order:
+        IF item is not PENDING or its nextRetryAt > tx.now: CONTINUE
+        IF step is no longer ACTIVE or its active items reach its parallelism
+            (default 1): BREAK
+        IF MEMO_LOOKUP finds outputs: EMIT work_succeeded(memoized outputs)
+        ELSE IF canDispatch: START_WORK_ITEM(step, item)
+        ELSE: hold the item and CONTINUE
+        IF item is now FAILED: BREAK
+    AFTER_COMMIT invoke the items it started whose handler is not inline, concurrently
+    IF step is ACTIVE, and any item finished above or step has no work items:
+        SETTLE_STEP(step)
+            // Continues the step, so it also answers for the held items
+    ELSE IF any item was held: RETURN HELD
 
 START_WORK_ITEM(step, item):
     EMIT work_started(token, inputs, hash of a fresh callback secret for an Agent
         or async HTTP step)
-    IF step is a Script Step: run it and settle the item in this transaction
-    ELSE: schedule the attempt deadline, if the item has one
+    IF step's handler is inline, as for a Script Step: run it and record any result it
+        reports in this transaction
+    IF item is still ACTIVE: schedule the attempt deadline, if the item has one
     IF step is a nested flow: START_CHILD_FLOW(step, item)
 
 ON_DISPATCH_WAKEUP(step):
     IF flow is missing, terminal, or deactivated, or step is not ACTIVE: RETURN
-    IF due pending work has capacity but cannot dispatch locally:
-        ask the scheduler to retry this delivery
-    ELSE: start eligible pending work and invoke it after commit
+    IF START_STEP_WORK(step) is HELD: ask the scheduler to retry this delivery
 ```
 
-Handlers add the Step's meta Attributes to its inputs. A synchronous handler completes the Work Item with its response. Agent and async HTTP handlers send a callback URL carrying the attempt's secret, and the item waits for that callback or its deadline. A Script Step's outcome also updates its health.
+Handlers add the Step's meta Attributes to its inputs. A synchronous handler completes the Work Item with its response. Agent and async HTTP handlers send a callback URL carrying the attempt's secret, and the item waits for that callback or its deadline. Outputs with no JSON form count as a failure. After commit, each node counts a Script Step's runs and failures in memory, halving both counts at 20 runs. The Step is unhealthy while it has at least 10 counted runs and more than 20% of them failed. The node records that health as soon as a run changes it, and the server's periodic health refresh records it again with the latest counts. A restarted node starts counting again. This health is informational, so a Script Step keeps running and can recover.
+
+Health belongs to the registered definition of a Step. Registering or replacing a Step resets its health on every node to that of a new Step, and starts Script counts over. The catalog keeps the sequence of each Step's latest registration in `revisions`, so a health report commits only while the definition it describes is registered. Flows keep running the definitions their plans captured, and health observed while running an earlier definition is dropped.
 
 A retryable handler error calls `RETRY_WORK`, or `RETRY_COMPENSATION` for a compensator. A stale settlement is ignored. Every other handler error is permanent, and calls `FAIL_WORK` or `SETTLE_COMPENSATION`.
 
@@ -494,7 +504,7 @@ A retryable handler error calls `RETRY_WORK`, or `RETRY_COMPENSATION` for a comp
 
 Sources: [callback.go](../engine/pkg/step/builtins/callback.go), [webhooks.go](../engine/cmd/argyll/internal/server/webhooks.go).
 
-A callback names its Flow, Step, and work token, and its secret must match a hash recorded for the same phase, invocation or compensation. Any earlier attempt in that phase can still settle the item. The engine rejects a callback that names an unknown Flow, execution, Work Item, or secret.
+A callback names its Flow, Step, and work token, and its secret must match a hash recorded for the same phase, invocation or compensation. Any earlier attempt in that phase can still complete or permanently fail the item, while a retryable failure counts only for the attempt in progress. The engine rejects a callback that names an unknown Flow, execution, Work Item, or secret.
 
 An invocation callback reports outputs, which complete the item, or a problem, which retries the item when it is retryable and fails it otherwise. Agent callbacks also report usage. A compensation callback completes the compensation, or fails it with the reported problem.
 
@@ -504,24 +514,31 @@ The engine rejects a reported success if the item failed or its result was disca
 
 Sources: [work-stop.go](../engine/internal/engine/work-stop.go), [step-stop.go](../engine/internal/engine/step-stop.go), [work-memo.go](../engine/internal/engine/work-memo.go).
 
-Every settlement validates its work transition. The engine counts reported usage once per attempt, including failed attempts.
+Every settlement validates its work transition. The engine counts usage reported by an attempt in progress, including failed attempts. A late result can still settle the item after its attempt ends, and the usage it reports is left out.
 
 ```text
-COMPLETE_WORK(step, token, outputs, usage):
+COMPLETE_WORK(step, token, attempt, outputs, usage):
+    counted := COUNTED_USAGE(step, token, attempt, usage)
+    EMIT work_succeeded(token, outputs, counted)
+    IF outputs have no JSON form: FAIL_WORK with the encoding error and RETURN
+        // The event is not recorded
     record outputs for memoization
-    EMIT work_succeeded(token, outputs, usage)
     SETTLE_STEP(step)
 
-FAIL_WORK(step, token, error, usage):
-    EMIT work_failed(token, error, usage)
+FAIL_WORK(step, token, attempt, error, usage):
+    counted := COUNTED_USAGE(step, token, attempt, usage)
+    EMIT work_failed(token, error, counted)
     SETTLE_STEP(step)
 
-RETRY_WORK(step, token, error, usage):
+COUNTED_USAGE(step, token, attempt, usage):
+    RETURN usage IF item is ACTIVE and attempt is its current attempt, otherwise none
+
+RETRY_WORK(step, token, attempt, error, usage):
+    IF attempt is not the item's current attempt: RETURN as a duplicate
     EMIT work_not_completed(token, error, usage)
     IF flow is terminal: MAYBE_DEACTIVATE() and RETURN
     IF step is not ACTIVE: FAIL_ABANDONED_WORK(), COMPENSATE_FLOW(), and RETURN
     SCHEDULE_RETRY(step, token)
-    CONTINUE_STEP_WORK(step)
     SETTLE_STEP(step)
 
 SETTLE_STEP(step):
@@ -554,8 +571,8 @@ COLLECT_STEP_OUTPUTS(step):
     exclude discarded results
     no SUCCEEDED items:   RETURN no outputs
     step has one item:    raw := its outputs
-    step has several:     raw[name] := array of objects, each holding one SUCCEEDED item's
-                          output and its for_each argument values
+    step has several:     raw[name] := array of objects in work token order, each holding one
+                          SUCCEEDED item's output and its for_each argument values
     map declared outputs from raw, omitting absent outputs and failed mappings
 ```
 
@@ -565,13 +582,13 @@ An active item can succeed after its Step or Flow ends. The engine records the r
 
 ### Memoization
 
-Memoization applies to Steps with `memoized` handling. A memoized result is the pending `memo_expired` task for a key made of the Step hash and input hash, plus a hash of the declared Schemas for an Agent Step. The task carries the raw outputs, and `MEMO_LOOKUP` reads it inside the current transaction. The first recorded success wins, because the commit is checked against the task the transaction read. Its delivery at the memo TTL removes it. The TTL is the Step's `work_config.memo_ttl`, defaulted from the engine's `MEMO_TTL`.
+Memoization applies to Steps with `memoized` handling. A memoized result is the pending `memo_expired` task for a key made of the Step hash and a hash of the item's inputs and declared metadata inputs. An Agent Step adds its declared Schemas. A Flow Step adds its saved child plan, with every nested plan and captured Feed value, and the metadata inputs Steps in that plan declare, each with the value its own Flow carries. Work that declares `flow_id` or `work_token` therefore never shares a result, while the callback address an attempt receives in `webhook_url` stays out of the key. The task carries the raw outputs, and `MEMO_LOOKUP` reads it inside the current transaction. The first recorded success wins, because the commit is checked against the task the transaction read. Its delivery at the memo TTL removes it. The TTL is the Step's `work_config.memo_ttl`, defaulted from the engine's `MEMO_TTL`.
 
 ## Retries, deadlines, and scheduled tasks
 
 Sources: [retry.go](../engine/pkg/policy/retry.go), [work-continue.go](../engine/internal/engine/work-continue.go), [work-deadline.go](../engine/internal/engine/work-deadline.go), [schedule-event.go](../engine/internal/engine/schedule-event.go).
 
-A Step's nonzero retry settings override the engine defaults. Negative `max_retries` retries without limit. The delay is `init_backoff` when fixed, `init_backoff * (retryCount + 1)` when linear, and `init_backoff * 2 ^ retryCount` when exponential, capped at `max_backoff`. An unknown backoff type uses the fixed delay. Invocation and compensation share these settings and the item's `retryCount`.
+A Step's nonzero retry settings override the engine defaults. Negative `max_retries` retries without limit. The delay is `init_backoff` when fixed, `init_backoff * (retryCount + 1)` when linear, and `init_backoff * 2 ^ retryCount` when exponential, capped at `max_backoff`. An unknown backoff type uses the fixed delay. Invocation and compensation share these settings and the item's `retryCount`. Registration and engine startup reject a timeout, backoff, or memo TTL above 100 years.
 
 ```text
 SCHEDULE_RETRY(step, token):
@@ -582,13 +599,9 @@ SCHEDULE_RETRY(step, token):
         EMIT work_failed(token, last error)
 
 ON_RETRY_WAKEUP(step, token):
-    IF flow is missing or terminal, step is not ACTIVE, or item is missing: RETURN
-    IF item is PENDING or NOT_COMPLETED and cannot dispatch locally:
-        ask the scheduler to retry this delivery
-    IF item is not PENDING: RETURN
+    IF flow is missing or terminal, step is not ACTIVE, or item is not PENDING: RETURN
     IF nextRetryAt > tx.now: re-arm at nextRetryAt and RETURN
-    IF parallelism is exhausted: RETURN
-    use the memoized outputs, or START_WORK_ITEM and invoke it after commit
+    IF START_STEP_WORK(step) is HELD: ask the scheduler to retry this delivery
 
 ON_WORK_DEADLINE(step, token):
     IF the item has no deadline: RETURN
@@ -615,6 +628,7 @@ Sources: [flow-start.go](../engine/internal/engine/flow-start.go), [flow-stop.go
 START_CHILD_FLOW(step, item):
     childID := deterministic ID from the parent flow ID, step ID, and work token
     childPlan := the precomputed child plan with each work input as a one-value init
+    IF childPlan lacks a required input: FAIL_WORK(item, the missing inputs) and RETURN
     BEGIN_PLAN(childID, childPlan, inherited metadata plus the parent flow, step, and token)
 
 COMPLETE_PARENT_WORK(child):
@@ -634,7 +648,7 @@ REPORT_USAGE(item, usage):
 
 Parent work start and child creation commit together, as do child outcome and parent settlement. The child Flow controls when its parent item completes.
 
-Usage rolls up level by level, since a Flow Step's Work Item already holds its child's total. A settlement that carries usage in a terminal Flow, and a child settling a parent item, also report upward, so usage that arrives after a child's outcome still reaches every ancestor.
+Usage rolls up level by level, since a Flow Step's Work Item already holds its child's total. A settlement that carries usage in a terminal Flow, and a child settling a parent item, also report upward, so usage that arrives after a child's outcome still reaches every ancestor. Each Step or Flow total adds its Work Items' usage in sorted order, so the order they report in never changes it. A recorded total stops at the largest finite number.
 
 A Flow Step's reported health describes the dependencies its current catalog preview would use, leaving out Steps behind a closed gate. Dispatch uses the saved child plan, whose Space and Feed snapshots may differ from the preview, and each handler in that plan checks local availability when its work is due.
 
@@ -658,8 +672,23 @@ CHECK_TERMINAL():
                 output of a goal excluded as satisfied)
             MAYBE_DEACTIVATE()
     ELSE IF FLOW_FAILED():
-        EMIT flow_failed(a failed step's reason, or a generic one)
+        EMIT flow_failed(FAILURE_REASON())
+        FOR each PENDING step: EMIT step_skipped("flow failed")
         MAYBE_DEACTIVATE()
+
+FAILURE_REASON():
+    step := in the last goal set to have a goal fail, the first goal that failed
+    IF no goal FAILED: RETURN "flow failed"
+    REPEAT:
+        IF step did not fail for an unavailable required input: RETURN step and its error
+        FOR each unsatisfiable required input of step:
+            ALL:   blocker := first terminal provider that did not succeed
+                       or did not supply a value
+            other: blocker := last terminal provider
+            IF there is no such provider: RETURN step and its error
+        blocker := earliest blocker found, by completion.Seq
+        IF blocker is not FAILED: RETURN step and its error
+        step := blocker
 
 MAYBE_DEACTIVATE():
     IF flow is not terminal or already deactivated: RETURN
@@ -678,7 +707,9 @@ MAYBE_DEACTIVATE():
     FOR each child flow: MAYBE_DEACTIVATE(child)
 ```
 
-A terminal Flow has an outcome. A Flow deactivates once all work and compensation have settled and any parent has released it from rollback. A successful child therefore stays retained until its parent deactivates or settles its item.
+A failed Flow reports the failure that ended its last chance to succeed. A Step that only lost a required input passes the blame to the provider that failed. When that provider completed or was skipped without supplying the input, the Step itself is reported. So is a Step that failed with an error of its own.
+
+A terminal Flow has an outcome. A Flow deactivates once all work and compensation have settled and any parent has released it from rollback. A successful child therefore stays retained until its parent deactivates or settles its item. Each Flow rolls back only its own Steps, so a parent that fails later leaves a completed child's retained work in effect.
 
 ## Feeds
 
@@ -759,10 +790,8 @@ USED_PROVIDERS(step):
     IF step never started and its predicate did not skip it: RETURN none
     evaluate each required and optional input as of the step's start, or its completion
         when skipped, using only values and outcomes up to that sequence:
-            collect:NONE satisfied by absence: every planned provider
-            collect:NONE otherwise:            producers of the values that ruled it out
-            a fallback:                        none
-            otherwise:                         producers of the values RESOLVE_VALUE used
+            a fallback: none
+            otherwise:  producers of the values RESOLVE_VALUE used
 
 COMPENSATE_FLOW():
     IF any item is COMP_PENDING or COMPENSATING: RETURN

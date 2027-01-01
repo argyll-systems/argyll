@@ -31,8 +31,6 @@ type (
 		retryCalls    int
 		failCalls     int
 		cause         error
-		healthStatus  api.HealthStatus
-		healthError   error
 		healthCalls   int
 	}
 )
@@ -142,6 +140,10 @@ func (r *testRuntime) StepID() api.StepID {
 	return r.stepID
 }
 
+func (*testRuntime) Attempt() int {
+	return 0
+}
+
 func (r *testRuntime) Metadata() api.Metadata {
 	return r.meta
 }
@@ -173,9 +175,7 @@ func (r *testRuntime) FailWork(_ api.Token, cause error) error {
 	return nil
 }
 
-func (r *testRuntime) UpdateHealth(status api.HealthStatus, cause error) error {
-	r.healthStatus = status
-	r.healthError = cause
+func (r *testRuntime) UpdateHealth(api.HealthStatus, error) error {
 	r.healthCalls++
 	return nil
 }

@@ -67,6 +67,14 @@ func TestAgentStepValidate(t *testing.T) {
 			err: api.ErrAgentNegativeTimeout,
 		},
 		{
+			name: "timeout too long",
+			cfg: withAgent(func(c api.AgentConfig) api.AgentConfig {
+				c.Timeout = api.MaxDuration + 1
+				return c
+			}),
+			err: api.ErrDurationTooLong,
+		},
+		{
 			name: "empty server",
 			cfg: withAgent(func(c api.AgentConfig) api.AgentConfig {
 				c.MCP = []api.MCPServer{{}}

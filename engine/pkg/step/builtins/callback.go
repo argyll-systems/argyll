@@ -15,9 +15,9 @@ type (
 	// CallbackEngine records the outcomes that Step callbacks report
 	CallbackEngine interface {
 		GetFlowState(api.FlowID) (api.FlowState, error)
-		CompleteWork(api.FlowStep, api.Token, api.Args, api.Usage) error
-		RetryWork(api.FlowStep, api.Token, error, api.Usage) error
-		FailWork(api.FlowStep, api.Token, error, api.Usage) error
+		CompleteWork(api.FlowStep, api.Attempt, api.Args, api.Usage) error
+		RetryWork(api.FlowStep, api.Attempt, error, api.Usage) error
+		FailWork(api.FlowStep, api.Attempt, error, api.Usage) error
 		CompleteCompensation(api.FlowStep, api.Token) error
 		FailCompensation(fs api.FlowStep, tkn api.Token, errMsg string) error
 	}
@@ -54,10 +54,14 @@ func Callback(eng CallbackEngine, req *CallbackRequest) error {
 	if err != nil {
 		return err
 	}
+	number := findCallback(&work, api.CallbackHash(req.Action, req.Secret))
+	if number < 0 {
+		return fmt.Errorf("%w: %s", ErrCallbackSecret, req.Token)
+	}
 	if req.Action == api.ActionCompensate {
 		return compensateCallback(eng, req, work.Status)
 	}
-	err = invokeCallback(eng, req)
+	err = invokeCallback(eng, req, number)
 	if err != nil && !errors.Is(err, api.ErrInvalidWorkTransition) {
 		return err
 	}
@@ -78,26 +82,29 @@ func lookupWork(eng CallbackEngine, req *CallbackRequest) (api.WorkState, error)
 	if !ok {
 		return api.WorkState{}, fmt.Errorf("%w: %s", api.ErrWorkItemNotFound, req.Token)
 	}
-	if !hasCallbackHash(&work, api.CallbackHash(req.Action, req.Secret)) {
-		return api.WorkState{}, fmt.Errorf("%w: %s", ErrCallbackSecret, req.Token)
-	}
 	return work, nil
 }
 
-func hasCallbackHash(work *api.WorkState, hash string) bool {
-	return slices.ContainsFunc(work.Callbacks, func(h string) bool {
+// findCallback returns a hash's index, or -1 when absent. Each invocation attempt adds one hash, so
+// an invocation hash's index is its attempt number
+func findCallback(work *api.WorkState, hash string) int {
+	return slices.IndexFunc(work.Callbacks, func(h string) bool {
 		return subtle.ConstantTimeCompare([]byte(h), []byte(hash)) == 1
 	})
 }
 
-func invokeCallback(eng CallbackEngine, req *CallbackRequest) error {
+func invokeCallback(eng CallbackEngine, req *CallbackRequest, number int) error {
+	attempt := api.Attempt{
+		Token:  req.Token,
+		Number: number,
+	}
 	switch {
 	case req.Problem == nil:
-		return eng.CompleteWork(req.FlowStep, req.Token, req.Outputs, req.Usage)
+		return eng.CompleteWork(req.FlowStep, attempt, req.Outputs, req.Usage)
 	case policy.RetryableHTTPStatus(req.Problem.Status):
-		return eng.RetryWork(req.FlowStep, req.Token, req.Problem, req.Usage)
+		return eng.RetryWork(req.FlowStep, attempt, req.Problem, req.Usage)
 	default:
-		return eng.FailWork(req.FlowStep, req.Token, req.Problem, req.Usage)
+		return eng.FailWork(req.FlowStep, attempt, req.Problem, req.Usage)
 	}
 }
 

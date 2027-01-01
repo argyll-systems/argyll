@@ -13,6 +13,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
+	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
 
 // inliner replaces the internal references of one Schema document with the Schemas they name.
@@ -140,7 +141,7 @@ func pointerStep(node any, part string) (any, bool) {
 }
 
 // inputValueSchema describes the value a Step receives: an array of the Attribute's Schema for
-// collect all or some, and the Schema itself otherwise, including each for_each item
+// collect all, some, or any, and the Schema itself otherwise, including each for_each item
 func inputValueSchema(st *api.Step, name api.Name, schemas api.Schemas) (any, error) {
 	attr := st.Attributes[name]
 	s, ok := schemas[name]
@@ -151,9 +152,7 @@ func inputValueSchema(st *api.Step, name api.Name, schemas api.Schemas) (any, er
 	if err != nil {
 		return nil, err
 	}
-	collect := attr.Collect()
-	if attr.IsConsumer() && !attr.ForEach() &&
-		(collect == api.InputCollectAll || collect == api.InputCollectSome) {
+	if attr.IsConsumer() && !attr.ForEach() && policy.CollectsList(attr.Collect()) {
 		return map[string]any{"type": "array", "items": res}, nil
 	}
 	return res, nil

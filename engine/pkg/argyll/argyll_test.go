@@ -2,6 +2,7 @@ package argyll_test
 
 import (
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/argyll"
+	"github.com/argyll-systems/argyll/engine/pkg/config"
 	"github.com/argyll-systems/argyll/engine/pkg/step"
 	"github.com/argyll-systems/argyll/engine/pkg/step/builtins"
 )
@@ -24,6 +26,8 @@ type compensateCall struct {
 
 const (
 	localStepType api.StepType = "local"
+
+	scriptRuns = 10
 
 	compensationWait = 5 * time.Second
 	compensationPoll = 10 * time.Millisecond
@@ -59,6 +63,127 @@ func TestEmbeddedFlow(t *testing.T) {
 	fl, err := eng.GetFlowState("embedded-flow")
 	assert.NoError(t, err)
 	assert.Equal(t, api.FlowID("embedded-flow"), fl.ID)
+}
+
+func TestEmbeddedScriptHealth(t *testing.T) {
+	eng := newTestEngine(t, argyll.Options{})
+	assert.NoError(t, eng.Start())
+	assert.NoError(t, eng.RegisterStep(&api.Step{
+		ID:   "script-step",
+		Name: "Script Step",
+		Type: api.StepTypeScript,
+		Script: &api.ScriptConfig{
+			Language: api.ScriptLangLua,
+			Source:   `error("declined")`,
+		},
+	}))
+
+	for i := range scriptRuns {
+		h, err := eng.GetStepHealth("script-step")
+		assert.NoError(t, err)
+		assert.Equal(t, api.HealthHealthy, h.Status)
+		assert.NoError(t, eng.StartFlow(api.CreateFlowRequest{
+			ID:    api.FlowID(fmt.Sprintf("flow-%d", i)),
+			Goals: api.Goals{Steps: []api.StepID{"script-step"}},
+		}))
+	}
+
+	h, err := eng.GetStepHealth("script-step")
+	assert.NoError(t, err)
+	assert.Equal(t, api.HealthUnhealthy, h.Status)
+}
+
+func TestEmbeddedHandlerHealth(t *testing.T) {
+	eng := newTestEngine(t, argyll.Options{
+		Handlers: step.Handlers{
+			localStepType: {
+				Invoke: func(rt step.Runtime, _ *api.Step, _ api.Args, tkn api.Token) error {
+					err := rt.UpdateHealth(api.HealthUnhealthy, errors.New("offline"))
+					if err != nil {
+						return err
+					}
+					return rt.CompleteWork(tkn, nil)
+				},
+			},
+		},
+	})
+	assert.NoError(t, eng.Start())
+	assert.NoError(t, eng.RegisterStep(&api.Step{
+		ID:   "local-step",
+		Name: "Local Step",
+		Type: localStepType,
+	}))
+	assert.NoError(t, eng.StartFlow(api.CreateFlowRequest{
+		ID:    "local-flow",
+		Goals: api.Goals{Steps: []api.StepID{"local-step"}},
+	}))
+
+	assert.Eventually(t, func() bool {
+		h, err := eng.GetStepHealth("local-step")
+		return err == nil && h.Status == api.HealthUnhealthy
+	}, compensationWait, compensationPoll)
+
+	assert.NoError(t, eng.UpdateStepHealth("local-step", api.HealthHealthy, ""))
+	h, err := eng.GetStepHealth("local-step")
+	assert.NoError(t, err)
+	assert.Equal(t, api.HealthHealthy, h.Status)
+}
+
+// TestDeferredInline tests that an Inline handler that leaves its work open runs once per attempt,
+// each bounded by a deadline
+func TestDeferredInline(t *testing.T) {
+	cfg := config.NewDefaultConfig()
+	cfg.StepTimeout = 50
+	calls := make(chan api.Attempt, 8)
+	eng := newTestEngine(t, argyll.Options{
+		Config: cfg,
+		Handlers: step.Handlers{
+			localStepType: {
+				Inline: true,
+				Invoke: func(rt step.Runtime, _ *api.Step, _ api.Args, tkn api.Token) error {
+					calls <- api.Attempt{
+						Token:  tkn,
+						Number: rt.Attempt(),
+					}
+					return nil
+				},
+			},
+		},
+	})
+	assert.NoError(t, eng.Start())
+	assert.NoError(t, eng.RegisterStep(&api.Step{
+		ID:   "local-step",
+		Name: "Local Step",
+		Type: localStepType,
+		WorkConfig: &api.WorkConfig{
+			MaxRetries:  1,
+			InitBackoff: 1,
+			MaxBackoff:  1,
+		},
+	}))
+	fs := api.FlowStep{
+		FlowID: "deferred",
+		StepID: "local-step",
+	}
+	assert.NoError(t, eng.StartFlow(api.CreateFlowRequest{
+		ID:    fs.FlowID,
+		Goals: api.Goals{Steps: []api.StepID{fs.StepID}},
+	}))
+
+	var last api.Attempt
+	for number := range 2 {
+		select {
+		case last = <-calls:
+			assert.Equal(t, number, last.Number)
+		case <-time.After(compensationWait):
+			t.Fatal("handler was never executed")
+		}
+	}
+	assert.NoError(t, eng.CompleteWork(fs, last, nil, nil))
+	fl, err := eng.GetFlowState(fs.FlowID)
+	assert.NoError(t, err)
+	assert.Equal(t, api.FlowCompleted, fl.Status)
+	assert.Empty(t, calls)
 }
 
 func TestEmbeddedFlowUnknownGoal(t *testing.T) {

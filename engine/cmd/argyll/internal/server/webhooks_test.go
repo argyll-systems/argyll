@@ -101,7 +101,8 @@ func TestCallbackRejectsLateSuccess(t *testing.T) {
 		t.Run(string(tc.action), func(t *testing.T) {
 			withTestServerEnv(t, func(env *testServerEnv) {
 				fs, tkn := seedActiveWebhook(t, env, tc.stepType)
-				assert.NoError(t, env.Engine.FailWork(fs, tkn, assert.AnError, nil))
+				attempt := api.Attempt{Token: tkn}
+				assert.NoError(t, env.Engine.FailWork(fs, attempt, assert.AnError, nil))
 				path := api.CallbackPath(fs, tkn, tc.action, helpers.CallbackSecret)
 				w := postCallback(env, path, bytes.NewBufferString(tc.body))
 
@@ -216,11 +217,12 @@ func TestCallbackOrder(t *testing.T) {
 			ex := fl.Executions[goal.ID]
 			assert.Len(t, ex.WorkItems, 1)
 			for token := range ex.WorkItems {
+				attempt := api.Attempt{Token: token}
 				if tt.before {
 					assert.EqualValues(t, tt.total, ex.Inputs["amount"])
-					assert.NoError(t, e.Engine.CompleteWork(fs, token, nil, nil))
+					assert.NoError(t, e.Engine.CompleteWork(fs, attempt, nil, nil))
 				} else {
-					assert.NoError(t, e.Engine.FailWork(fs, token, assert.AnError, nil))
+					assert.NoError(t, e.Engine.FailWork(fs, attempt, assert.AnError, nil))
 				}
 			}
 			assert.Equal(t, tt.want, post())
@@ -269,7 +271,8 @@ func TestCallbackSiblingFailure(t *testing.T) {
 		}
 		for token, work := range fl.Executions[st.ID].WorkItems {
 			if work.Status == api.WorkActive {
-				assert.NoError(t, env.Engine.FailWork(fs, token, assert.AnError, nil))
+				attempt := api.Attempt{Token: token}
+				assert.NoError(t, env.Engine.FailWork(fs, attempt, assert.AnError, nil))
 			}
 		}
 		fl, err = env.Engine.GetFlowState("parallel")

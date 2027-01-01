@@ -131,8 +131,9 @@ func TestLateSuccessCompensates(t *testing.T) {
 			FlowID: fl.ID,
 			StepID: st.ID,
 		}
-		assert.NoError(t, env.Engine.FailWork(fs, failed, errors.New("failed"), nil))
-		assert.NoError(t, env.Engine.CompleteWork(fs, late, api.Args{}, nil))
+		attempt := api.Attempt{Token: failed}
+		assert.NoError(t, env.Engine.FailWork(fs, attempt, errors.New("failed"), nil))
+		assert.NoError(t, env.Engine.CompleteWork(fs, api.Attempt{Token: late}, api.Args{}, nil))
 		fl, err = env.Engine.GetFlowState(fl.ID)
 		assert.NoError(t, err)
 		assert.Equal(t, api.FlowFailed, fl.Status)
@@ -687,8 +688,10 @@ func TestCompRetryNoop(t *testing.T) {
 		})
 		assert.NoError(t, env.Engine.CompleteCompensation(fs, tkn))
 
-		assert.NoError(t, env.Engine.NotCompleteCompensation(fs, "missing", "missing"))
-		assert.NoError(t, env.Engine.NotCompleteCompensation(fs, tkn, "already terminal"))
+		for _, missed := range []api.Token{"missing", tkn} {
+			attempt := api.Attempt{Token: missed}
+			assert.NoError(t, env.Engine.NotCompleteCompensation(fs, attempt, "too late"))
+		}
 
 		fl, err := env.Engine.GetFlowState(id)
 		assert.NoError(t, err)
@@ -714,6 +717,8 @@ func TestCompRetryDeferredUntilPeerRecovers(t *testing.T) {
 		}()
 
 		st := newCompensatingStep("comp-deferred-recovery-step")
+		assert.NoError(t, env.Engine.RegisterStep(st))
+		st = mustStep(env, st.ID)
 		compensated := make(chan struct{}, 1)
 		env.MockClient.SetCompensate(
 			st.ID, func(*api.Step, api.Args, api.Metadata) error {
@@ -1382,8 +1387,8 @@ func TestFlowCompensation(t *testing.T) {
 				FlowID: id,
 				StepID: winner.ID,
 			}
-			assert.NoError(t,
-				env.Engine.CompleteWork(fs, firstToken(&fl, winner.ID), api.Args{"one": "a"}, nil))
+			attempt := api.Attempt{Token: firstToken(&fl, winner.ID)}
+			assert.NoError(t, env.Engine.CompleteWork(fs, attempt, api.Args{"one": "a"}, nil))
 			assert.NoError(t, env.Engine.Stop())
 
 			eng, err := env.NewEngineInstance()
@@ -1396,10 +1401,11 @@ func TestFlowCompensation(t *testing.T) {
 			assert.Greater(t,
 				fl.Executions[goal.ID].Start.Seq, fl.Executions[winner.ID].Completion.Seq)
 			fs.StepID = goal.ID
-			assert.NoError(t, eng.CompleteWork(fs, firstToken(&fl, goal.ID), nil, nil))
+			attempt.Token = firstToken(&fl, goal.ID)
+			assert.NoError(t, eng.CompleteWork(fs, attempt, nil, nil))
 			fs.StepID = loser.ID
-			assert.NoError(t,
-				eng.CompleteWork(fs, firstToken(&fl, loser.ID), api.Args{"one": "b"}, nil))
+			attempt.Token = firstToken(&fl, loser.ID)
+			assert.NoError(t, eng.CompleteWork(fs, attempt, api.Args{"one": "b"}, nil))
 			fl = helpers.WaitForFlowState(t, eng, helpers.FlowStateQuery{
 				FlowID:  id,
 				Timeout: wait.DefaultTimeout,

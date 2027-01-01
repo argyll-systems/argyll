@@ -286,9 +286,10 @@ func workSucceeded(fl api.FlowState, ev *timebox.Event, data api.WorkSucceededEv
 	if len(item.Callbacks) > 0 {
 		item.Discarded = policy.DiscardCallback(fl.Plan.Steps[data.StepID], fl.Status, ex.Status)
 	}
-	item = item.
+	item = cancelRetry(item).
 		SetStatus(api.WorkSucceeded).
 		SetCompletedAt(ev.Timestamp).
+		SetError("").
 		SetOutputs(data.Outputs).
 		AddUsage(data.Usage)
 
@@ -304,7 +305,7 @@ func workFailed(fl api.FlowState, ev *timebox.Event, data api.WorkFailedEvent) a
 		return fl
 	}
 
-	item = item.
+	item = cancelRetry(item).
 		SetStatus(api.WorkFailed).
 		SetCompletedAt(ev.Timestamp).
 		SetError(data.Error).
@@ -410,7 +411,10 @@ func compSucceeded(fl api.FlowState, ev *timebox.Event, data api.CompSucceededEv
 	if !ok {
 		return fl
 	}
-	item = item.SetStatus(api.WorkCompensated).SetCompletedAt(ev.Timestamp)
+	item = cancelRetry(item).
+		SetStatus(api.WorkCompensated).
+		SetCompletedAt(ev.Timestamp).
+		SetError("")
 	return fl.
 		SetExecution(data.StepID, ex.SetWorkItem(data.Token, item)).
 		SetLastUpdated(ev.Timestamp)
@@ -422,10 +426,21 @@ func compFailed(fl api.FlowState, ev *timebox.Event, data api.CompFailedEvent) a
 	if !ok {
 		return fl
 	}
-	item = item.SetStatus(api.WorkCompFailed).SetCompletedAt(ev.Timestamp).SetError(data.Error)
+	item = cancelRetry(item).
+		SetStatus(api.WorkCompFailed).
+		SetCompletedAt(ev.Timestamp).
+		SetError(data.Error)
 	return fl.
 		SetExecution(data.StepID, ex.SetWorkItem(data.Token, item)).
 		SetLastUpdated(ev.Timestamp)
+}
+
+// cancelRetry withdraws a retry still waiting to start when its Work Item settles
+func cancelRetry(item api.WorkState) api.WorkState {
+	if item.NextRetryAt.IsZero() {
+		return item
+	}
+	return item.SetRetryCount(item.RetryCount - 1).SetNextRetryAt(time.Time{})
 }
 
 func asPosition(ev *timebox.Event) api.Position {

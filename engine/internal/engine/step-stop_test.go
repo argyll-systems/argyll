@@ -195,7 +195,8 @@ func TestMissingOutputOtherProvider(t *testing.T) {
 					api.FlowStep{
 						FlowID: fid,
 						StepID: other.ID,
-					}, tkn, api.Args{"inventory": "available"}, nil,
+					},
+					api.Attempt{Token: tkn}, api.Args{"inventory": "available"}, nil,
 				)
 				testify.NoError(t, err)
 			}

@@ -20,6 +20,7 @@ func TestCanDispatchLocally(t *testing.T) {
 		local  bool
 	}{
 		{name: "preview", kind: api.StepTypeFlow, health: api.HealthUnhealthy, local: true},
+		{name: "script", kind: api.StepTypeScript, health: api.HealthUnhealthy, local: true},
 		{name: "unknown", kind: api.StepTypeService, health: api.HealthUnknown, local: true},
 		{name: "unhealthy", kind: api.StepTypeService, health: api.HealthUnhealthy},
 	} {

@@ -299,9 +299,6 @@ func (b *builder) computeSatisfiable(reachable []*api.Step) {
 			if b.satisfiable.Contains(st.ID) {
 				continue
 			}
-			if len(b.blockedInputs(st)) > 0 {
-				continue
-			}
 			if !policy.RequiredInputsAvailable(st, b.available.Contains) || b.gateClosed(st) {
 				continue
 			}
@@ -342,10 +339,6 @@ func (b *builder) collectStep(sid api.StepID) {
 
 	st := b.candidates[sid]
 	if b.outputsAvailable(st) {
-		return
-	}
-	if blocked := b.blockedInputs(st); len(blocked) > 0 {
-		b.blocked[sid] = blocked
 		return
 	}
 
@@ -404,18 +397,6 @@ func (b *builder) gate(st *api.Step) policy.MatchGate {
 
 func (b *builder) gateClosed(st *api.Step) bool {
 	return policy.MatchAllowsStepSkip(b.gate(st).Status)
-}
-
-func (b *builder) blockedInputs(st *api.Step) []api.Name {
-	var blocked []api.Name
-	for name, attr := range st.Attributes {
-		hasValues := len(b.init[name]) > 0 || b.unknown.Contains(name)
-		if policy.InitBlocksRuntime(attr, hasValues) {
-			blocked = append(blocked, name)
-		}
-	}
-	slices.Sort(blocked)
-	return blocked
 }
 
 func (b *builder) markSatisfied(name api.Name) {
@@ -518,7 +499,7 @@ func (b *builder) inputSatisfied(name api.Name) bool {
 func (b *builder) missingRequired(st *api.Step) []api.Name {
 	var missing []api.Name
 	for name, attr := range st.Attributes {
-		if attr.IsRequired() && !b.available.Contains(name) {
+		if policy.RequiredInputMissing(attr) && !b.available.Contains(name) {
 			missing = append(missing, name)
 		}
 	}

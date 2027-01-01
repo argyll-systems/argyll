@@ -78,8 +78,8 @@ func TestArgExSchemasAccept(t *testing.T) {
 		"selector reshapes": typedPredicateStep(
 			"count", selectorAttr(`count * 2`), `count.x == 1`,
 		),
-		"collect none": typedPredicateStep(
-			"count", noneAttr(), `count.x == 1`,
+		"collect any": typedPredicateStep(
+			"count", collectAnyAttr(), `length(count) > 0 && count[0] > 1`,
 		),
 		"match value read": typedPredicateStep(
 			"count", matchAttr(`value > 1`), `true`,
@@ -143,6 +143,11 @@ func TestArgExSchemasReject(t *testing.T) {
 		},
 		"collected array": {
 			step: typedPredicateStep("count", collectAllAttr(), `count > 1`),
+			want: script.ErrArgExInput,
+			msg:  `count is number in the expression and array in the schema`,
+		},
+		"collected any": {
+			step: typedPredicateStep("count", collectAnyAttr(), `count > 1`),
 			want: script.ErrArgExInput,
 			msg:  `count is number in the expression and array in the schema`,
 		},
@@ -280,10 +285,10 @@ func forEachAttr() *api.AttributeSpec {
 	}
 }
 
-func noneAttr() *api.AttributeSpec {
+func collectAnyAttr() *api.AttributeSpec {
 	return &api.AttributeSpec{
-		Role:     api.RoleOptional,
-		Optional: &api.OptionalConfig{Collect: api.InputCollectNone},
+		Role:     api.RoleRequired,
+		Required: &api.RequiredConfig{Collect: api.InputCollectAny},
 	}
 }
 

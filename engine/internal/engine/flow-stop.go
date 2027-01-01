@@ -17,6 +17,7 @@ type parentWork struct {
 }
 
 var (
+	ErrFlowFailed            = errors.New("flow failed")
 	ErrFlowOutputMissing     = errors.New("flow output missing")
 	ErrPartialParentMetadata = errors.New("partial parent metadata")
 )
@@ -41,7 +42,7 @@ func (tx *flowTx) checkTerminal() error {
 		return tx.maybeDeactivate()
 	}
 	if tx.IsFlowFailed(&fl) {
-		errMsg := getFailureReason(&fl)
+		errMsg := tx.resolveFailureReason(&fl)
 		if err := events.Raise(tx.FlowAggregator, api.EventTypeFlowFailed,
 			api.FlowFailedEvent{
 				FlowID: tx.flowID,
@@ -50,7 +51,19 @@ func (tx *flowTx) checkTerminal() error {
 		); err != nil {
 			return err
 		}
-		return tx.maybeDeactivate()
+		return call.Perform(tx.skipUnstarted, tx.maybeDeactivate)
+	}
+	return nil
+}
+
+func (tx *flowTx) skipUnstarted() error {
+	for sid, ex := range tx.Value().Executions {
+		if !policy.StepPending(ex.Status) {
+			continue
+		}
+		if err := tx.skipPending(sid, ErrFlowFailed); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -226,6 +239,48 @@ func (tx *flowTx) settleChildWork(child api.FlowState, target *parentWork, usage
 	return tx.failWork(target.fs.StepID, target.token, errMsg, usage)
 }
 
+// resolveFailureReason follows the last Goal set to fail back to the failure that made it
+// impossible
+func (e *Engine) resolveFailureReason(fl *api.FlowState) string {
+	sid, ok := policy.FailedGoal(fl)
+	if !ok {
+		return ErrFlowFailed.Error()
+	}
+	for {
+		provider, ok := e.failedProvider(sid, fl)
+		if !ok {
+			return fmt.Sprintf("step %s failed: %s", sid, fl.Executions[sid].Error)
+		}
+		sid = provider
+	}
+}
+
+// failedProvider returns the provider whose failure first left one of a Step's required inputs
+// unsatisfiable
+func (e *Engine) failedProvider(sid api.StepID, fl *api.FlowState) (api.StepID, bool) {
+	if fl.Executions[sid].Error != ErrInputUnavailable.Error() {
+		return "", false
+	}
+	var first api.StepID
+	for name, attr := range fl.Plan.Steps[sid].Attributes {
+		if !attr.IsRequired() {
+			continue
+		}
+		if ok, err := e.inputSatisfiable(name, attr, fl); ok || err != nil {
+			continue
+		}
+		provider, ok := policy.BlockingProvider(fl, name, attr.Collect())
+		if !ok {
+			return "", false
+		}
+		done := fl.Executions[provider].Completion
+		if first == "" || done.Within(fl.Executions[first].Completion.Seq) {
+			first = provider
+		}
+	}
+	return first, policy.StepFailed(fl.Executions[first].Status)
+}
+
 // flowResult includes initial outputs of Goals excluded as already satisfied
 func flowResult(fl *api.FlowState) api.Args {
 	res := api.Args{}
@@ -238,15 +293,6 @@ func flowResult(fl *api.FlowState) api.Args {
 		}
 	}
 	return res
-}
-
-func getFailureReason(fl *api.FlowState) string {
-	for sid, ex := range fl.Executions {
-		if policy.StepFailed(ex.Status) {
-			return fmt.Sprintf("step %s failed: %s", sid, ex.Error)
-		}
-	}
-	return "flow failed"
 }
 
 func parentMeta(fl *api.FlowState, target *parentWork) (bool, error) {

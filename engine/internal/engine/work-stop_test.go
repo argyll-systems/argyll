@@ -143,7 +143,7 @@ func TestPendingRetryCanComplete(t *testing.T) {
 				FlowID: id,
 				StepID: st.ID,
 			},
-			tkn, api.Args{"output": "ok"}, nil,
+			api.Attempt{Token: tkn}, api.Args{"output": "ok"}, nil,
 		)
 		assert.NoError(t, err)
 
@@ -202,7 +202,7 @@ func TestPendingRetryCanFail(t *testing.T) {
 				FlowID: id,
 				StepID: st.ID,
 			},
-			tkn, errors.New("permanent"), nil,
+			api.Attempt{Token: tkn}, errors.New("permanent"), nil,
 		)
 		assert.NoError(t, err)
 
@@ -296,19 +296,21 @@ func TestLateResultsAfterFlowFails(t *testing.T) {
 
 		// One item fails permanently, which fails the Step and the Flow while the other is still
 		// awaiting its callback
-		assert.NoError(t, env.Engine.FailWork(fs, tokens[0], errors.New("permanent"), nil))
+		attempt := api.Attempt{Token: tokens[0]}
+		assert.NoError(t, env.Engine.FailWork(fs, attempt, errors.New("permanent"), nil))
 		fl, err = env.Engine.GetFlowState(id)
 		assert.NoError(t, err)
 		assert.Equal(t, api.FlowFailed, fl.Status)
 
 		assert.True(t, fl.DeactivatedAt.IsZero())
-		assert.NoError(t, env.Engine.RetryWork(fs, tokens[1], errors.New("not yet"), nil))
+		attempt.Token = tokens[1]
+		assert.NoError(t, env.Engine.RetryWork(fs, attempt, errors.New("not yet"), nil))
 		fl, err = env.Engine.GetFlowState(id)
 		assert.NoError(t, err)
 		late := fl.Executions[st.ID].WorkItems[tokens[1]]
 		assert.Equal(t, api.WorkFailed, late.Status)
 		assert.False(t, fl.DeactivatedAt.IsZero())
-		err = env.Engine.CompleteWork(fs, tokens[1], api.Args{}, nil)
+		err = env.Engine.CompleteWork(fs, attempt, api.Args{}, nil)
 		assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
 		assert.Equal(t, api.FlowFailed, fl.Status)
 	})
@@ -377,7 +379,7 @@ func TestSideEffectRunsOnceUnderConflict(t *testing.T) {
 
 		// Another writer wins the race, so the command body runs twice
 		env.ConflictOnNextAppend(id)
-		assert.NoError(t, env.Engine.CompleteWork(fs, first, api.Args{}, nil))
+		assert.NoError(t, env.Engine.CompleteWork(fs, api.Attempt{Token: first}, api.Args{}, nil))
 		assert.True(t, env.ConflictFired())
 
 		assert.Eventually(t, func() bool {

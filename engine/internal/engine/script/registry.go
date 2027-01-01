@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/argyll-systems/lru"
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -73,8 +75,9 @@ const (
 )
 
 var (
-	ErrInvalidScript = errors.New("invalid script")
-	ErrNotBoolean    = errors.New("must return boolean")
+	ErrInvalidScript  = errors.New("invalid script")
+	ErrNotBoolean     = errors.New("must return boolean")
+	ErrScriptPanicked = errors.New("script panicked")
 )
 
 var (
@@ -105,6 +108,13 @@ func NewRegistry() *Registry {
 			api.ScriptLangLua:    NewLuaEnv(),
 		},
 	}
+}
+
+// Evaluate runs compiled source in its Environment, returning a panic as an error
+func Evaluate(env Environment, c Compiled, st *api.Step, inputs api.Args) (any, error) {
+	return catchPanic(func() (any, error) {
+		return env.Evaluate(c, st, inputs)
+	})
 }
 
 // Bool returns a Predicate, Match, or Selector result as a Boolean
@@ -151,7 +161,8 @@ func (r *Registry) ValidateStep(st *api.Step) error {
 			return fmt.Errorf("%w: predicate", err)
 		}
 	}
-	for name, attr := range st.Attributes {
+	for _, name := range slices.Sorted(maps.Keys(st.Attributes)) {
+		attr := st.Attributes[name]
 		if _, err := r.Compile(MetricStep, attr.MetricSelector()); err != nil {
 			return fmt.Errorf("%w: attribute %q selector", err, name)
 		}
@@ -189,7 +200,9 @@ func (r *Registry) Compile(st *api.Step, cfg *api.ScriptConfig) (Compiled, error
 	if err != nil {
 		return nil, err
 	}
-	return env.Compile(st, cfg)
+	return catchPanic(func() (Compiled, error) {
+		return env.Compile(st, cfg)
+	})
 }
 
 // Evaluate compiles a script config and evaluates it with the given arguments
@@ -198,11 +211,11 @@ func (r *Registry) Evaluate(st *api.Step, cfg *api.ScriptConfig, args api.Args) 
 	if err != nil {
 		return nil, err
 	}
-	comp, err := env.Compile(st, cfg)
+	comp, err := r.Compile(st, cfg)
 	if err != nil {
 		return nil, err
 	}
-	return env.Evaluate(comp, st, args)
+	return Evaluate(env, comp, st, args)
 }
 
 // ValidatePredicate compiles a Predicate or matcher script and checks that it can return a Boolean
@@ -249,6 +262,21 @@ func newCompiler[T compiledValue](size int, build compileFunc[T]) *compiler[T] {
 		cache: lru.NewCache[T](size),
 		build: build,
 	}
+}
+
+func catchPanic[T any](fn func() (T, error)) (res T, err error) {
+	defer func() {
+		r := recover()
+		if r == nil {
+			return
+		}
+		if e, ok := r.(error); ok {
+			err = e
+			return
+		}
+		err = fmt.Errorf("%w: %v", ErrScriptPanicked, r)
+	}()
+	return fn()
 }
 
 func hashScript(st *api.Step, src string) string {

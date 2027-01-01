@@ -285,8 +285,10 @@ func TestAttemptsCountStarts(t *testing.T) {
 			FlowID: id,
 			StepID: st.ID,
 		}
-		assert.NoError(t, env.Engine.RetryWork(fs, active[0], errors.New("busy"), nil))
-		assert.NoError(t, env.Engine.FailWork(fs, active[1], errors.New("boom"), nil))
+		attempt := api.Attempt{Token: active[0]}
+		assert.NoError(t, env.Engine.RetryWork(fs, attempt, errors.New("busy"), nil))
+		attempt.Token = active[1]
+		assert.NoError(t, env.Engine.FailWork(fs, attempt, errors.New("boom"), nil))
 
 		fl, err = env.Engine.GetFlowState(id)
 		assert.NoError(t, err)

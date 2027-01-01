@@ -1,7 +1,7 @@
 package api
 
 import (
-	"maps"
+	"math"
 	"slices"
 	"time"
 
@@ -28,12 +28,13 @@ type (
 
 	// CatalogState contains the global Step catalog for the cluster
 	CatalogState struct {
-		LastUpdated time.Time      `json:"last_updated"`
-		Steps       Steps          `json:"steps"`
-		Spaces      Spaces         `json:"spaces"`
-		Feeds       Feeds          `json:"feeds"`
-		Attributes  AttributeGraph `json:"attributes"`
-		Schemas     Schemas        `json:"schemas"`
+		LastUpdated time.Time          `json:"last_updated"`
+		Steps       Steps              `json:"steps"`
+		Revisions   Map[StepID, int64] `json:"revisions"`
+		Spaces      Spaces             `json:"spaces"`
+		Feeds       Feeds              `json:"feeds"`
+		Attributes  AttributeGraph     `json:"attributes"`
+		Schemas     Schemas            `json:"schemas"`
 	}
 
 	// Spaces contains the defined Spaces and the Steps they select
@@ -210,6 +211,12 @@ func (c CatalogState) SetStep(id StepID, st *Step) CatalogState {
 	return c
 }
 
+// SetRevision returns a new CatalogState with the event sequence that defined the Step
+func (c CatalogState) SetRevision(id StepID, seq int64) CatalogState {
+	c.Revisions = c.Revisions.Set(id, seq)
+	return c
+}
+
 // DeleteStep returns a new CatalogState with the specified Step removed
 func (c CatalogState) DeleteStep(id StepID) CatalogState {
 	step, ok := c.Steps[id]
@@ -218,6 +225,7 @@ func (c CatalogState) DeleteStep(id StepID) CatalogState {
 	}
 
 	c.Steps = c.Steps.Delete(id)
+	c.Revisions = c.Revisions.Delete(id)
 	c.Attributes = c.Attributes.RemoveStep(step)
 	return c
 }
@@ -618,25 +626,42 @@ func (w WorkState) SetUsage(u Usage) WorkState {
 
 // AddUsage returns a new WorkState with an attempt's usage added to its own
 func (w WorkState) AddUsage(u Usage) WorkState {
-	w.Usage = w.Usage.Add(u)
+	if len(u) > 0 {
+		w.Usage = w.Usage.Add(u)
+	}
 	return w
 }
 
-// Add sums matching usage dimensions with the same arithmetic as Argyll Expressions
-func (u Usage) Add(other Usage) Usage {
-	if u == nil {
-		return other
-	}
-	if other == nil {
-		return u
-	}
-	res := maps.Clone(u)
-	for k, v := range other {
-		if sum, ok := argex.Add(res[k], v); ok {
-			res[k] = sum
-			continue
+// Add sums matching usage dimensions as Argyll Expressions would, up to the largest finite value
+func (u Usage) Add(others ...Usage) Usage {
+	values := map[string][]float64{}
+	for _, usage := range slices.Concat([]Usage{u}, others) {
+		for k, v := range usage {
+			values[k] = append(values[k], v)
 		}
-		res[k] += v
+	}
+	res := Usage{}
+	for k, vals := range values {
+		res[k] = sumValues(vals)
 	}
 	return res
+}
+
+// sumValues adds in sorted order, keeping the running sum near zero so only the total can overflow
+func sumValues(vals []float64) float64 {
+	slices.Sort(vals)
+	sum := 0.0
+	for len(vals) > 0 {
+		next := vals[0]
+		rest := vals[1:]
+		if sum < 0 {
+			last := len(vals) - 1
+			next = vals[last]
+			rest = vals[:last]
+		}
+		sum, _ = argex.Add(sum, next)
+		sum = min(max(sum, -math.MaxFloat64), math.MaxFloat64)
+		vals = rest
+	}
+	return sum
 }

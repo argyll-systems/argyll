@@ -23,6 +23,15 @@ func (m Metadata) Apply(other Metadata) Metadata {
 	return Apply(m, other)
 }
 
+// ForWork returns the metadata with the keys that identify a Work Item
+func (m Metadata) ForWork(fs FlowStep, tkn Token) Metadata {
+	return m.Apply(Metadata{
+		MetaFlowID:    fs.FlowID,
+		MetaStepID:    fs.StepID,
+		MetaWorkToken: tkn,
+	})
+}
+
 // GetString retrieves a value of any string type from the metadata as the requested string type,
 // returning false if it is missing, empty, or not a string
 func (m Metadata) GetString[T ~string](key string) (T, bool) {

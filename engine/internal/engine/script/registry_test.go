@@ -1,6 +1,7 @@
 package script_test
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,7 +12,10 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
-type registryTestEnv struct{}
+type (
+	compilePanicEnv struct{ registryTestEnv }
+	registryTestEnv struct{}
+)
 
 func TestRegistryCompilation(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
@@ -67,6 +71,27 @@ func TestRegistryEvaluate(t *testing.T) {
 		Source:   "work[",
 	}, args)
 	assert.Error(t, err)
+}
+
+func TestRegistryEvaluatePanic(t *testing.T) {
+	registry := script.NewRegistry()
+	_, err := registry.Evaluate(&api.Step{}, helpers.Lua("local t = {} t.t = t return t"), nil)
+	var original runtime.Error
+	assert.ErrorAs(t, err, &original)
+	res, err := registry.Evaluate(&api.Step{}, helpers.Lua("return {1}"), nil)
+	assert.NoError(t, err)
+	assert.Equal(t, []any{1}, res)
+}
+
+func TestRegistryCompilePanic(t *testing.T) {
+	registry := script.NewRegistry()
+	registry.Register("test", compilePanicEnv{})
+	cfg := &api.ScriptConfig{Language: "test"}
+
+	_, err := registry.Compile(&api.Step{}, cfg)
+	assert.ErrorIs(t, err, script.ErrScriptPanicked)
+	_, err = registry.Evaluate(&api.Step{}, cfg, nil)
+	assert.ErrorIs(t, err, script.ErrScriptPanicked)
 }
 
 func TestLuaCompilation(t *testing.T) {
@@ -367,6 +392,10 @@ func (registryTestEnv) Compile(*api.Step, *api.ScriptConfig) (script.Compiled, e
 
 func (registryTestEnv) Evaluate(script.Compiled, *api.Step, api.Args) (any, error) {
 	return true, nil
+}
+
+func (compilePanicEnv) Compile(*api.Step, *api.ScriptConfig) (script.Compiled, error) {
+	panic("compile")
 }
 
 func evalScript(

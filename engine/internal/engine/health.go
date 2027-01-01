@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -65,44 +64,43 @@ func MergeNodeHealth(cluster *api.ClusterState) map[api.StepID]api.HealthState {
 	return res
 }
 
-// RefreshStepHealth records externally probed Step health, derives script and Flow Step health from
-// it, and persists whatever the engine can determine
-func (e *Engine) RefreshStepHealth(probed map[api.StepID]api.HealthState) error {
-	cat, err := e.GetCatalogState()
-	if err != nil {
-		return err
-	}
+// RefreshStepHealth records the health of Steps probed from the given catalog, derives script and
+// Flow Step health from it, and persists whatever the engine can determine
+func (e *Engine) RefreshStepHealth(
+	from *api.CatalogState, probed map[api.StepID]api.HealthState,
+) error {
+	return e.settleHealth(func(tx *catalogTx) (bool, error) {
+		cat := tx.ag.Value()
+		health := make(map[api.StepID]api.HealthState, len(cat.Steps))
+		for sid, h := range probed {
+			if from.Revisions[sid] == cat.Revisions[sid] {
+				health[sid] = h
+			}
+		}
+		for sid, st := range cat.Steps {
+			if st.Type == api.StepTypeScript {
+				health[sid] = tx.scriptHealth(sid, cat.Revisions[sid])
+			}
+		}
 
-	health := make(map[api.StepID]api.HealthState, len(cat.Steps))
-	maps.Copy(health, probed)
-
-	var errs []error
-	for sid, st := range cat.Steps {
-		if st.Type != api.StepTypeScript {
-			continue
+		changed := false
+		resolved := tx.ResolveHealth(tx.Matcher, &cat, health)
+		for sid, st := range cat.Steps {
+			h, ok := health[sid]
+			if st.Type == api.StepTypeFlow {
+				h, ok = resolved[sid]
+			}
+			if !ok {
+				continue
+			}
+			set, err := tx.setStepHealth(tx.LocalNodeID(), sid, h)
+			if err != nil {
+				return false, err
+			}
+			changed = changed || set
 		}
-		h, err := e.StepHealth(st)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		health[sid] = h
-	}
-
-	resolved := e.ResolveHealth(e.Matcher, &cat, health)
-	for sid, st := range cat.Steps {
-		h, ok := health[sid]
-		if st.Type == api.StepTypeFlow {
-			h, ok = resolved[sid]
-		}
-		if !ok {
-			continue
-		}
-		if err := e.UpdateStepHealth(sid, h.Status, h.Error); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	return errors.Join(errs...)
+		return changed, nil
+	})
 }
 
 // GetStepHealth resolves cluster-wide health for a single registered Step
@@ -128,12 +126,15 @@ func (e *Engine) GetStepHealth(sid api.StepID) (api.HealthState, error) {
 // service availability and script errors
 func (e *Engine) UpdateStepHealth(sid api.StepID, health api.HealthStatus, errMsg string) error {
 	return e.engStore.Transact(func(t *timebox.Transaction) error {
-		return updateStepHealth(
-			storeTx{
-				Engine:      e,
-				Transaction: t,
-			}, sid, health, errMsg,
-		)
+		tx := storeTx{
+			Engine:      e,
+			Transaction: t,
+		}
+		_, err := tx.setStepHealth(e.LocalNodeID(), sid, api.HealthState{
+			Status: health,
+			Error:  errMsg,
+		})
+		return err
 	})
 }
 
@@ -161,41 +162,48 @@ func (e *Engine) ResolveHealth(
 	return resolved
 }
 
-func (e *Engine) canDispatchLocally(st *api.Step) bool {
-	h, _ := e.getLocalHealth(st.ID)
-	return policy.CanDispatchLocally(st.Type, h.Status)
-}
-
-func (e *Engine) loadLocalHealth() error {
-	st, err := e.clusterExec.Get(events.ClusterKey)
-	if err != nil {
-		return err
+// canDispatchLocally applies this node's health to the registered definition alone, since an older
+// Flow may run another
+func (e *Engine) canDispatchLocally(st *api.Step) (bool, error) {
+	if policy.CanDispatchLocally(st.Type, api.HealthUnhealthy) {
+		return true, nil
 	}
-	st = e.withConfiguredNodes(st)
-
-	node := st.Nodes[e.LocalNodeID()]
-	h := map[api.StepID]api.HealthState{}
-	maps.Copy(h, node.Health)
-
-	e.healthMu.Lock()
-	e.health = h
-	e.healthMu.Unlock()
-	return nil
+	cluster, err := e.GetClusterState()
+	if err != nil {
+		return false, err
+	}
+	h := cluster.Nodes[e.LocalNodeID()].Health[st.ID]
+	if policy.CanDispatchLocally(st.Type, h.Status) {
+		return true, nil
+	}
+	cat, err := e.GetCatalogState()
+	return err == nil && !cat.Steps[st.ID].Equal(st), err
 }
 
-func (e *Engine) getLocalHealth(sid api.StepID) (api.HealthState, bool) {
-	e.healthMu.RLock()
-	defer e.healthMu.RUnlock()
-
-	h, ok := e.health[sid]
-	return h, ok
+// reportStepHealth records health observed while running a definition, if it is still registered
+func (e *Engine) reportStepHealth(st *api.Step, h api.HealthState) error {
+	return e.catalogTx(func(tx *catalogTx) error {
+		if !tx.ag.Value().Steps[st.ID].Equal(st) {
+			return nil
+		}
+		_, err := tx.setStepHealth(tx.LocalNodeID(), st.ID, h)
+		return err
+	})
 }
 
-func (e *Engine) setLocalHealth(sid api.StepID, h api.HealthState) {
-	e.healthMu.Lock()
-	defer e.healthMu.Unlock()
-
-	e.health[sid] = h
+// settleHealth repeats fn until it changes nothing, since scripts can run while a change commits
+func (e *Engine) settleHealth(fn func(*catalogTx) (bool, error)) error {
+	for {
+		changed := false
+		err := e.catalogTx(func(tx *catalogTx) error {
+			var err error
+			changed, err = fn(tx)
+			return err
+		})
+		if err != nil || !changed {
+			return err
+		}
+	}
 }
 
 func (r *healthResolver) resolve(step *api.Step, space api.SpaceID) api.HealthState {
@@ -286,38 +294,53 @@ func (r *healthResolver) resolveStepHealth(st *api.Step, sid api.StepID) api.Hea
 	return h
 }
 
-// updateStepHealth records the Step's health on the cluster aggregate in tx, so a catalog change
-// and the health it implies commit together
-func updateStepHealth(tx storeTx, sid api.StepID, health api.HealthStatus, errMsg string) error {
-	nid := tx.LocalNodeID()
+// resetStepHealth gives a new definition its initial health on this node and on every node that
+// recorded an earlier one's
+func (tx storeTx) resetStepHealth(st *api.Step) error {
+	h, err := tx.steps.Health(st)
+	if err != nil {
+		return err
+	}
+	cluster, err := tx.Exec(tx.clusterExec, events.ClusterKey,
+		func(api.ClusterState, *ClusterAggregator) error { return nil },
+	)
+	if err != nil {
+		return err
+	}
+	nodes := util.SetOf(tx.LocalNodeID())
+	for nid, node := range cluster.Nodes {
+		if _, ok := node.Health[st.ID]; ok {
+			nodes.Add(nid)
+		}
+	}
+	for nid := range nodes {
+		if _, err := tx.setStepHealth(nid, st.ID, h); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
+// setStepHealth records a Step's health on a node within tx, reporting whether it changed
+func (tx storeTx) setStepHealth(nid api.NodeID, sid api.StepID, h api.HealthState) (bool, error) {
+	changed := false
 	_, err := tx.Exec(tx.clusterExec, events.ClusterKey,
 		func(st api.ClusterState, ag *ClusterAggregator) error {
-			node := st.Nodes[nid]
-			if h, ok := node.Health[sid]; ok {
-				if h.Status == health && h.Error == errMsg {
-					return nil
-				}
+			if old, ok := st.Nodes[nid].Health[sid]; ok && old == h {
+				return nil
 			}
-
-			ag.OnSuccess(func(api.ClusterState, []*timebox.Event) {
-				tx.setLocalHealth(sid, api.HealthState{
-					Status: health,
-					Error:  errMsg,
-				})
-			})
-
+			changed = true
 			return events.Raise(ag, api.EventTypeStepHealthChanged,
 				api.StepHealthChangedEvent{
 					NodeID: nid,
 					StepID: sid,
-					Status: health,
-					Error:  errMsg,
+					Status: h.Status,
+					Error:  h.Error,
 				},
 			)
 		},
 	)
-	return err
+	return changed, err
 }
 
 func flowStepHealth(sid api.StepID, h *api.HealthState) api.HealthState {

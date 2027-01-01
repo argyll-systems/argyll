@@ -16,6 +16,7 @@ type callbackEngine struct {
 	workErr error
 	called  string
 	errMsg  string
+	attempt api.Attempt
 	outputs api.Args
 	usage   api.Usage
 }
@@ -135,6 +136,27 @@ func TestCallbackInvokeProblem(t *testing.T) {
 	}
 }
 
+func TestCallbackAttempt(t *testing.T) {
+	for number, secret := range []string{"earlier attempt", callbackKey} {
+		for called, problem := range map[string]*api.ProblemDetails{
+			"CompleteWork": nil,
+			"RetryWork":    {Status: 503},
+			"FailWork":     {Status: 422},
+		} {
+			t.Run(secret+" "+called, func(t *testing.T) {
+				eng := newCallbackEngine(api.WorkActive)
+				req := invokeRequest(nil)
+				req.Secret = secret
+				req.Problem = problem
+				assert.NoError(t, builtins.Callback(eng, req))
+				assert.Equal(t, called, eng.called)
+				assert.Equal(t, api.Token(callbackToken), eng.attempt.Token)
+				assert.Equal(t, number, eng.attempt.Number)
+			})
+		}
+	}
+}
+
 func TestCallbackInvokeErrors(t *testing.T) {
 	eng := newCallbackEngine(api.WorkActive)
 	eng.workErr = api.ErrInvalidWorkTransition
@@ -194,27 +216,30 @@ func (e *callbackEngine) GetFlowState(api.FlowID) (api.FlowState, error) {
 }
 
 func (e *callbackEngine) CompleteWork(
-	_ api.FlowStep, _ api.Token, outputs api.Args, usage api.Usage,
+	_ api.FlowStep, attempt api.Attempt, outputs api.Args, usage api.Usage,
 ) error {
 	e.called = "CompleteWork"
+	e.attempt = attempt
 	e.outputs = outputs
 	e.usage = usage
 	return e.workErr
 }
 
 func (e *callbackEngine) RetryWork(
-	_ api.FlowStep, _ api.Token, cause error, usage api.Usage,
+	_ api.FlowStep, attempt api.Attempt, cause error, usage api.Usage,
 ) error {
 	e.called = "RetryWork"
+	e.attempt = attempt
 	e.errMsg = cause.Error()
 	e.usage = usage
 	return e.workErr
 }
 
 func (e *callbackEngine) FailWork(
-	_ api.FlowStep, _ api.Token, cause error, usage api.Usage,
+	_ api.FlowStep, attempt api.Attempt, cause error, usage api.Usage,
 ) error {
 	e.called = "FailWork"
+	e.attempt = attempt
 	e.errMsg = cause.Error()
 	e.usage = usage
 	return e.workErr

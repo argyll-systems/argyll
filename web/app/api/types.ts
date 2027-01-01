@@ -45,7 +45,7 @@ export interface MappingConfig {
   selector?: ScriptConfig;
 }
 
-export type InputCollect = "first" | "last" | "some" | "all" | "none";
+export type InputCollect = "first" | "last" | "all" | "some" | "any";
 
 export interface RequiredConfig {
   collect?: InputCollect;
