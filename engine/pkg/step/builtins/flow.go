@@ -8,6 +8,7 @@ import (
 // Flow returns the standard nested-flow handler
 func Flow() *step.Handler {
 	return &step.Handler{
+		Resource: step.HashResource,
 		Children: func(st *api.Step) *api.Goals {
 			if st.Flow == nil {
 				return nil

@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
+	"github.com/argyll-systems/argyll/engine/pkg/step"
 	"github.com/argyll-systems/argyll/engine/pkg/step/builtins"
 )
 
@@ -57,12 +58,36 @@ func TestScriptHealthHealthy(t *testing.T) {
 			"result": {Role: api.RoleOutput},
 		},
 	}
-	h, err := reg.Health(st)
+	h, err := reg.Health(st, step.Runs{})
 	assert.NoError(t, err)
 	assert.Equal(t, api.HealthHealthy, h.Status)
 }
 
-func TestScriptHealthInvalid(t *testing.T) {
+func TestScriptHealthRuns(t *testing.T) {
+	reg := newRegistry(&testClient{})
+	st := &api.Step{Type: api.StepTypeScript}
+	for _, tt := range []struct {
+		name   string
+		total  int
+		failed float64
+		want   api.HealthStatus
+	}{
+		{name: "too few", total: 9, failed: 9, want: api.HealthHealthy},
+		{name: "at the limit", total: 10, failed: 2, want: api.HealthHealthy},
+		{name: "over", total: 10, failed: 2.5, want: api.HealthUnhealthy},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h, err := reg.Health(st, step.Runs{
+				Total:  tt.total,
+				Failed: tt.failed,
+			})
+			assert.NoError(t, err)
+			assert.Equal(t, tt.want, h.Status)
+		})
+	}
+}
+
+func TestScriptValidationInvalid(t *testing.T) {
 	reg := newRegistry(&testClient{})
 	st := &api.Step{
 		Type: api.StepTypeScript,
@@ -71,10 +96,7 @@ func TestScriptHealthInvalid(t *testing.T) {
 			Source:   "!!!bad",
 		},
 	}
-	h, err := reg.Health(st)
-	assert.NoError(t, err)
-	assert.Equal(t, api.HealthUnhealthy, h.Status)
-	assert.NotEmpty(t, h.Error)
+	assert.Error(t, reg.Validate(st))
 }
 
 func TestScriptOutput(t *testing.T) {

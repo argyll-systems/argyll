@@ -1,10 +1,11 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
+	"sync"
 
 	"github.com/argyll-systems/timebox"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/events"
 	"github.com/argyll-systems/argyll/engine/pkg/plan"
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
+	"github.com/argyll-systems/argyll/engine/pkg/step"
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
@@ -30,63 +32,93 @@ type (
 	}
 )
 
-// MergeNodeHealth reduces per-node Step health into a cluster-wide worst-case view while preserving
-// stable results
+const (
+	healthyRank = iota
+	unknownRank
+	unhealthyRank
+)
+
+// MergeNodeHealth takes the worst health per Step, breaking ties by node ID
 func MergeNodeHealth(cluster *api.ClusterState) map[api.StepID]api.HealthState {
 	res := map[api.StepID]api.HealthState{}
-	nodes := make([]string, 0, len(cluster.Nodes))
-	for id := range cluster.Nodes {
-		nodes = append(nodes, string(id))
-	}
-	sort.Strings(nodes)
-
-	for _, rawNodeID := range nodes {
-		nid := api.NodeID(rawNodeID)
-		node := cluster.Nodes[nid]
-		steps := make([]string, 0, len(node.Health))
-		for sid := range node.Health {
-			steps = append(steps, string(sid))
-		}
-		sort.Strings(steps)
-
-		for _, rawStepID := range steps {
-			sid := api.StepID(rawStepID)
-			curr, seen := res[sid]
-			res[sid] = mergeHealthState(mergeHealthStateArgs{
-				nodeID: nid,
-				curr:   curr,
-				seen:   seen,
-				next:   node.Health[sid],
-			})
+	for _, nid := range slices.Sorted(maps.Keys(cluster.Nodes)) {
+		for sid, next := range cluster.Nodes[nid].Health {
+			curr, ok := res[sid]
+			res[sid] = mergeHealthState(nid, curr, ok, next)
 		}
 	}
 
 	return res
 }
 
-// RefreshStepHealth records the health of Steps probed from the given catalog, derives script and
-// Flow Step health from it, and persists whatever the engine can determine
-func (e *Engine) RefreshStepHealth(
-	from *api.CatalogState, probed map[api.StepID]api.HealthState,
-) error {
+// CheckStepHealth checks each registered Step's Resource once, then publishes the Step health that
+// changed on this node
+func (e *Engine) CheckStepHealth(ctx context.Context) error {
+	cat, err := e.GetCatalogState()
+	if err != nil {
+		return err
+	}
+	checks := map[step.ResourceID]step.CheckFunc{}
+	for _, st := range cat.Steps {
+		res, err := e.steps.Resource(st)
+		if err != nil {
+			return err
+		}
+		if res.Check != nil {
+			checks[res.ID] = res.Check
+		}
+	}
+
+	checked := make(map[step.ResourceID]api.HealthState, len(checks))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for id, check := range checks {
+		wg.Go(func() {
+			h := check(ctx)
+			mu.Lock()
+			defer mu.Unlock()
+			checked[id] = h
+		})
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return e.RefreshStepHealth(checked)
+}
+
+// RefreshStepHealth records this node's Resource checks and publishes the Step health that changed
+func (e *Engine) RefreshStepHealth(checked map[step.ResourceID]api.HealthState) error {
+	cat, err := e.GetCatalogState()
+	if err != nil {
+		return err
+	}
+	used, err := e.resourcesOf(cat.Steps)
+	if err != nil {
+		return err
+	}
+	e.health.refresh(checked, used)
 	return e.settleHealth(func(tx *catalogTx) (bool, error) {
 		cat := tx.ag.Value()
-		health := make(map[api.StepID]api.HealthState, len(cat.Steps))
-		for sid, h := range probed {
-			if from.Revisions[sid] == cat.Revisions[sid] {
-				health[sid] = h
-			}
+		cluster, err := tx.clusterState()
+		if err != nil {
+			return false, err
 		}
+		base := make(map[api.StepID]api.HealthState, len(cat.Steps))
+		maps.Copy(base, cluster.Nodes[tx.LocalNodeID()].Health)
 		for sid, st := range cat.Steps {
-			if st.Type == api.StepTypeScript {
-				health[sid] = tx.scriptHealth(sid, cat.Revisions[sid])
+			h, err := tx.localHealth(st)
+			if err != nil {
+				return false, err
+			}
+			if h.Status != api.HealthUnknown {
+				base[sid] = h
 			}
 		}
-
+		resolved := tx.ResolveHealth(tx.Matcher, &cat, base)
 		changed := false
-		resolved := tx.ResolveHealth(tx.Matcher, &cat, health)
 		for sid, st := range cat.Steps {
-			h, ok := health[sid]
+			h, ok := base[sid]
 			if st.Type == api.StepTypeFlow {
 				h, ok = resolved[sid]
 			}
@@ -122,19 +154,24 @@ func (e *Engine) GetStepHealth(sid api.StepID) (api.HealthState, error) {
 	return h, nil
 }
 
-// UpdateStepHealth updates the health status of a registered Step, used primarily for tracking HTTP
-// service availability and script errors
+// UpdateStepHealth records a direct report on a Step's Resource. A Flow Step gets its health from
+// its children
 func (e *Engine) UpdateStepHealth(sid api.StepID, health api.HealthStatus, errMsg string) error {
-	return e.engStore.Transact(func(t *timebox.Transaction) error {
-		tx := storeTx{
-			Engine:      e,
-			Transaction: t,
+	h := api.HealthState{
+		Status: health,
+		Error:  errMsg,
+	}
+	return e.catalogTx(func(tx *catalogTx) error {
+		st, ok := tx.ag.Value().Steps[sid]
+		if !ok {
+			_, err := tx.setStepHealth(tx.LocalNodeID(), sid, h)
+			return err
 		}
-		_, err := tx.setStepHealth(e.LocalNodeID(), sid, api.HealthState{
-			Status: health,
-			Error:  errMsg,
-		})
-		return err
+		if st.Type == api.StepTypeFlow {
+			return fmt.Errorf("%w: flow step %s gets its health from its children",
+				api.ErrInvalidStepType, sid)
+		}
+		return tx.reportHealth(st, h)
 	})
 }
 
@@ -156,38 +193,121 @@ func (e *Engine) ResolveHealth(
 	}
 
 	resolved := make(map[api.StepID]api.HealthState, len(cat.Steps))
-	for sid, step := range cat.Steps {
-		resolved[sid] = resolver.resolve(step, api.NoSpace)
+	for sid, st := range cat.Steps {
+		resolved[sid] = resolver.resolve(st, api.NoSpace)
 	}
 	return resolved
 }
 
-// canDispatchLocally applies this node's health to the registered definition alone, since an older
-// Flow may run another
-func (e *Engine) canDispatchLocally(st *api.Step) (bool, error) {
-	if policy.CanDispatchLocally(st.Type, api.HealthUnhealthy) {
-		return true, nil
+func (e *Engine) resourcesOf(steps api.Steps) (resourceSteps, error) {
+	resources := resourceSteps{}
+	for sid, st := range steps {
+		res, err := e.steps.Resource(st)
+		if err != nil {
+			return nil, err
+		}
+		if resources[res.ID] == nil {
+			resources[res.ID] = api.Steps{}
+		}
+		resources[res.ID][sid] = st
 	}
-	cluster, err := e.GetClusterState()
+	return resources, nil
+}
+
+func (e *Engine) canDispatchLocally(st *api.Step) (bool, error) {
+	h, err := e.localHealth(st)
 	if err != nil {
 		return false, err
 	}
-	h := cluster.Nodes[e.LocalNodeID()].Health[st.ID]
-	if policy.CanDispatchLocally(st.Type, h.Status) {
-		return true, nil
-	}
-	cat, err := e.GetCatalogState()
-	return err == nil && !cat.Steps[st.ID].Equal(st), err
+	return policy.CanDispatchLocally(st.Type, h.Status), nil
 }
 
-// reportStepHealth records health observed while running a definition, if it is still registered
+// localHealth returns the handler's own judgment of a Step, or else the last check or direct report
+// of its Resource on this node
+func (e *Engine) localHealth(st *api.Step) (api.HealthState, error) {
+	res, err := e.steps.Resource(st)
+	if err != nil {
+		return api.HealthState{}, err
+	}
+	h, err := e.steps.Health(st, e.health.recentRuns(res.ID))
+	if err == nil && h.Status != api.HealthUnknown {
+		return h, nil
+	}
+	return e.health.state(res.ID), nil
+}
+
+// restoreStepHealth resumes from the health this node last published
+func (e *Engine) restoreStepHealth() error {
+	cat, err := e.GetCatalogState()
+	if err != nil {
+		return err
+	}
+	cluster, err := e.GetClusterState()
+	if err != nil {
+		return err
+	}
+	published := cluster.Nodes[e.LocalNodeID()].Health
+	for sid, st := range cat.Steps {
+		h, ok := published[sid]
+		if !ok || h.Status == api.HealthUnknown {
+			continue
+		}
+		res, err := e.steps.Resource(st)
+		if err != nil {
+			return err
+		}
+		e.health.report(res.ID, h)
+	}
+	return e.RefreshStepHealth(nil)
+}
+
+// reportStepHealth records health observed while running a Step, if its Resource is still in use
 func (e *Engine) reportStepHealth(st *api.Step, h api.HealthState) error {
 	return e.catalogTx(func(tx *catalogTx) error {
-		if !tx.ag.Value().Steps[st.ID].Equal(st) {
-			return nil
-		}
-		_, err := tx.setStepHealth(tx.LocalNodeID(), st.ID, h)
+		return tx.reportHealth(st, h)
+	})
+}
+
+// recordRun counts a run of a Resource in use, then publishes any health it changes
+func (e *Engine) recordRun(st *api.Step, failed bool) error {
+	res, err := e.steps.Resource(st)
+	if err != nil {
 		return err
+	}
+	if err := e.catalogTx(func(tx *catalogTx) error {
+		used, err := tx.resourcesOf(tx.ag.Value().Steps)
+		if err != nil || len(used[res.ID]) == 0 {
+			return err
+		}
+		tx.ag.OnSuccess(func(api.CatalogState, []*timebox.Event) {
+			tx.health.countRun(res.ID, failed)
+			tx.health.refresh(nil, used)
+		})
+		return nil
+	}); err != nil {
+		return err
+	}
+	return e.settleHealth(func(tx *catalogTx) (bool, error) {
+		steps, err := tx.stepsUsing(res.ID)
+		if err != nil {
+			return false, err
+		}
+		changed := false
+		for sid, st := range steps {
+			h, err := tx.localHealth(st)
+			if err != nil {
+				return false, err
+			}
+			if h.Status == api.HealthUnknown {
+				continue
+			}
+			set, err := tx.setStepHealth(tx.LocalNodeID(), sid, h)
+			if err != nil {
+				return false, err
+			}
+			changed = changed || set
+		}
+		return changed, nil
 	})
 }
 
@@ -206,27 +326,27 @@ func (e *Engine) settleHealth(fn func(*catalogTx) (bool, error)) error {
 	}
 }
 
-func (r *healthResolver) resolve(step *api.Step, space api.SpaceID) api.HealthState {
-	if step.Flow != nil && step.Flow.SpaceID != api.NoSpace {
-		space = step.Flow.SpaceID
+func (r *healthResolver) resolve(st *api.Step, space api.SpaceID) api.HealthState {
+	if st.Flow != nil && st.Flow.SpaceID != api.NoSpace {
+		space = st.Flow.SpaceID
 	}
 	key := healthKey{
-		step:  step.ID,
+		step:  st.ID,
 		space: space,
 	}
 	if h, ok := r.cache[key]; ok {
 		return h
 	}
-	h := r.computeHealth(step, space)
+	h := r.computeHealth(st, space)
 	r.cache[key] = h
 	return h
 }
 
-func (r *healthResolver) computeHealth(step *api.Step, space api.SpaceID) api.HealthState {
-	sid := step.ID
-	inherited := step.Flow != nil && step.Flow.SpaceID == api.NoSpace && space != api.NoSpace
-	if base, ok := r.base[sid]; ok && !inherited && base.Status != api.HealthUnknown {
-		return base
+func (r *healthResolver) computeHealth(st *api.Step, space api.SpaceID) api.HealthState {
+	sid := st.ID
+	h, ok := r.base[sid]
+	if ok && st.Type != api.StepTypeFlow && h.Status != api.HealthUnknown {
+		return h
 	}
 
 	if r.visiting.Contains(sid) {
@@ -236,7 +356,7 @@ func (r *healthResolver) computeHealth(step *api.Step, space api.SpaceID) api.He
 		}
 	}
 
-	children, err := r.engine.steps.Children(step)
+	children, err := r.engine.steps.Children(st)
 	if err != nil {
 		return api.HealthState{
 			Status: api.HealthUnknown,
@@ -244,13 +364,13 @@ func (r *healthResolver) computeHealth(step *api.Step, space api.SpaceID) api.He
 		}
 	}
 	if children == nil {
-		return r.resolveStepHealth(step, sid)
+		return r.resolveStepHealth(st, sid)
 	}
 
 	r.visiting.Add(sid)
 	defer r.visiting.Remove(sid)
 
-	steps, err := r.planChildren(step, children, space)
+	steps, err := r.planChildren(st, children, space)
 	if err != nil {
 		return api.HealthState{
 			Status: api.HealthUnknown,
@@ -263,10 +383,10 @@ func (r *healthResolver) computeHealth(step *api.Step, space api.SpaceID) api.He
 	for _, id := range slices.Sorted(maps.Keys(steps)) {
 		h := r.resolve(steps[id], space)
 		if h.Status == api.HealthUnhealthy {
-			return flowStepHealth(id, &h)
+			return flowStepHealth(id, h)
 		}
 		if h.Status == api.HealthUnknown && h.Error != "" && unknown == nil {
-			u := flowStepHealth(id, &h)
+			u := flowStepHealth(id, h)
 			unknown = &u
 		}
 	}
@@ -279,12 +399,11 @@ func (r *healthResolver) computeHealth(step *api.Step, space api.SpaceID) api.He
 }
 
 func (r *healthResolver) resolveStepHealth(st *api.Step, sid api.StepID) api.HealthState {
-	if h, ok := r.base[sid]; ok {
-		if h.Status != api.HealthUnknown || h.Error != "" {
-			return h
-		}
+	unknown := api.HealthState{Status: api.HealthUnknown}
+	if h, ok := r.base[sid]; ok && h != unknown {
+		return h
 	}
-	h, err := r.engine.steps.Health(st)
+	h, err := r.engine.steps.Health(st, step.Runs{})
 	if err != nil {
 		return api.HealthState{
 			Status: api.HealthUnknown,
@@ -294,26 +413,79 @@ func (r *healthResolver) resolveStepHealth(st *api.Step, sid api.StepID) api.Hea
 	return h
 }
 
-// resetStepHealth gives a new definition its initial health on this node and on every node that
-// recorded an earlier one's
-func (tx storeTx) resetStepHealth(st *api.Step) error {
-	h, err := tx.steps.Health(st)
+// stepsUsing returns the registered Steps whose health belongs to a Resource
+func (tx *catalogTx) stepsUsing(id step.ResourceID) (api.Steps, error) {
+	used, err := tx.resourcesOf(tx.ag.Value().Steps)
+	return used[id], err
+}
+
+func (tx *catalogTx) reportHealth(st *api.Step, h api.HealthState) error {
+	res, err := tx.steps.Resource(st)
 	if err != nil {
 		return err
 	}
-	cluster, err := tx.Exec(tx.clusterExec, events.ClusterKey,
-		func(api.ClusterState, *ClusterAggregator) error { return nil },
-	)
-	if err != nil {
+	used, err := tx.resourcesOf(tx.ag.Value().Steps)
+	if err != nil || len(used[res.ID]) == 0 {
 		return err
 	}
-	nodes := util.SetOf(tx.LocalNodeID())
-	for nid, node := range cluster.Nodes {
-		if _, ok := node.Health[st.ID]; ok {
-			nodes.Add(nid)
+	tx.ag.OnSuccess(func(api.CatalogState, []*timebox.Event) {
+		tx.health.report(res.ID, h)
+		tx.health.refresh(nil, used)
+	})
+	for sid := range used[res.ID] {
+		if _, err := tx.setStepHealth(tx.LocalNodeID(), sid, h); err != nil {
+			return err
 		}
 	}
-	for nid := range nodes {
+	return nil
+}
+
+// releaseResource forgets what this node knows of a former Step's Resource once no Step uses it
+func (tx *catalogTx) releaseResource(st *api.Step) error {
+	res, err := tx.steps.Resource(st)
+	if err != nil {
+		return err
+	}
+	steps, err := tx.stepsUsing(res.ID)
+	if err != nil || len(steps) > 0 {
+		return err
+	}
+	tx.ag.OnSuccess(func(api.CatalogState, []*timebox.Event) {
+		tx.health.forget(res.ID)
+	})
+	return nil
+}
+
+func (tx storeTx) clusterState() (api.ClusterState, error) {
+	return tx.Exec(
+		tx.clusterExec, events.ClusterKey, func(api.ClusterState, *ClusterAggregator) error {
+			return nil
+		},
+	)
+}
+
+// resetStepHealth publishes what this node knows of a Step's new Resource, and its initial health
+// on every other node that recorded the earlier one's
+func (tx storeTx) resetStepHealth(st *api.Step) error {
+	local, err := tx.localHealth(st)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.setStepHealth(tx.LocalNodeID(), st.ID, local); err != nil {
+		return err
+	}
+	h, err := tx.steps.Health(st, step.Runs{})
+	if err != nil {
+		return err
+	}
+	cluster, err := tx.clusterState()
+	if err != nil {
+		return err
+	}
+	for nid, node := range cluster.Nodes {
+		if _, ok := node.Health[st.ID]; !ok || nid == tx.LocalNodeID() {
+			continue
+		}
 		if _, err := tx.setStepHealth(nid, st.ID, h); err != nil {
 			return err
 		}
@@ -343,7 +515,7 @@ func (tx storeTx) setStepHealth(nid api.NodeID, sid api.StepID, h api.HealthStat
 	return changed, err
 }
 
-func flowStepHealth(sid api.StepID, h *api.HealthState) api.HealthState {
+func flowStepHealth(sid api.StepID, h api.HealthState) api.HealthState {
 	switch h.Status {
 	case api.HealthUnhealthy:
 		if h.Error == "" {
@@ -372,23 +544,14 @@ func flowStepHealth(sid api.StepID, h *api.HealthState) api.HealthState {
 	}
 }
 
-type mergeHealthStateArgs struct {
-	nodeID api.NodeID
-	curr   api.HealthState
-	seen   bool
-	next   api.HealthState
-}
-
-func mergeHealthState(args mergeHealthStateArgs) api.HealthState {
-	curr := args.curr
+func mergeHealthState(
+	nid api.NodeID, curr api.HealthState, seen bool, next api.HealthState,
+) api.HealthState {
 	norm := api.HealthState{
-		Status: args.next.Status,
-		Error: annotateHealthError(healthErrorArgs{
-			nodeID: string(args.nodeID),
-			errMsg: args.next.Error,
-		}),
+		Status: next.Status,
+		Error:  annotateHealthError(nid, next.Error),
 	}
-	if !args.seen {
+	if !seen {
 		return norm
 	}
 
@@ -404,25 +567,20 @@ func mergeHealthState(args mergeHealthStateArgs) api.HealthState {
 	return curr
 }
 
-type healthErrorArgs struct {
-	nodeID string
-	errMsg string
-}
-
-func annotateHealthError(args healthErrorArgs) string {
-	if args.errMsg == "" {
+func annotateHealthError(nid api.NodeID, errMsg string) string {
+	if errMsg == "" {
 		return ""
 	}
-	return fmt.Sprintf("node %s: %s", args.nodeID, args.errMsg)
+	return fmt.Sprintf("node %s: %s", nid, errMsg)
 }
 
 func healthRank(st api.HealthStatus) int {
 	switch st {
 	case api.HealthUnhealthy:
-		return 2
+		return unhealthyRank
 	case api.HealthUnknown:
-		return 1
+		return unknownRank
 	default:
-		return 0
+		return healthyRank
 	}
 }

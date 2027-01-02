@@ -82,10 +82,10 @@ func Run(cfg *Config) ([]Result, error) {
 		},
 	}
 	// A worker that checks tokens accepts the engine's service account, which the check borrows
-	if ts := auth.ServiceTokens(); ts != nil {
+	if ts := auth.LoadServiceTokens(); ts != nil {
 		c.client.Transport = &oauth2.Transport{Source: ts}
 	}
-	res := []Result{result("health", c.health())}
+	res := []Result{result("health", c.checkHealth())}
 
 	if err := c.accepts(c.request(), cb.url); err != nil {
 		return append(res, result("accepts attempt", err)), nil
@@ -93,12 +93,12 @@ func Run(cfg *Config) ([]Result, error) {
 	out, err := cb.wait(cfg.Timeout + DefaultReportGrace)
 	return append(
 		res, result("accepts attempt", nil),
-		result("reports outputs", outcomeErr(out, err)),
-		result("reports usage", usageErr(out, err)),
+		result("reports outputs", checkOutcome(out, err)),
+		result("reports usage", checkUsage(out, err)),
 	), nil
 }
 
-func (c *checker) health() error {
+func (c *checker) checkHealth() error {
 	resp, err := c.client.Get(c.cfg.WorkerURL + builtins.AgentHealthPath)
 	if err != nil {
 		return err

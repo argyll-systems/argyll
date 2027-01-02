@@ -33,7 +33,7 @@ func (s *Server) WithCallbackLimit(n int64) *Server {
 func (s *Server) handleWebhook(c *gin.Context) {
 	limit := cmp.Or(s.callbackLimit, DefaultCallbackMaxBytes)
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
-	req, err := callbackRequest(c)
+	req, err := parseCallbackRequest(c)
 	if err == nil {
 		err = builtins.Callback(s.engine, req)
 	}
@@ -63,7 +63,7 @@ func (s *Server) lookupIsFinal() bool {
 	return state == string(raft.StateLeader) || state == roleUnknown
 }
 
-func callbackRequest(c *gin.Context) (*builtins.CallbackRequest, error) {
+func parseCallbackRequest(c *gin.Context) (*builtins.CallbackRequest, error) {
 	req := &builtins.CallbackRequest{
 		FlowStep: api.FlowStep{
 			FlowID: api.FlowID(c.Param(api.ParamFlowID)),

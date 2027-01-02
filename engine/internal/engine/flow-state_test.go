@@ -33,7 +33,7 @@ func TestNoProviders(t *testing.T) {
 		},
 	}
 
-	assert.True(t, e.HasInputProvider("input", &fl))
+	assert.False(t, e.HasInputProvider("input", &fl))
 }
 
 func TestCompletableProvider(t *testing.T) {

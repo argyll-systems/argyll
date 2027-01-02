@@ -1,6 +1,7 @@
 package builtins_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -78,14 +79,14 @@ func TestRegistryValidation(t *testing.T) {
 
 func TestRegistryHealthNil(t *testing.T) {
 	reg := newRegistry(&testClient{})
-	h, err := reg.Health(&api.Step{Type: api.StepTypeService})
+	h, err := reg.Health(&api.Step{Type: api.StepTypeService}, step.Runs{})
 	assert.NoError(t, err)
 	assert.Equal(t, api.HealthUnknown, h.Status)
 }
 
 func TestRegistryHealthType(t *testing.T) {
 	reg := newRegistry(&testClient{})
-	_, err := reg.Health(&api.Step{Type: "unknown"})
+	_, err := reg.Health(&api.Step{Type: "unknown"}, step.Runs{})
 	assert.ErrorIs(t, err, api.ErrInvalidStepType)
 }
 
@@ -130,6 +131,10 @@ func (c *testClient) Compensate(_ *api.Step, args api.Args, meta api.Metadata) e
 	c.inputs = args
 	c.meta = meta
 	return c.err
+}
+
+func (c *testClient) CheckHealth(context.Context, string) api.HealthState {
+	return api.HealthState{Status: api.HealthHealthy}
 }
 
 func (r *testRuntime) FlowID() api.FlowID {

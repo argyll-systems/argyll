@@ -23,7 +23,7 @@ func (tx *flowTx) reportParentUsage() error {
 		return nil
 	}
 	target := &parentWork{}
-	ok, err := parentMeta(&fl, target)
+	ok, err := readParentMeta(&fl, target)
 	if !ok || err != nil {
 		return err
 	}

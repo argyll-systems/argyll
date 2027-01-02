@@ -22,8 +22,11 @@ func (e *Engine) CompleteWork(
 	fs api.FlowStep, attempt api.Attempt, outputs api.Args, usage api.Usage,
 ) error {
 	return e.flowTx(fs.FlowID, func(tx *flowTx) error {
-		counted := tx.countedUsage(fs.StepID, attempt, usage)
-		err := tx.completeWork(fs.StepID, attempt.Token, outputs, counted)
+		counted, err := tx.validateUsage(fs.StepID, attempt, usage)
+		if err != nil {
+			return err
+		}
+		err = tx.completeWork(fs.StepID, attempt.Token, outputs, counted)
 		if errors.Is(err, ErrInvalidOutputs) {
 			err = tx.failWork(fs.StepID, attempt.Token, err.Error(), counted)
 		}
@@ -40,9 +43,11 @@ func (e *Engine) FailWork(
 	fs api.FlowStep, attempt api.Attempt, cause error, usage api.Usage,
 ) error {
 	return e.flowTx(fs.FlowID, func(tx *flowTx) error {
-		counted := tx.countedUsage(fs.StepID, attempt, usage)
-		err := tx.failWork(fs.StepID, attempt.Token, errorText(cause), counted)
+		counted, err := tx.validateUsage(fs.StepID, attempt, usage)
 		if err != nil {
+			return err
+		}
+		if err := tx.failWork(fs.StepID, attempt.Token, errorText(cause), counted); err != nil {
 			return err
 		}
 		return tx.forwardUsage(counted)
@@ -55,25 +60,52 @@ func (e *Engine) RetryWork(
 	fs api.FlowStep, attempt api.Attempt, cause error, usage api.Usage,
 ) error {
 	return e.flowTx(fs.FlowID, func(tx *flowTx) error {
-		work := tx.Value().Executions[fs.StepID].WorkItems[attempt.Token]
+		work, err := tx.lookupWorkItem(fs.StepID, attempt.Token)
+		if err != nil {
+			return err
+		}
 		if work.RetryCount != attempt.Number {
 			return fmt.Errorf("%w: attempt %d ended", api.ErrInvalidWorkTransition, attempt.Number)
 		}
-		err := tx.retryWork(fs.StepID, attempt.Token, errorText(cause), usage)
-		if err != nil {
+		if err := tx.retryWork(fs.StepID, attempt.Token, errorText(cause), usage); err != nil {
 			return err
 		}
 		return tx.forwardUsage(usage)
 	})
 }
 
-// countedUsage drops usage first reported after its attempt ended
-func (tx *flowTx) countedUsage(sid api.StepID, attempt api.Attempt, usage api.Usage) api.Usage {
-	work := tx.Value().Executions[sid].WorkItems[attempt.Token]
-	if !policy.WorkActive(work.Status) || work.RetryCount != attempt.Number {
-		return nil
+func (tx *flowTx) lookupWorkItem(sid api.StepID, tkn api.Token) (api.WorkState, error) {
+	ex, ok := tx.Value().Executions[sid]
+	if !ok {
+		return api.WorkState{}, fmt.Errorf("%w: %s", ErrStepNotInPlan, sid)
 	}
-	return usage
+	if work, ok := ex.WorkItems[tkn]; ok {
+		return work, nil
+	}
+	return api.WorkState{}, fmt.Errorf("%w: %s", api.ErrWorkItemNotFound, tkn)
+}
+
+// validateUsage rejects unissued attempts and drops usage reported after an attempt ended
+func (tx *flowTx) validateUsage(
+	sid api.StepID, attempt api.Attempt, usage api.Usage,
+) (api.Usage, error) {
+	work, err := tx.lookupWorkItem(sid, attempt.Token)
+	if err != nil {
+		return nil, err
+	}
+	// A pending retry reserves a number before the attempt starts
+	last := work.RetryCount
+	if work.Status == api.WorkPending {
+		last--
+	}
+	if work.StartedAt.IsZero() || attempt.Number < 0 || attempt.Number > last {
+		return nil, fmt.Errorf("%w: attempt %d never started",
+			api.ErrInvalidWorkTransition, attempt.Number)
+	}
+	if !policy.WorkActive(work.Status) || work.RetryCount != attempt.Number {
+		return nil, nil
+	}
+	return usage, nil
 }
 
 func (tx *flowTx) completeWork(
@@ -104,15 +136,9 @@ func (tx *flowTx) retryWork(
 func (tx *flowTx) checkWorkTransition(
 	sid api.StepID, tkn api.Token, toStatus api.WorkStatus,
 ) error {
-	fl := tx.Value()
-	ex, ok := fl.Executions[sid]
-	if !ok {
-		return fmt.Errorf("%w: %s", ErrStepNotInPlan, sid)
-	}
-
-	work, ok := ex.WorkItems[tkn]
-	if !ok {
-		return fmt.Errorf("%w: %s", api.ErrWorkItemNotFound, tkn)
+	work, err := tx.lookupWorkItem(sid, tkn)
+	if err != nil {
+		return err
 	}
 
 	if !policy.WorkCanTransition(policy.TransitionArgs[api.WorkStatus]{

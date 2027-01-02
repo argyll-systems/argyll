@@ -3,7 +3,7 @@ module github.com/argyll-systems/argyll/sdk/go
 go 1.27.4
 
 require (
-	github.com/argyll-systems/argyll/engine v0.0.0-20261225111033-9ddc25bee911
+	github.com/argyll-systems/argyll/engine v0.0.0-20270101144901-e16992ec26b3
 	github.com/argyll-systems/timebox v0.6.0
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/oauth2 v0.38.0

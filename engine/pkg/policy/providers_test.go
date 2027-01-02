@@ -84,7 +84,7 @@ func TestHasInputProvider(t *testing.T) {
 		want   bool
 	}{
 		{name: "missing", input: "missing"},
-		{name: "external", input: "x", want: true},
+		{name: "no providers", input: "x"},
 		{name: "init", input: "x", init: []api.Name{"x"}},
 		{name: "pending", input: "y", source: pending, want: true},
 		{name: "no output", input: "y", source: complete},

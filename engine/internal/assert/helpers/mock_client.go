@@ -1,11 +1,13 @@
 package helpers
 
 import (
+	"context"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
+	"github.com/argyll-systems/argyll/engine/pkg/step/builtins"
 )
 
 type (
@@ -15,6 +17,12 @@ type (
 		invoked []api.StepID
 		mu      sync.Mutex
 	}
+
+	// MockInvoke stands in for a Step's invocation
+	MockInvoke func(*api.Step, api.Args, api.Metadata) (api.Args, error)
+
+	// MockCompensate stands in for a Step's compensation
+	MockCompensate func(*api.Step, api.Args, api.Metadata) error
 
 	// mockStep is everything the mock was told about one Step
 	mockStep struct {
@@ -26,12 +34,6 @@ type (
 		metadata   []api.Metadata
 		invokedCh  chan struct{}
 	}
-
-	// MockInvoke stands in for a Step's invocation
-	MockInvoke func(*api.Step, api.Args, api.Metadata) (api.Args, error)
-
-	// MockCompensate stands in for a Step's compensation
-	MockCompensate func(*api.Step, api.Args, api.Metadata) error
 )
 
 // NewMockClient creates a mock HTTP client that allows setting responses and errors for specific
@@ -84,6 +86,11 @@ func (c *MockClient) Compensate(st *api.Step, args api.Args, md api.Metadata) er
 		return compensate(st, args, md)
 	}
 	return err
+}
+
+// CheckHealth sends a real request, so tests can stand up the service they check
+func (c *MockClient) CheckHealth(ctx context.Context, url string) api.HealthState {
+	return builtins.NewHTTPClient(0).CheckHealth(ctx, url)
 }
 
 // SetCompensate configures a custom compensation handler for a Step

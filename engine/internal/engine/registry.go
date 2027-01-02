@@ -145,19 +145,23 @@ func (tx *catalogTx) remove(sid api.StepID) error {
 		return fmt.Errorf("%w: %s", ErrSubFlowGoalInUse, ref)
 	}
 	var spaces []api.SpaceID
-	if oldStep, ok := cat.Steps[sid]; ok {
+	oldStep, ok := cat.Steps[sid]
+	if ok {
 		var err error
 		spaces, err = tx.matchingSpaceIDs(&cat, oldStep)
 		if err != nil {
 			return err
 		}
 	}
-	return events.Raise(tx.ag, api.EventTypeStepUnregistered,
+	if err := events.Raise(tx.ag, api.EventTypeStepUnregistered,
 		api.StepUnregisteredEvent{
 			StepID: sid,
 			Spaces: spaces,
 		},
-	)
+	); err != nil || !ok {
+		return err
+	}
+	return tx.releaseResource(oldStep)
 }
 
 func (tx *catalogTx) prepareStep(st *api.Step) (*api.Step, error) {
@@ -191,16 +195,32 @@ func (tx *catalogTx) raiseStepUpdatedEvent(st *api.Step) error {
 	})
 }
 
-// raiseStepEvent raises the event and resets the Step's health in one transaction, so a registered
-// Step always has the health of its own definition
+// raiseStepEvent raises the event and, when it changes the Step's Resource, publishes the health of
+// the new one in the same transaction
 func (tx *catalogTx) raiseStepEvent(st *api.Step, raise func([]api.SpaceID) error) error {
 	cat := tx.ag.Value()
 	spaces, err := tx.matchingSpaceIDs(&cat, st)
 	if err != nil {
 		return err
 	}
+	res, err := tx.steps.Resource(st)
+	if err != nil {
+		return err
+	}
+	steps, err := tx.stepsUsing(res.ID)
+	if err != nil {
+		return err
+	}
 	if err := raise(spaces); err != nil {
 		return err
+	}
+	if _, ok := steps[st.ID]; ok {
+		return nil
+	}
+	if old, ok := cat.Steps[st.ID]; ok {
+		if err := tx.releaseResource(old); err != nil {
+			return err
+		}
 	}
 	return tx.resetStepHealth(st)
 }

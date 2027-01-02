@@ -483,11 +483,8 @@ func TestDispatchSavedFeedSnapshot(t *testing.T) {
 		}
 
 		runChargeFlow(env, "change-total", charge.ID)
-		cat, err := eng.GetCatalogState()
-		assert.NoError(t, err)
-		assert.NoError(t, eng.RefreshStepHealth(&cat, map[api.StepID]api.HealthState{
-			remote.ID: {Status: api.HealthUnhealthy, Error: "offline"},
-		}))
+		assert.NoError(t, eng.UpdateStepHealth(remote.ID, api.HealthUnhealthy, "offline"))
+		assert.NoError(t, eng.RefreshStepHealth(nil))
 		h, err := eng.GetStepHealth(wrap.ID)
 		assert.NoError(t, err)
 		assert.Equal(t, api.HealthUnhealthy, h.Status)

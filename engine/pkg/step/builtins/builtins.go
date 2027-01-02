@@ -2,15 +2,18 @@
 package builtins
 
 import (
+	"context"
+
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/step"
 )
 
 type (
-	// Client invokes HTTP-backed Steps
+	// Client invokes HTTP-backed Steps and checks the health of their services
 	Client interface {
 		Invoke(*api.Step, api.Args, api.Metadata) (api.Args, error)
 		Compensate(*api.Step, api.Args, api.Metadata) error
+		CheckHealth(ctx context.Context, url string) api.HealthState
 	}
 
 	// CallbackURL returns the callback endpoint for asynchronous HTTP work

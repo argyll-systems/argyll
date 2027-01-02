@@ -8,12 +8,12 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/auth"
 )
 
-func TestServiceTokens(t *testing.T) {
+func TestLoadServiceTokens(t *testing.T) {
 	t.Setenv("ARGYLL_TOKEN_URL", "")
-	assert.Nil(t, auth.ServiceTokens())
+	assert.Nil(t, auth.LoadServiceTokens())
 
 	t.Setenv("ARGYLL_TOKEN_URL", "http://idp/token")
-	assert.NotNil(t, auth.ServiceTokens())
+	assert.NotNil(t, auth.LoadServiceTokens())
 }
 
 func TestLoadAuthenticatorRejectsOtherProviders(t *testing.T) {

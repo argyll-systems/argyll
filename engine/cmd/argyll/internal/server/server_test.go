@@ -1189,7 +1189,7 @@ func TestEngineHealthUnknownSteps(t *testing.T) {
 		if peer != nil {
 			defer func() { _ = peer.Stop() }()
 		}
-		checker := server.NewHealthChecker(peer, nil, nil)
+		checker := server.NewHealthChecker(peer)
 		defer checker.Stop()
 
 		testEnv.WaitFor(
@@ -1293,6 +1293,7 @@ func TestEngineHealthByIDFlow(t *testing.T) {
 	withTestServerEnv(t, func(testEnv *testServerEnv) {
 		goalA := helpers.NewSimpleStep("goal-a")
 		goalB := helpers.NewSimpleStep("goal-b")
+		goalB.HTTP.Health = "http://test:8080/goal-b"
 		st := &api.Step{
 			ID:   "flow-step",
 			Name: "Flow Step",

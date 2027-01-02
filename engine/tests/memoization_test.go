@@ -7,8 +7,10 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
+	"github.com/argyll-systems/argyll/engine/internal/engine"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/flow"
+	"github.com/argyll-systems/argyll/engine/pkg/step"
 )
 
 func TestMemoizationHit(t *testing.T) {
@@ -134,6 +136,60 @@ func TestMemoChildMetadata(t *testing.T) {
 			assert.Len(t, seen, 2)
 			assert.Equal(t, tt.shared, assert.ObjectsAreEqual(seen[0], seen[1]))
 		})
+	}
+}
+
+// TestMemoAgentPrompt checks that changing either part of the Step context invalidates a memo
+func TestMemoAgentPrompt(t *testing.T) {
+	calls := 0
+	invoke := func(rt step.Runtime, st *api.Step, _ api.Args, tkn api.Token) error {
+		calls++
+		return rt.CompleteWork(tkn, api.Args{"out": string(st.Name) + st.Description})
+	}
+	env := helpers.NewTestEngineWithDeps(t, engine.Dependencies{
+		Steps: step.NewRegistry(step.Handlers{
+			api.StepTypeAgent: {Inline: true, Invoke: invoke},
+		}),
+	})
+	defer env.Cleanup()
+	st := &api.Step{
+		ID:         "s",
+		Name:       "first",
+		Type:       api.StepTypeAgent,
+		Handling:   api.HandlingMemoized,
+		Attributes: api.AttributeSpecs{"out": {Role: api.RoleOutput}},
+		Agent: &api.AgentConfig{
+			Provider:  "test",
+			Model:     "fake",
+			Prologue:  "answer based on step context",
+			MaxTurns:  1,
+			MaxTokens: 1,
+		},
+	}
+	r := &run{
+		test:        t,
+		environment: env,
+	}
+	assert.NoError(t, env.Engine.RegisterStep(st))
+	for _, tt := range []struct {
+		flowID      api.FlowID
+		name        api.Name
+		description string
+		calls       int
+	}{
+		{flowID: "original", name: "first", calls: 1},
+		{flowID: "renamed", name: "second", calls: 2},
+		{flowID: "edited", name: "second", description: "changed", calls: 3},
+		{flowID: "repeat", name: "second", description: "changed", calls: 3},
+	} {
+		next := st.Copy()
+		next.Name = tt.name
+		next.Description = tt.description
+		assert.NoError(t, env.Engine.UpdateStep(next))
+		r.flowID = tt.flowID
+		r.begin(goals(st.ID), nil)
+		assert.Equal(t, string(tt.name)+tt.description, r.step(st.ID).Outputs["out"])
+		assert.Equal(t, tt.calls, calls)
 	}
 }
 

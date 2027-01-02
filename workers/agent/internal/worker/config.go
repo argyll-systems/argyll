@@ -119,7 +119,7 @@ func LoadConfig(defaults Defaults) (*Config, error) {
 	if _, ok := servers["argyll"]; !ok && url != "" {
 		servers["argyll"] = MCPServer{
 			URL:    url,
-			Tokens: auth.ServiceTokens(),
+			Tokens: auth.LoadServiceTokens(),
 		}
 	}
 	prices, err := loadPrices(loadPricesArgs{

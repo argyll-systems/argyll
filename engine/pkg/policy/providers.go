@@ -43,14 +43,7 @@ func ProvidersAt(fl *api.FlowState, name api.Name, seq int64) (ProviderSummary, 
 
 // HasInputProvider checks for a retained output or a provider that can still complete
 func HasInputProvider(fl *api.FlowState, name api.Name, canComplete func(api.StepID) bool) bool {
-	if _, ok := fl.Plan.Attributes[name]; !ok || fl.HasInit(name) {
-		return false
-	}
-	providers := fl.Plan.ProvidersOf(name)
-	if len(providers) == 0 {
-		return true
-	}
-	for _, sid := range providers {
+	for _, sid := range fl.Plan.ProvidersOf(name) {
 		ex := fl.Executions[sid]
 		if !StepTerminal(ex.Status) && canComplete(sid) {
 			return true

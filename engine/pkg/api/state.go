@@ -28,13 +28,12 @@ type (
 
 	// CatalogState contains the global Step catalog for the cluster
 	CatalogState struct {
-		LastUpdated time.Time          `json:"last_updated"`
-		Steps       Steps              `json:"steps"`
-		Revisions   Map[StepID, int64] `json:"revisions"`
-		Spaces      Spaces             `json:"spaces"`
-		Feeds       Feeds              `json:"feeds"`
-		Attributes  AttributeGraph     `json:"attributes"`
-		Schemas     Schemas            `json:"schemas"`
+		LastUpdated time.Time      `json:"last_updated"`
+		Steps       Steps          `json:"steps"`
+		Spaces      Spaces         `json:"spaces"`
+		Feeds       Feeds          `json:"feeds"`
+		Attributes  AttributeGraph `json:"attributes"`
+		Schemas     Schemas        `json:"schemas"`
 	}
 
 	// Spaces contains the defined Spaces and the Steps they select
@@ -146,7 +145,7 @@ type (
 	// Usage measures what work consumed as named numeric dimensions, such as tokens or cost
 	Usage map[string]float64
 
-	// HealthState contains the health status of a Step service
+	// HealthState contains the health status of a Step
 	HealthState struct {
 		Status HealthStatus `json:"status"`
 		Error  string       `json:"error,omitempty"`
@@ -200,20 +199,12 @@ const (
 
 // SetStep returns a new CatalogState with the specified Step registered
 func (c CatalogState) SetStep(id StepID, st *Step) CatalogState {
-	oldStep, exists := c.Steps[id]
-	c.Steps = c.Steps.Set(id, st)
-
-	if exists {
-		c.Attributes = c.Attributes.RemoveStep(oldStep)
+	if old, ok := c.Steps[id]; ok {
+		c.Attributes = c.Attributes.RemoveStep(old)
 	}
 
+	c.Steps = c.Steps.Set(id, st)
 	c.Attributes = c.Attributes.AddStep(st)
-	return c
-}
-
-// SetRevision returns a new CatalogState with the event sequence that defined the Step
-func (c CatalogState) SetRevision(id StepID, seq int64) CatalogState {
-	c.Revisions = c.Revisions.Set(id, seq)
 	return c
 }
 
@@ -225,7 +216,6 @@ func (c CatalogState) DeleteStep(id StepID) CatalogState {
 	}
 
 	c.Steps = c.Steps.Delete(id)
-	c.Revisions = c.Revisions.Delete(id)
 	c.Attributes = c.Attributes.RemoveStep(step)
 	return c
 }

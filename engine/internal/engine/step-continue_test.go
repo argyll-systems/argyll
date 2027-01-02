@@ -1223,67 +1223,46 @@ func TestOptionalAnyInit(t *testing.T) {
 	}
 }
 
-func TestOptionalLastTimeout(t *testing.T) {
-	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		assert.NoError(t, env.Engine.Start())
+// TestOptionalCollectTimeout checks that a slow provider forces the entire input to fall back
+func TestOptionalCollectTimeout(t *testing.T) {
+	for _, mode := range []api.InputCollect{api.InputCollectLast, api.InputCollectAny} {
+		t.Run(string(mode), func(t *testing.T) {
+			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+				e := env.Engine
+				assert.NoError(t, e.Start())
+				fixture := collectTimeoutPlan(mode)
+				pl := fixture.plan
+				source := helpers.NewStepWithOutputs("waiting-source", "missing")
+				err := e.RegisterSteps(
+					fixture.providerA, fixture.providerB, fixture.consumer, source,
+				)
+				assert.NoError(t, err)
+				assert.NoError(t, e.UpdateStepHealth(source.ID, api.HealthUnhealthy, "offline"))
+				pl.Steps[source.ID] = mustStep(env, source.ID)
+				pl.Attributes = pl.Attributes.AddStep(source)
+				env.MockClient.SetResponse(fixture.providerA.ID, api.Args{"opt": "real"})
+				env.MockClient.SetResponse(fixture.consumer.ID, api.Args{"result": "ok"})
 
-		fixture := collectTimeoutPlan(api.InputCollectLast)
-		providerA := fixture.providerA
-		providerB := fixture.providerB
-		consumer := fixture.consumer
-		pl := fixture.plan
+				fs := api.FlowStep{
+					FlowID: "optional-timeout",
+					StepID: fixture.consumer.ID,
+				}
+				pl = pl.SetInit(api.InitArgs{"seed": {"x"}})
+				env.WaitFor(wait.StepTerminal(fs), func() {
+					assert.NoError(t, e.StartPlan(fs.FlowID, pl))
+				})
+				fl := env.WaitForFlowStatus(fs.FlowID, func() {
+					assert.NoError(t, e.UpdateStepHealth(source.ID, api.HealthHealthy, ""))
+				})
 
-		assert.NoError(t, env.Engine.RegisterStep(providerA))
-		assert.NoError(t, env.Engine.RegisterStep(providerB))
-		assert.NoError(t, env.Engine.RegisterStep(consumer))
-
-		env.MockClient.SetResponse(providerA.ID, api.Args{"opt": "real"})
-		env.MockClient.SetResponse(consumer.ID, api.Args{"result": "ok"})
-
-		id := api.FlowID("wf-opt-last-timeout")
-		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
-				"seed": {"x"},
-			}))
-			assert.NoError(t, err)
+				assert.Equal(t, api.FlowCompleted, fl.Status)
+				assert.Equal(t, "fallback", fl.Executions[fs.StepID].Inputs["opt"])
+				ex := fl.Executions[fixture.providerB.ID]
+				assert.Equal(t, api.StepSkipped, ex.Status)
+				assert.Equal(t, "outputs not needed", ex.Error)
+			})
 		})
-
-		assert.Equal(t, api.FlowCompleted, fl.Status)
-		assert.Equal(t, "fallback", fl.Executions[consumer.ID].Inputs["opt"])
-		assert.Equal(t, api.StepSkipped, fl.Executions[providerB.ID].Status)
-		assert.Equal(t, "outputs not needed", fl.Executions[providerB.ID].Error)
-	})
-}
-
-func TestOptionalAnyTimeout(t *testing.T) {
-	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		assert.NoError(t, env.Engine.Start())
-
-		fixture := collectTimeoutPlan(api.InputCollectAny)
-		providerA := fixture.providerA
-		providerB := fixture.providerB
-		consumer := fixture.consumer
-		pl := fixture.plan
-
-		assert.NoError(t, env.Engine.RegisterStep(providerA))
-		assert.NoError(t, env.Engine.RegisterStep(providerB))
-		assert.NoError(t, env.Engine.RegisterStep(consumer))
-
-		env.MockClient.SetResponse(providerA.ID, api.Args{"opt": "real"})
-		env.MockClient.SetResponse(consumer.ID, api.Args{"result": "ok"})
-
-		id := api.FlowID("wf-opt-any-timeout")
-		fl := env.WaitForFlowStatus(id, func() {
-			err := env.Engine.StartPlan(id, pl.SetInit(api.InitArgs{
-				"seed": {"x"},
-			}))
-			assert.NoError(t, err)
-		})
-
-		assert.Equal(t, api.FlowCompleted, fl.Status)
-		assert.Equal(t, "fallback", fl.Executions[consumer.ID].Inputs["opt"])
-		assert.Equal(t, api.StepSkipped, fl.Executions[providerB.ID].Status)
-	})
+	}
 }
 
 func TestTimeoutAfterProviderFails(t *testing.T) {

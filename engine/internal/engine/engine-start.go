@@ -13,6 +13,9 @@ var (
 // Start begins processing Flows and events
 func (e *Engine) Start() error {
 	slog.Info("Engine starting")
+	if err := e.restoreStepHealth(); err != nil {
+		return err
+	}
 
 	e.schedulerWG.Go(func() {
 		err := e.scheduler.Run(e.ctx)

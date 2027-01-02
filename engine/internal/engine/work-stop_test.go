@@ -10,7 +10,6 @@ import (
 
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/internal/assert/wait"
-	"github.com/argyll-systems/argyll/engine/internal/engine/scheduler"
 	"github.com/argyll-systems/argyll/engine/internal/event"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
@@ -95,122 +94,47 @@ func TestWorkFailure(t *testing.T) {
 	})
 }
 
-func TestPendingRetryCanComplete(t *testing.T) {
-	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		st := helpers.NewStepWithOutputs("pending-complete", "output")
-		id := api.FlowID("wf-pending-complete")
-		tkn := api.Token("logical-work")
-		pl := &api.ExecutionPlan{
-			Goals: api.Goals{Steps: []api.StepID{st.ID}},
-			Steps: api.Steps{st.ID: st},
-		}
-
-		assert.NoError(t, env.RaiseFlowEvents(
-			id,
-			helpers.FlowEvent{
-				Type: api.EventTypeFlowStarted,
-				Data: api.FlowStartedEvent{
-					FlowID: id,
-					Plan:   pl,
-				},
-			},
-			helpers.FlowEvent{
-				Type: api.EventTypeStepStarted,
-				Data: api.StepStartedEvent{
-					FlowID: id,
+// TestPendingRetry accepts the last issued attempt while the next one waits for dispatch
+func TestPendingRetry(t *testing.T) {
+	for _, status := range []api.WorkStatus{api.WorkSucceeded, api.WorkFailed} {
+		t.Run(string(status), func(t *testing.T) {
+			helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
+				st := helpers.NewStepWithOutputs("pending", "output")
+				st.WorkConfig = &api.WorkConfig{MaxRetries: 1}
+				fs := api.FlowStep{
+					FlowID: "pending-retry",
 					StepID: st.ID,
-					Inputs: api.Args{},
-					WorkItems: map[api.Token]api.Args{
-						tkn: {},
-					},
-				},
-			},
-			helpers.FlowEvent{
-				Type: api.EventTypeWorkRetryScheduled,
-				Data: api.WorkRetryScheduledEvent{
-					FlowID:      id,
-					StepID:      st.ID,
-					Token:       tkn,
-					RetryCount:  1,
-					NextRetryAt: scheduler.Now().Add(time.Minute),
-					Error:       "retry",
-				},
-			},
-		))
+				}
+				pl := &api.ExecutionPlan{
+					Goals: api.Goals{Steps: []api.StepID{st.ID}},
+					Steps: api.Steps{st.ID: st},
+				}
+				e := env.Engine
+				first := api.Attempt{Token: "logical-work"}
+				assert.NoError(t, env.SeedStartedWork(fs, pl, first.Token))
+				assert.NoError(t, e.RetryWork(fs, first, assert.AnError, nil))
+				next := api.Attempt{
+					Token:  first.Token,
+					Number: 1,
+				}
+				err := e.CompleteWork(fs, next, nil, nil)
+				assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
 
-		err := env.Engine.CompleteWork(
-			api.FlowStep{
-				FlowID: id,
-				StepID: st.ID,
-			},
-			api.Attempt{Token: tkn}, api.Args{"output": "ok"}, nil,
-		)
-		assert.NoError(t, err)
-
-		fl, err := env.Engine.GetFlowState(id)
-		assert.NoError(t, err)
-		assert.Equal(t, api.FlowCompleted, fl.Status)
-		assert.Equal(t, api.WorkSucceeded, fl.Executions[st.ID].WorkItems[tkn].Status)
-	})
-}
-
-func TestPendingRetryCanFail(t *testing.T) {
-	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
-		st := helpers.NewSimpleStep("pending-fail")
-		id := api.FlowID("wf-pending-fail")
-		tkn := api.Token("logical-work")
-		pl := &api.ExecutionPlan{
-			Goals: api.Goals{Steps: []api.StepID{st.ID}},
-			Steps: api.Steps{st.ID: st},
-		}
-
-		assert.NoError(t, env.RaiseFlowEvents(
-			id,
-			helpers.FlowEvent{
-				Type: api.EventTypeFlowStarted,
-				Data: api.FlowStartedEvent{
-					FlowID: id,
-					Plan:   pl,
-				},
-			},
-			helpers.FlowEvent{
-				Type: api.EventTypeStepStarted,
-				Data: api.StepStartedEvent{
-					FlowID: id,
-					StepID: st.ID,
-					Inputs: api.Args{},
-					WorkItems: map[api.Token]api.Args{
-						tkn: {},
-					},
-				},
-			},
-			helpers.FlowEvent{
-				Type: api.EventTypeWorkRetryScheduled,
-				Data: api.WorkRetryScheduledEvent{
-					FlowID:      id,
-					StepID:      st.ID,
-					Token:       tkn,
-					RetryCount:  1,
-					NextRetryAt: scheduler.Now().Add(time.Minute),
-					Error:       "retry",
-				},
-			},
-		))
-
-		err := env.Engine.FailWork(
-			api.FlowStep{
-				FlowID: id,
-				StepID: st.ID,
-			},
-			api.Attempt{Token: tkn}, errors.New("permanent"), nil,
-		)
-		assert.NoError(t, err)
-
-		fl, err := env.Engine.GetFlowState(id)
-		assert.NoError(t, err)
-		assert.Equal(t, api.FlowFailed, fl.Status)
-		assert.Equal(t, api.WorkFailed, fl.Executions[st.ID].WorkItems[tkn].Status)
-	})
+				want := api.FlowCompleted
+				if status == api.WorkFailed {
+					want = api.FlowFailed
+					err = e.FailWork(fs, first, assert.AnError, nil)
+				} else {
+					err = e.CompleteWork(fs, first, api.Args{"output": "ok"}, nil)
+				}
+				assert.NoError(t, err)
+				fl, err := e.GetFlowState(fs.FlowID)
+				assert.NoError(t, err)
+				assert.Equal(t, want, fl.Status)
+				assert.Equal(t, status, fl.Executions[st.ID].WorkItems[first.Token].Status)
+			})
+		})
+	}
 }
 
 func TestWorkFailed(t *testing.T) {

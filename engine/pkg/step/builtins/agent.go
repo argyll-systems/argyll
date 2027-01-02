@@ -2,6 +2,7 @@ package builtins
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -35,6 +36,8 @@ const (
 
 	// AgentCapabilitiesPath is where a worker lists its providers, models, and MCP servers
 	AgentCapabilitiesPath = "/capabilities"
+
+	workerResourcePrefix = "urn:argyll:worker:"
 )
 
 var (
@@ -60,6 +63,8 @@ func AgentWithClient(
 	}
 	return &step.Handler{
 		Validate: a.validate,
+		Health:   a.health,
+		Resource: a.resource,
 		Invoke:   a.invoke,
 	}
 }
@@ -84,6 +89,29 @@ func (a *agentHandler) validate(st *api.Step) error {
 		return fmt.Errorf("%w: %s", ErrNoAgentWorker, st.Agent.Provider)
 	}
 	return nil
+}
+
+func (a *agentHandler) health(st *api.Step, _ step.Runs) api.HealthState {
+	if _, ok := a.workers.URL(st.Agent.Provider); ok {
+		return api.HealthState{Status: api.HealthUnknown}
+	}
+	return api.HealthState{
+		Status: api.HealthUnhealthy,
+		Error:  fmt.Sprintf("%s: %s", ErrNoAgentWorker, st.Agent.Provider),
+	}
+}
+
+func (a *agentHandler) resource(st *api.Step) (step.Resource, error) {
+	base, ok := a.workers.URL(st.Agent.Provider)
+	if !ok {
+		return step.HashResource(st)
+	}
+	return step.Resource{
+		ID: step.ResourceID(workerResourcePrefix + base),
+		Check: func(ctx context.Context) api.HealthState {
+			return checkHealth(ctx, nil, base+AgentHealthPath)
+		},
+	}, nil
 }
 
 func (a *agentHandler) invoke(

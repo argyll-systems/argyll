@@ -181,6 +181,9 @@ func TestPendingUnusedSkip(t *testing.T) {
 func TestSkipFailedAllProvider(t *testing.T) {
 	helpers.WithTestEnv(t, func(env *helpers.TestEngineEnv) {
 		assert.NoError(t, env.Engine.Start())
+		seed := helpers.NewStepWithOutputs("seed-source", "seed")
+		assert.NoError(t, env.Engine.RegisterStep(seed))
+		assert.NoError(t, env.Engine.UpdateStepHealth(seed.ID, api.HealthUnhealthy, "offline"))
 
 		providerA := &api.Step{
 			ID:   "provider-a",
@@ -251,6 +254,8 @@ func TestSkipFailedAllProvider(t *testing.T) {
 		}
 
 		id := api.FlowID("wf-skip-all")
+		pl.Steps[seed.ID] = mustStep(env, seed.ID)
+		pl.Attributes = pl.Attributes.AddStep(seed)
 		env.WaitFor(wait.StepTerminal(api.FlowStep{
 			FlowID: id,
 			StepID: providerA.ID,

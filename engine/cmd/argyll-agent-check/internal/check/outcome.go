@@ -93,7 +93,7 @@ func listen(cfg *Config) (*callback, error) {
 	return cb, nil
 }
 
-func outcomeErr(out api.AgentOutcome, err error) error {
+func checkOutcome(out api.AgentOutcome, err error) error {
 	if err != nil {
 		return err
 	}
@@ -106,7 +106,7 @@ func outcomeErr(out api.AgentOutcome, err error) error {
 	return nil
 }
 
-func usageErr(out api.AgentOutcome, err error) error {
+func checkUsage(out api.AgentOutcome, err error) error {
 	if err != nil {
 		return err
 	}

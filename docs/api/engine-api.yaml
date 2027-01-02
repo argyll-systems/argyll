@@ -1961,14 +1961,6 @@ components:
           description: Map of Step ID to Step registration
           additionalProperties:
             $ref: "#/components/schemas/StepRegistration"
-        revisions:
-          type: object
-          description: |
-            Map of Step ID to the sequence of the catalog event that last
-            registered or updated it
-          additionalProperties:
-            type: integer
-            format: int64
         spaces:
           type: object
           description: Defined planning Spaces and the Steps they select
@@ -2298,6 +2290,7 @@ components:
           description: |
             Optional attempt timeout in milliseconds. If omitted, the global
             engine timeout applies
+          minimum: 0
           example: 120000
 
     MCPServer:
@@ -2422,10 +2415,10 @@ components:
             - `any`: array of zero or more supplied values after all potential
               providers finish
 
-            If a required `first`, `last`, `all`, or `some` input is missing a
-            value and no provider can supply it, the consumer fails with
-            `required input no longer available`. The Flow fails if its Goals
-            are no longer reachable.
+            If a required `first`, `last`, `all`, or `some` input without a
+            Match Predicate is missing a value and no provider can supply it,
+            the consumer fails with `required input no longer available`. The
+            Flow fails if its Goals are no longer reachable.
           enum:
             - first
             - last
@@ -2486,7 +2479,7 @@ components:
           format: int64
           description: |
             Maximum inactivity gap in milliseconds, starting when all required
-            inputs are satisfied. Each value arriving before expiry resets this
+            inputs are satisfied. Each accepted value before expiry resets this
             input's window while collection is still pending. A provider that
             finishes with zero values leaves the deadline in place. Expiry is
             final, including across engine restarts and waits for other inputs.
@@ -2690,7 +2683,9 @@ components:
         health:
           type: string
           format: uri
-          description: Optional health check endpoint. Always polled with `GET`.
+          description: |
+            Optional health check endpoint. Each node sends one GET per
+            distinct URL per check, shared by all Steps using that URL.
           example: "https://step.example.com/health"
 
     ScriptConfig:
@@ -2814,12 +2809,14 @@ components:
             - $ref: "#/components/schemas/DurationMillis"
           description: |
             Initial backoff delay in milliseconds. `0` means use global default.
+          minimum: 0
           example: 1000
         max_backoff:
           allOf:
             - $ref: "#/components/schemas/DurationMillis"
           description: |
             Maximum backoff delay in milliseconds. `0` means use global default.
+          minimum: 0
           example: 30000
         backoff_type:
           type: string
@@ -2829,8 +2826,9 @@ components:
         parallelism:
           type: integer
           description: |
-            Maximum parallel executions for for_each Steps. If omitted or <= 0,
+            Maximum parallel executions for for_each Steps. If omitted or zero,
             execution defaults to sequential (`1`).
+          minimum: 0
           example: 10
         memo_ttl:
           allOf:
@@ -2838,6 +2836,7 @@ components:
           description: |
             How long memoized outputs stay reusable, in milliseconds. `0` means
             use global default.
+          minimum: 0
           example: 86400000
 
     StepRegisteredResponse:

@@ -44,7 +44,7 @@ func (s *Server) queryFlows(c *gin.Context) {
 		return
 	}
 
-	if !validQueryLimit(c, req.Limit) {
+	if !checkQueryLimit(c, req.Limit) {
 		return
 	}
 
@@ -67,7 +67,7 @@ func (s *Server) listFlows(c *gin.Context) {
 	if err != nil {
 		limit = -1
 	}
-	if !validQueryLimit(c, limit) {
+	if !checkQueryLimit(c, limit) {
 		return
 	}
 	resp, err := s.engine.ListFlows(c.Query("cursor"), limit)
@@ -163,7 +163,7 @@ func (s *Server) handlePlanPreview(c *gin.Context) {
 	c.JSON(http.StatusOK, pl)
 }
 
-func validQueryLimit(c *gin.Context, limit int) bool {
+func checkQueryLimit(c *gin.Context, limit int) bool {
 	if limit >= 0 && limit <= MaxQueryLimit {
 		return true
 	}

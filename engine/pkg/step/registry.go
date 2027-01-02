@@ -25,6 +25,7 @@ type (
 		Validate   ValidateFunc
 		Invoke     WorkFunc
 		Health     HealthFunc
+		Resource   ResourceFunc
 		Children   ChildrenFunc
 		Compensate WorkFunc
 		Inline     bool
@@ -51,8 +52,11 @@ type (
 		UpdateHealth(api.HealthStatus, error) error
 	}
 
-	// HealthFunc reports whether a Step can currently run
-	HealthFunc func(*api.Step) api.HealthState
+	// HealthFunc judges a Step without I/O, given the runs an Inline handler has made on this node
+	HealthFunc func(*api.Step, Runs) api.HealthState
+
+	// ResourceFunc returns the Resource a Step's health belongs to
+	ResourceFunc func(*api.Step) (Resource, error)
 
 	// ChildrenFunc reports the Goal sets a Step expands into
 	ChildrenFunc func(*api.Step) *api.Goals
@@ -92,7 +96,7 @@ func (r *Registry) Validate(st *api.Step) error {
 }
 
 // Health reports a Step's health, unknown when the handler evaluates none
-func (r *Registry) Health(st *api.Step) (api.HealthState, error) {
+func (r *Registry) Health(st *api.Step, runs Runs) (api.HealthState, error) {
 	handler, err := r.Lookup(st.Type)
 	if err != nil {
 		return api.HealthState{}, err
@@ -100,7 +104,15 @@ func (r *Registry) Health(st *api.Step) (api.HealthState, error) {
 	if handler.Health == nil {
 		return api.HealthState{Status: api.HealthUnknown}, nil
 	}
-	return handler.Health(st), nil
+	return handler.Health(st, runs), nil
+}
+
+// Resource returns what a Step's health belongs to, its own hash when the handler names nothing
+func (r *Registry) Resource(st *api.Step) (Resource, error) {
+	if handler, err := r.Lookup(st.Type); err == nil && handler.Resource != nil {
+		return handler.Resource(st)
+	}
+	return HashResource(st)
 }
 
 // Children returns the Goal sets a Step expands into

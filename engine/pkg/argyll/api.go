@@ -1,6 +1,8 @@
 package argyll
 
 import (
+	"context"
+
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/flow"
 )
@@ -46,8 +48,12 @@ type (
 		// GetStepHealth resolves cluster-wide health for a single Step
 		GetStepHealth(api.StepID) (api.HealthState, error)
 
-		// UpdateStepHealth records the health of a single Step
+		// UpdateStepHealth records a Step's health. Flow Steps reject direct reports
 		UpdateStepHealth(sid api.StepID, health api.HealthStatus, errMsg string) error
+
+		// CheckStepHealth checks the Resources registered Steps depend on, once each, and records
+		// the results. Call it periodically to keep them current
+		CheckStepHealth(context.Context) error
 	}
 
 	// Spaces scopes the catalog to the Steps a Flow may plan over

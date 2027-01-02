@@ -37,6 +37,8 @@ type (
 	redirectTransport struct{ http.RoundTripper }
 )
 
+const healthCheckTimeout = 3 * time.Second
+
 var (
 	_ Client            = (*httpClient)(nil)
 	_ http.RoundTripper = redirectTransport{}
@@ -165,6 +167,12 @@ func (c *httpClient) Compensate(st *api.Step, args api.Args, meta api.Metadata) 
 		timeout: st.HTTP.CompensateTimeout(),
 	})
 	return err
+}
+
+// CheckHealth reports whether a GET of the URL succeeds, through the transport of any service that
+// covers it
+func (c *httpClient) CheckHealth(ctx context.Context, url string) api.HealthState {
+	return checkHealth(ctx, c.services, url)
 }
 
 func (s Services) validate() error {
@@ -315,6 +323,41 @@ func newHTTPClient(timeout time.Duration, services Services) *httpClient {
 		},
 		timeout: timeout,
 	}
+}
+
+func checkHealth(ctx context.Context, services Services, url string) api.HealthState {
+	ctx, cancel := context.WithTimeout(ctx, healthCheckTimeout)
+	defer cancel()
+	code, err := fetchHealth(ctx, services, url)
+	if err != nil {
+		slog.Error("Health check failed", log.Error(err))
+		return api.HealthState{
+			Status: api.HealthUnhealthy,
+			Error:  err.Error(),
+		}
+	}
+	if code < http.StatusBadRequest {
+		return api.HealthState{Status: api.HealthHealthy}
+	}
+	status := strings.TrimSpace(fmt.Sprintf("%d %s", code, http.StatusText(code)))
+	slog.Error("Health check failed", log.Status(status))
+	return api.HealthState{
+		Status: api.HealthUnhealthy,
+		Error:  "HTTP " + status,
+	}
+}
+
+func fetchHealth(ctx context.Context, services Services, url string) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, ErrInvalidEndpoint
+	}
+	resp, err := services.Do(http.DefaultClient, url, req)
+	if err != nil {
+		return 0, err
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode, nil
 }
 
 func setRequestHeaders(httpReq *http.Request, meta api.Metadata) {

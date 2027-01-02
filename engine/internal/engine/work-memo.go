@@ -101,6 +101,8 @@ func (tx *flowTx) memoPath(sid api.StepID, tkn api.Token) ([]string, error) {
 	}
 	if st.Type == api.StepTypeAgent {
 		shape["schemas"] = st.DeclaredSchemas(fl.Plan.Schemas)
+		shape["name"] = st.Name
+		shape["description"] = st.Description
 	}
 	shapeKey, err := shape.HashKey()
 	if err != nil {

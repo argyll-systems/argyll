@@ -12,10 +12,58 @@ import (
 
 	"github.com/argyll-systems/argyll/engine/internal/assert/helpers"
 	"github.com/argyll-systems/argyll/engine/internal/assert/wait"
+	"github.com/argyll-systems/argyll/engine/internal/engine"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
 const duplicateCount = 8
+
+// TestCompleteUnstartedAttempt rejects a result for work still waiting for capacity
+func TestCompleteUnstartedAttempt(t *testing.T) {
+	st := forEach(service("s", "y"), 1, "x")
+	r := start(t, goals("s"), api.InitArgs{"x": {1, 2}}, st)
+	fs := api.FlowStep{
+		FlowID: r.flowID,
+		StepID: st.ID,
+	}
+	for tkn, work := range r.step(st.ID).WorkItems {
+		if work.Status != api.WorkPending {
+			continue
+		}
+		err := r.environment.Engine.CompleteWork(fs, api.Attempt{Token: tkn}, nil, nil)
+		assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
+		return
+	}
+	assert.Fail(t, "no queued Work Item")
+}
+
+// TestUnknownWork checks that an invalid token or Step leaves the real attempt active
+func TestUnknownWork(t *testing.T) {
+	r := start(t, goals("s"), nil, service("s"))
+	e := r.environment.Engine
+	fs, tkn := r.item("s")
+	err := e.RetryWork(fs, api.Attempt{Token: "missing"}, assert.AnError, nil)
+	assert.ErrorIs(t, err, api.ErrWorkItemNotFound)
+	fs.StepID = "missing"
+	err = e.CompleteWork(fs, api.Attempt{Token: tkn}, nil, nil)
+	assert.ErrorIs(t, err, engine.ErrStepNotInPlan)
+	r.check("s", api.WorkActive)
+}
+
+// TestFailUnissuedAttempt keeps the active attempt open when a report names an invalid attempt
+func TestFailUnissuedAttempt(t *testing.T) {
+	r := start(t, goals("s"), nil, service("s", "y"))
+	fs, tkn := r.item("s")
+	for _, number := range []int{-1, 1} {
+		attempt := api.Attempt{
+			Token:  tkn,
+			Number: number,
+		}
+		err := r.environment.Engine.FailWork(fs, attempt, assert.AnError, nil)
+		assert.ErrorIs(t, err, api.ErrInvalidWorkTransition)
+		r.check("s", api.WorkActive)
+	}
+}
 
 // TestRetryExhaustion tests that Steps with MaxRetries eventually fail after exhausting retries
 func TestRetryExhaustion(t *testing.T) {

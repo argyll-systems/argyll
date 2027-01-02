@@ -1,6 +1,7 @@
 package builtins
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -17,8 +18,24 @@ var (
 func HTTP(client Client, callback CallbackURL) *step.Handler {
 	return &step.Handler{
 		Validate:   validateHTTP(callback),
+		Resource:   httpResource(client),
 		Invoke:     invokeHTTP(client, callback),
 		Compensate: compensateHTTP(client, callback),
+	}
+}
+
+func httpResource(client Client) step.ResourceFunc {
+	return func(st *api.Step) (step.Resource, error) {
+		url := st.HTTP.Health
+		if url == "" {
+			return step.HashResource(st)
+		}
+		return step.Resource{
+			ID: step.ResourceID(url),
+			Check: func(ctx context.Context) api.HealthState {
+				return client.CheckHealth(ctx, url)
+			},
+		}, nil
 	}
 }
 

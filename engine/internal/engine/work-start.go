@@ -254,9 +254,9 @@ func (tx *flowTx) invokeInline(
 	if rt.err != nil {
 		return rt.err
 	}
-	if st.Type == api.StepTypeScript {
+	if h.Health != nil {
 		tx.OnSuccess(func(api.FlowState, []*timebox.Event) {
-			if err := tx.recordScriptRun(st, err != nil); err != nil {
+			if err := tx.recordRun(st, err != nil); err != nil {
 				slog.Error("Failed to update step health", log.StepID(st.ID), log.Error(err))
 			}
 		})

@@ -10,6 +10,34 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
 
+// TestSuppliedPlanWithoutProvider checks a required input after a separate Match gate opens
+func TestSuppliedPlanWithoutProvider(t *testing.T) {
+	for _, mode := range []api.InputCollect{"first", "last", "all", "some", "any"} {
+		t.Run(string(mode), func(t *testing.T) {
+			g := requires(collects(mode, "g", "x", ""), "gate")
+			g.Attributes["gate"].Match = helpers.ArgEx("value > 0")
+			r := prepare(t, service("a", "gate"), g)
+			e := r.environment.Engine
+			pl, err := e.CreatePlan(api.ExecutionPlanRequest{Goals: goals("g")})
+			if !assert.NoError(t, err) {
+				return
+			}
+			pl.Attributes = api.AttributeGraph{}.AddStep(pl.Steps["a"]).AddStep(pl.Steps["g"])
+			assert.NoError(t, e.ValidatePlan(pl))
+			assert.NoError(t, e.StartPlan(r.flowID, pl))
+			r.complete("a", api.Args{"gate": 1})
+			r.restart()
+			if mode == api.InputCollectAny {
+				assert.Equal(t, api.StepActive, r.step("g").Status)
+				return
+			}
+			r.deactivated()
+			assert.Equal(t, api.StepFailed, r.step("g").Status)
+			assert.Equal(t, api.FlowFailed, r.state().Status)
+		})
+	}
+}
+
 func TestCollectAny(t *testing.T) {
 	a := service("a", "x")
 	b := service("b", "x")

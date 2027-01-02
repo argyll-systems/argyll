@@ -268,6 +268,7 @@ func TestValidatePlan(t *testing.T) {
 
 func TestStartPlanTrustsEmbeddedCaller(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
+		assert.ErrorIs(t, eng.StartPlan("missing", nil), api.ErrInvalidPlan)
 		st := helpers.NewSimpleStep("step")
 		pl := &api.ExecutionPlan{
 			Goals:    api.Goals{Steps: []api.StepID{st.ID}},

@@ -30,7 +30,7 @@ func run() error {
 
 	client := &http.Client{CheckRedirect: api.SameOriginRedirect}
 	if *listen == "" {
-		if ts := auth.ServiceTokens(); ts != nil {
+		if ts := auth.LoadServiceTokens(); ts != nil {
 			client.Transport = &oauth2.Transport{Source: ts}
 		}
 		return mcp.NewServer(*argyllURL, client).Run(context.Background())

@@ -12,12 +12,32 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/assert/wait"
 	"github.com/argyll-systems/argyll/engine/internal/engine"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
+	"github.com/argyll-systems/argyll/engine/pkg/step/builtins"
 )
 
 const (
-	reasonRuns    = 10
-	minScriptRuns = 10
+	reasonRuns        = 10
+	minScriptRuns     = 10
+	missingOutputRuns = 100
 )
+
+// TestChildMissingOutputReason checks that missing outputs are reported in mapped name order
+func TestChildMissingOutputReason(t *testing.T) {
+	s := helpers.NewScriptStep("s", helpers.Lua("return {}"), "x", "y")
+	p := nested("p", "s")
+	for name, mapped := range map[api.Name]string{"a": "y", "b": "x"} {
+		p.Attributes[name] = &api.AttributeSpec{
+			Role:   api.RoleOutput,
+			Output: &api.OutputConfig{Mapping: &api.MappingConfig{Name: mapped}},
+		}
+	}
+	r := prepare(t, s, p)
+	for i := range missingOutputRuns {
+		r.flowID = api.FlowID("missing" + strconv.Itoa(i))
+		r.begin(goals("p"), nil)
+		assert.Equal(t, "step p failed: flow output missing: x", r.state().Error)
+	}
+}
 
 // TestPartialFlowFailure tests that when one Step in a Flow fails, independent Steps complete
 // successfully while dependent Steps fail
@@ -697,7 +717,7 @@ func TestScriptHealth(t *testing.T) {
 			r.runScript(api.FlowFailed, 1)
 			h := r.scriptHealth()
 			assert.Equal(t, api.HealthUnhealthy, h.Status)
-			assert.Contains(t, h.Error, engine.ErrScriptFailing.Error())
+			assert.Contains(t, h.Error, builtins.ErrScriptFailing.Error())
 
 			r.runScript(api.FlowCompleted, 2*minScriptRuns)
 			assert.Equal(t, api.HealthUnhealthy, r.scriptHealth().Status)
@@ -984,7 +1004,7 @@ func (r *run) scriptHealth() api.HealthState {
 	r.test.Helper()
 	h, err := r.environment.Engine.GetStepHealth("s")
 	assert.NoError(r.test, err)
-	assert.NoError(r.test, r.environment.Engine.RefreshStepHealth(nil, nil))
+	assert.NoError(r.test, r.environment.Engine.RefreshStepHealth(nil))
 	refreshed, err := r.environment.Engine.GetStepHealth("s")
 	assert.NoError(r.test, err)
 	assert.Equal(r.test, h.Status, refreshed.Status)

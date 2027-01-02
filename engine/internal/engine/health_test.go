@@ -61,6 +61,7 @@ func TestFlowHealth(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
 		goalA := helpers.NewSimpleStep("goal-a")
 		goalB := helpers.NewSimpleStep("goal-b")
+		goalB.HTTP.Health = "http://test:8080/goal-b"
 		st := &api.Step{
 			ID:   "flow-step",
 			Name: "Flow Step",
@@ -124,6 +125,7 @@ func TestGetHealthFlowWorstGoal(t *testing.T) {
 	helpers.WithEngine(t, func(eng *engine.Engine) {
 		goalA := helpers.NewSimpleStep("goal-health-a")
 		goalB := helpers.NewSimpleStep("goal-health-b")
+		goalB.HTTP.Health = "http://test:8080/goal-b"
 		st := &api.Step{
 			ID:   "flow-health-step",
 			Name: "Flow Health Step",
@@ -305,11 +307,8 @@ func TestDispatchInheritedSpace(t *testing.T) {
 			QBE:  api.SpaceQuery{{"domain:limited"}},
 		}))
 		assert.NoError(t, eng.RegisterStep(outer))
-		cat, err := eng.GetCatalogState()
-		assert.NoError(t, err)
-		assert.NoError(t, eng.RefreshStepHealth(&cat, map[api.StepID]api.HealthState{
-			outside.ID: {Status: api.HealthUnhealthy, Error: "offline"},
-		}))
+		assert.NoError(t, eng.UpdateStepHealth(outside.ID, api.HealthUnhealthy, "offline"))
+		assert.NoError(t, eng.RefreshStepHealth(nil))
 		h, err := eng.GetStepHealth(inner.ID)
 		assert.NoError(t, err)
 		assert.Equal(t, api.HealthUnhealthy, h.Status)

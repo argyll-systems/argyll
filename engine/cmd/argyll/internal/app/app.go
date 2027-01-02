@@ -169,7 +169,7 @@ func (a *App) startServer() error {
 	if err != nil {
 		return err
 	}
-	a.health = server.NewHealthChecker(a.engine, a.cfg.AgentWorkers, a.cfg.Services)
+	a.health = server.NewHealthChecker(a.engine)
 	a.health.Start()
 
 	a.apiServer = server.NewServer(

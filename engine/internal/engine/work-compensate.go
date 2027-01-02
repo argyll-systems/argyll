@@ -144,7 +144,7 @@ func (tx *flowTx) nextCompensationWave(fl *api.FlowState) ([]api.StepID, error) 
 
 func (tx *flowTx) rollbackFilter(fl *api.FlowState) (func(api.StepID) bool, error) {
 	target := &parentWork{}
-	ok, err := parentMeta(fl, target)
+	ok, err := readParentMeta(fl, target)
 	if err != nil {
 		return nil, err
 	}

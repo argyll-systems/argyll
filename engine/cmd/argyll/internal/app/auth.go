@@ -11,7 +11,7 @@ import (
 
 func workerClient() *http.Client {
 	c := &http.Client{CheckRedirect: api.SameOriginRedirect}
-	if ts := auth.ServiceTokens(); ts != nil {
+	if ts := auth.LoadServiceTokens(); ts != nil {
 		c.Transport = &oauth2.Transport{Source: ts}
 	}
 	return c

@@ -153,7 +153,7 @@ type parentReleasedArgs struct {
 
 func (*flowTx) parentReleased(args parentReleasedArgs) (bool, error) {
 	target := &parentWork{}
-	ok, err := parentMeta(args.flow, target)
+	ok, err := readParentMeta(args.flow, target)
 	if err != nil {
 		return false, err
 	}
@@ -192,7 +192,7 @@ func (tx *flowTx) releaseChildFlows() error {
 func (tx *flowTx) completeParentWork() (api.FlowState, error) {
 	fl := tx.Value()
 	target := &parentWork{}
-	ok, err := parentMeta(&fl, target)
+	ok, err := readParentMeta(&fl, target)
 	if !ok || err != nil {
 		return api.FlowState{}, err
 	}
@@ -295,7 +295,7 @@ func flowResult(fl *api.FlowState) api.Args {
 	return res
 }
 
-func parentMeta(fl *api.FlowState, target *parentWork) (bool, error) {
+func readParentMeta(fl *api.FlowState, target *parentWork) (bool, error) {
 	if err := validateParentMetadata(fl.Metadata); err != nil {
 		return false, fmt.Errorf("%w: %s", err, fl.ID)
 	}
@@ -318,6 +318,7 @@ func parentMeta(fl *api.FlowState, target *parentWork) (bool, error) {
 }
 
 func validateFlowOutputs(st *api.Step, outputs api.Args) error {
+	var missing api.Name
 	for name, attr := range st.Attributes {
 		if !attr.IsOutput() {
 			continue
@@ -327,9 +328,12 @@ func validateFlowOutputs(st *api.Step, outputs api.Args) error {
 			continue
 		}
 
-		if _, ok := outputs[mapped]; !ok {
-			return fmt.Errorf("%w: %s", ErrFlowOutputMissing, mapped)
+		if _, ok := outputs[mapped]; !ok && (missing == "" || mapped < missing) {
+			missing = mapped
 		}
+	}
+	if missing != "" {
+		return fmt.Errorf("%w: %s", ErrFlowOutputMissing, missing)
 	}
 
 	return nil

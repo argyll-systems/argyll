@@ -42,8 +42,8 @@ func LoadAuthenticator() (Authenticator, error) {
 	}
 }
 
-// ServiceTokens loads OAuth client credentials or returns nil when unconfigured
-func ServiceTokens() oauth2.TokenSource {
+// LoadServiceTokens loads OAuth client credentials or returns nil when unconfigured
+func LoadServiceTokens() oauth2.TokenSource {
 	tokenURL := os.Getenv("ARGYLL_TOKEN_URL")
 	if tokenURL == "" {
 		return nil

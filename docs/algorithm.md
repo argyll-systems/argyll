@@ -338,8 +338,7 @@ CAN_STEP_COMPLETE(step):
     RETURN whether every requirement held
 
 HAS_PROVIDER(name):
-    IF name has no plan edges: RETURN FALSE
-    IF its edges have no providers: RETURN init does not declare name
+    IF init declares name: RETURN FALSE
     RETURN any provider COMPLETED and retained name,
         or is nonterminal and CAN_STEP_COMPLETE
 
@@ -494,9 +493,13 @@ ON_DISPATCH_WAKEUP(step):
     IF START_STEP_WORK(step) is HELD: ask the scheduler to retry this delivery
 ```
 
-Handlers add the Step's meta Attributes to its inputs. A synchronous handler completes the Work Item with its response. Agent and async HTTP handlers send a callback URL carrying the attempt's secret, and the item waits for that callback or its deadline. Outputs with no JSON form count as a failure. After commit, each node counts a Script Step's runs and failures in memory, halving both counts at 20 runs. The Step is unhealthy while it has at least 10 counted runs and more than 20% of them failed. The node records that health as soon as a run changes it, and the server's periodic health refresh records it again with the latest counts. A restarted node starts counting again. This health is informational, so a Script Step keeps running and can recover.
+Handlers add the Step's meta Attributes to its inputs. A synchronous handler completes the Work Item with its response. Agent and async HTTP handlers send a callback URL carrying the attempt's secret, and the item waits for that callback or its deadline. Outputs with no JSON form count as a failure. After commit, the engine counts runs and failures on this node for each Script's Resource, and the Script handler judges health from those counts. Memo hits do not count. The engine halves both counts at 20 runs, keeping fractional failures. The Step is unhealthy while it has at least 10 counted runs and more than 20% failed. A restarted node, or a Resource used again after its last Step is removed, starts counting again. This health is informational, so a Script Step keeps running and can recover.
 
-Health belongs to the registered definition of a Step. Registering or replacing a Step resets its health on every node to that of a new Step, and starts Script counts over. The catalog keeps the sequence of each Step's latest registration in `revisions`, so a health report commits only while the definition it describes is registered. Flows keep running the definitions their plans captured, and health observed while running an earlier definition is dropped.
+Each node checks the current catalog every 30 seconds. A handler names the Resource a Step's health belongs to, and all health is kept by that Resource's ID. A Service uses its configured health URL and an Agent uses its worker on that node, checked at the worker's `/health` URL. A Script, or a Service without a health URL, uses a URN containing the hash of its behavior. Steps with the same Resource ID share one health. `CheckStepHealth` checks each distinct Resource once per pass, all at the same time, with a three-second timeout per GET. An Agent's worker and a Service are separate Resources even at the same URL, and worker checks use no Service credentials. A missing worker, transport error or HTTP status of 400 or higher means unhealthy. An embedded engine calls `CheckStepHealth` itself.
+
+The latest results stay in memory on that node. Dispatch looks up the Step in the saved plan, including retries and compensation, and unknown health does not hold work. A direct report from `UpdateStepHealth` applies to every Step sharing the Resource until its next check or the next time its handler judges it.
+
+The node publishes `step_health_changed` for each registered Step whose status or error changes. A Script run can change that report immediately after commit. Resource checks and Script counts produce no separate events. Registering a Step or changing its Resource publishes what this node already knows of that Resource, or unknown until the next pass checks it, and resets the Step's health on other nodes. Any other edit keeps its health.
 
 A retryable handler error calls `RETRY_WORK`, or `RETRY_COMPENSATION` for a compensator. A stale settlement is ignored. Every other handler error is permanent, and calls `FAIL_WORK` or `SETTLE_COMPENSATION`.
 
@@ -578,11 +581,11 @@ COLLECT_STEP_OUTPUTS(step):
 
 `work_succeeded` preserves raw outputs in work history. `RETAINED` selects the values to publish as Flow Attributes. For example, a late value for an optional input that already took its default stays in work history unless a retained Goal or another consumer needs it.
 
-An active item can succeed after its Step or Flow ends. The engine records the raw result and usage. It compensates work with compensated handling and caches memoized results as usual. For a discarded callback result, the engine keeps the raw outputs in work history and returns the rejection to the reporting system. Step outputs and Feed Folds use accepted results. When retries are exhausted, the engine fails the item before releasing its providers. A subsequent success for that failed item receives a rejection regardless of handling.
+An active item can succeed after its Step or Flow ends. The engine records the raw result and counts usage only for the current active attempt. Terminal reports must identify an attempt that started, including reports made through the embedded API. It compensates work with compensated handling and caches memoized results as usual. For a discarded callback result, the engine keeps the raw outputs in work history and returns the rejection to the reporting system. Step outputs and Feed Folds use accepted results. When retries are exhausted, the engine fails the item before releasing its providers. A subsequent success for that failed item receives a rejection regardless of handling.
 
 ### Memoization
 
-Memoization applies to Steps with `memoized` handling. A memoized result is the pending `memo_expired` task for a key made of the Step hash and a hash of the item's inputs and declared metadata inputs. An Agent Step adds its declared Schemas. A Flow Step adds its saved child plan, with every nested plan and captured Feed value, and the metadata inputs Steps in that plan declare, each with the value its own Flow carries. Work that declares `flow_id` or `work_token` therefore never shares a result, while the callback address an attempt receives in `webhook_url` stays out of the key. The task carries the raw outputs, and `MEMO_LOOKUP` reads it inside the current transaction. The first recorded success wins, because the commit is checked against the task the transaction read. Its delivery at the memo TTL removes it. The TTL is the Step's `work_config.memo_ttl`, defaulted from the engine's `MEMO_TTL`.
+Memoization applies to Steps with `memoized` handling. A memoized result is the pending `memo_expired` task for a key made of the Step hash and a hash of the item's inputs and declared metadata inputs. An Agent Step adds its name, description, and declared Schemas. A Flow Step adds its saved child plan, including nested plans and captured Feed values. The key also includes the declared metadata inputs for every Step in the child plan, with the values carried by its own Flow. Work that declares `flow_id` or `work_token` therefore never shares a result, while the callback address an attempt receives in `webhook_url` stays out of the key. The task carries the raw outputs, and `MEMO_LOOKUP` reads it inside the current transaction. The first recorded success wins, because the commit is checked against the task the transaction read. Its delivery at the memo TTL removes it. The TTL is the Step's `work_config.memo_ttl`, defaulted from the engine's `MEMO_TTL`.
 
 ## Retries, deadlines, and scheduled tasks
 
@@ -650,7 +653,7 @@ Parent work start and child creation commit together, as do child outcome and pa
 
 Usage rolls up level by level, since a Flow Step's Work Item already holds its child's total. A settlement that carries usage in a terminal Flow, and a child settling a parent item, also report upward, so usage that arrives after a child's outcome still reaches every ancestor. Each Step or Flow total adds its Work Items' usage in sorted order, so the order they report in never changes it. A recorded total stops at the largest finite number.
 
-A Flow Step's reported health describes the dependencies its current catalog preview would use, leaving out Steps behind a closed gate. Dispatch uses the saved child plan, whose Space and Feed snapshots may differ from the preview, and each handler in that plan checks local availability when its work is due.
+A Flow Step gets its health from the Steps in its current catalog preview, leaving out Steps behind a closed gate. `UpdateStepHealth` rejects direct reports for Flow Steps. The periodic refresh publishes each node's result for subscribers. `GetStepHealth` recomputes Flow health recursively from the latest child reports across nodes. Dispatch uses the saved child plan, whose Space and Feed snapshots may differ from the preview, and each handler in that plan checks local availability when its work is due.
 
 ## Flow completion and deactivation
 
@@ -840,7 +843,7 @@ Use is derived from existing events as of each consumer's own position. Event se
 
 Sources: [engine-start.go](../engine/internal/engine/engine-start.go), [recover.go](../engine/internal/engine/recover.go), [reconcile.go](../engine/internal/engine/reconcile.go).
 
-At startup the engine loads this node's health, starts the scheduler, and schedules `RECOVER_FLOW` for every root and child Flow that has not deactivated. A committed `dispatch_deferred` event schedules the same recovery after the local dispatch backoff, so a node able to run the Step picks it up.
+At startup the engine resumes from the health this node last published, publishes Script health from its empty counts, starts the scheduler, and schedules `RECOVER_FLOW` for every root and child Flow that has not deactivated. A committed `dispatch_deferred` event schedules the same recovery after the local dispatch backoff, so a node able to run the Step picks it up.
 
 ```text
 RECOVER_FLOW(flowID):

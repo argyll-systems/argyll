@@ -105,7 +105,7 @@ func (tx *flowTx) foldFlowStepMetrics(sid api.StepID) error {
 func (tx *flowTx) foldAncestorStepMetrics() error {
 	fl := tx.Value()
 	target := &parentWork{}
-	ok, err := parentMeta(&fl, target)
+	ok, err := readParentMeta(&fl, target)
 	if !ok || err != nil {
 		return err
 	}
