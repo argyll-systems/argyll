@@ -54,13 +54,6 @@ func (n *nodeHealth) countRun(id step.ResourceID, failed bool) {
 	n.runs[id] = n.runs[id].Add(failed)
 }
 
-func (n *nodeHealth) forget(id step.ResourceID) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	delete(n.states, id)
-	delete(n.runs, id)
-}
-
 // refresh records the latest checks and drops Resources no longer in use
 func (n *nodeHealth) refresh(checked map[step.ResourceID]api.HealthState, used resourceSteps) {
 	n.mu.Lock()

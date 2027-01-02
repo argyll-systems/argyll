@@ -176,7 +176,7 @@ func (c *httpClient) CheckHealth(ctx context.Context, url string) api.HealthStat
 }
 
 func (s Services) validate() error {
-	for _, svc := range slices.Sorted(maps.Keys(s)) {
+	for svc, tr := range s {
 		u, err := api.ParseServiceURL(svc)
 		if err != nil || strings.ContainsAny(u.Path, "?#") {
 			return ErrInvalidServiceURL
@@ -184,7 +184,7 @@ func (s Services) validate() error {
 		if u.String() != svc {
 			return fmt.Errorf("%w: expected %s", ErrInvalidServiceURL, u)
 		}
-		if s[svc] == nil {
+		if tr == nil {
 			return fmt.Errorf("%w: %s", ErrNoServiceTransport, svc)
 		}
 	}

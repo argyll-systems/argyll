@@ -60,8 +60,8 @@ func (*ArgExEnv) CheckSchemas(st *api.Step, schemas map[api.Name]*jsonschema.Sch
 			return fmt.Errorf("%w: predicate", err)
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(values)) {
-		if err := checkAttributeScripts(st, name, values[name]); err != nil {
+	for name, value := range values {
+		if err := checkAttributeScripts(st, name, value); err != nil {
 			return fmt.Errorf("%w: attribute %q", err, name)
 		}
 	}
@@ -247,14 +247,14 @@ func checkScriptOutputs(
 	st *api.Step, schemas map[api.Name]*jsonschema.Schema, result *argex.Shape,
 ) error {
 	c := schemaShapes{}
-	for _, name := range slices.Sorted(maps.Keys(schemas)) {
+	for name, sch := range schemas {
 		attr := st.Attributes[name]
 		if !attr.IsOutput() || hasSelector(attr) {
 			continue
 		}
 		mapped, _ := st.MappedName(name)
 		output := outputShape(result, mapped)
-		if want := c.shape(schemas[name], true); output != nil && !output.Satisfies(want) {
+		if want := c.shape(sch, true); output != nil && !output.Satisfies(want) {
 			diff := shapeDiff{
 				expr:   output,
 				schema: want,

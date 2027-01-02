@@ -99,14 +99,12 @@ func workUsage(items api.WorkItems) map[string]any {
 	return res
 }
 
-func sumUsage(groups ...api.WorkItems) api.Usage {
-	var all []api.Usage
-	for _, items := range groups {
-		for _, work := range items {
-			all = append(all, work.Usage)
-		}
+func sumUsage(items api.WorkItems) api.Usage {
+	res := api.Usage{}
+	for _, work := range items {
+		res = res.Add(work.Usage)
 	}
-	return api.Usage{}.Add(all...)
+	return res
 }
 
 func attemptsMetric(items api.WorkItems) map[string]any {

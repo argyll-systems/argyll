@@ -483,25 +483,6 @@ func TestLuaTableKeys(t *testing.T) {
 	}
 }
 
-func TestLuaKeyConflict(t *testing.T) {
-	env := script.NewLuaEnv()
-	for _, src := range []string{
-		"return {result = {[{}] = 1, [{}] = 2}}",
-		"return {[function() end] = 1, [function() end] = 2}",
-		"return {result = {{[{}] = 1, [{}] = 2}}}",
-	} {
-		st := &api.Step{
-			ID:     "keys",
-			Type:   api.StepTypeScript,
-			Script: helpers.Lua(src),
-		}
-		comp, err := env.Compile(st, st.Script)
-		assert.NoError(t, err)
-		_, err = evalScript(env, comp, st, api.Args{})
-		assert.ErrorIs(t, err, script.ErrLuaKeyConflict)
-	}
-}
-
 func TestLuaEmptyTable(t *testing.T) {
 	env := script.NewLuaEnv()
 

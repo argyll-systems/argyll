@@ -651,7 +651,7 @@ REPORT_USAGE(item, usage):
 
 Parent work start and child creation commit together, as do child outcome and parent settlement. The child Flow controls when its parent item completes.
 
-Usage rolls up level by level, since a Flow Step's Work Item already holds its child's total. A settlement that carries usage in a terminal Flow, and a child settling a parent item, also report upward, so usage that arrives after a child's outcome still reaches every ancestor. Each Step or Flow total adds its Work Items' usage in sorted order, so the order they report in never changes it. A recorded total stops at the largest finite number.
+Usage rolls up level by level, since a Flow Step's Work Item already holds its child's total. A settlement that carries usage in a terminal Flow, and a child settling a parent item, also report upward, so usage that arrives after a child's outcome still reaches every ancestor. A recorded total stops at the largest finite number.
 
 A Flow Step gets its health from the Steps in its current catalog preview, leaving out Steps behind a closed gate. `UpdateStepHealth` rejects direct reports for Flow Steps. The periodic refresh publishes each node's result for subscribers. `GetStepHealth` recomputes Flow health recursively from the latest child reports across nodes. Dispatch uses the saved child plan, whose Space and Feed snapshots may differ from the preview, and each handler in that plan checks local availability when its work is due.
 

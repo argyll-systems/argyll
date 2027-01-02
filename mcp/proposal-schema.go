@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 
 	"github.com/argyll-systems/argex"
@@ -42,8 +40,8 @@ func (p *proposal) checkSchemas(cat *api.CatalogState, schemas []schemaInput) er
 			}
 			continue
 		}
-		for _, id := range slices.Sorted(maps.Keys(cat.Steps)) {
-			if _, ok := cat.Steps[id].Attributes[in.Name]; ok {
+		for id, st := range cat.Steps {
+			if _, ok := st.Attributes[in.Name]; ok {
 				return fmt.Errorf("%w: %q already declared by %q, use a distinct name",
 					ErrInvalidParams, in.Name, id)
 			}

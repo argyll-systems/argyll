@@ -5,8 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/argyll-systems/lru"
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -161,8 +159,7 @@ func (r *Registry) ValidateStep(st *api.Step) error {
 			return fmt.Errorf("%w: predicate", err)
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(st.Attributes)) {
-		attr := st.Attributes[name]
+	for name, attr := range st.Attributes {
 		if _, err := r.Compile(MetricStep, attr.MetricSelector()); err != nil {
 			return fmt.Errorf("%w: attribute %q selector", err, name)
 		}

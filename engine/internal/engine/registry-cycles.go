@@ -2,8 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/util"
@@ -38,10 +36,9 @@ func (w *attrCycleWalker) check(sid api.StepID) error {
 	w.stack.Add(sid)
 	defer w.stack.Remove(sid)
 
-	attrs := w.steps[sid].Attributes
-	for _, name := range slices.Sorted(maps.Keys(attrs)) {
+	for name, attr := range w.steps[sid].Attributes {
 		edges := w.deps[name]
-		if !attrs[name].IsConsumer() || edges == nil {
+		if !attr.IsConsumer() || edges == nil {
 			continue
 		}
 		for _, providerID := range edges.Providers {
@@ -96,8 +93,8 @@ func detectPlanCycles(pl *api.ExecutionPlan) error {
 		stack: stepSet{},
 		done:  stepSet{},
 	}
-	for _, name := range slices.Sorted(maps.Keys(pl.Attributes)) {
-		for _, sid := range pl.Attributes[name].Providers {
+	for _, edges := range pl.Attributes {
+		for _, sid := range edges.Providers {
 			if err := w.check(sid); err != nil {
 				return err
 			}
@@ -139,7 +136,7 @@ func detectFlowCycles(
 		stack:    stepSet{},
 		done:     stepSet{},
 	}
-	for _, sid := range slices.Sorted(maps.Keys(steps)) {
+	for sid := range steps {
 		if err := w.check(sid); err != nil {
 			return err
 		}

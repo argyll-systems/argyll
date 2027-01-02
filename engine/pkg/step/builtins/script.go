@@ -31,7 +31,6 @@ func Script() *step.Handler {
 			_, err := scripts.Compile(st, st.Script)
 			return err
 		},
-		Resource: step.HashResource,
 		Health: func(_ *api.Step, runs step.Runs) api.HealthState {
 			if runs.Total < minScriptRuns || runs.Failed <= scriptFailureRate*float64(runs.Total) {
 				return api.HealthState{Status: api.HealthHealthy}

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"math/big"
 	"slices"
 	"strconv"
@@ -239,8 +238,7 @@ func (s compiledSchemas) forStep(st *api.Step) compiledSchemas {
 
 func compilePlanSchemas(schemas api.Schemas) (compiledSchemas, error) {
 	res := compiledSchemas{}
-	for _, name := range slices.Sorted(maps.Keys(schemas)) {
-		s := schemas[name]
+	for name, s := range schemas {
 		if s == nil || s.Name != name {
 			return nil, fmt.Errorf("%w: invalid schema for %s", api.ErrInvalidPlan, name)
 		}
@@ -286,11 +284,11 @@ func compileSchema(s *api.Schema) (*jsonschema.Schema, error) {
 // validateStepValues checks the const values and optional defaults of a Step's typed Attributes. A
 // default stands in for the collected input, so all, some, and any defaults are arrays of values
 func validateStepValues(schemas map[api.Name]*jsonschema.Schema, st *api.Step) error {
-	for _, name := range slices.Sorted(maps.Keys(schemas)) {
+	for name, sch := range schemas {
 		attr := st.Attributes[name]
 		tok := escapePointer(string(name))
 		args := valueProblemsArgs{
-			schema: schemas[name],
+			schema: sch,
 			name:   name,
 		}
 		switch {

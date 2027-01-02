@@ -16,28 +16,9 @@ import (
 )
 
 const (
-	reasonRuns        = 10
-	minScriptRuns     = 10
-	missingOutputRuns = 100
+	reasonRuns    = 10
+	minScriptRuns = 10
 )
-
-// TestChildMissingOutputReason checks that missing outputs are reported in mapped name order
-func TestChildMissingOutputReason(t *testing.T) {
-	s := helpers.NewScriptStep("s", helpers.Lua("return {}"), "x", "y")
-	p := nested("p", "s")
-	for name, mapped := range map[api.Name]string{"a": "y", "b": "x"} {
-		p.Attributes[name] = &api.AttributeSpec{
-			Role:   api.RoleOutput,
-			Output: &api.OutputConfig{Mapping: &api.MappingConfig{Name: mapped}},
-		}
-	}
-	r := prepare(t, s, p)
-	for i := range missingOutputRuns {
-		r.flowID = api.FlowID("missing" + strconv.Itoa(i))
-		r.begin(goals("p"), nil)
-		assert.Equal(t, "step p failed: flow output missing: x", r.state().Error)
-	}
-}
 
 // TestPartialFlowFailure tests that when one Step in a Flow fails, independent Steps complete
 // successfully while dependent Steps fail
@@ -778,61 +759,6 @@ func TestScriptHealth(t *testing.T) {
 		r.runScript(api.FlowFailed, minScriptRuns)
 		r.runScript(api.FlowCompleted, 2*minScriptRuns)
 		assert.Equal(t, api.HealthUnhealthy, r.scriptHealth().Status)
-	})
-}
-
-func TestUsageOrder(t *testing.T) {
-	costs := []float64{math.MaxFloat64, math.MaxFloat64, -math.MaxFloat64}
-
-	t.Run("nested flow", func(t *testing.T) {
-		r := prepare(t,
-			service("a", "x"), requires(service("b", "y"), "x"), requires(service("c"), "y"),
-			nested("parent", "c"))
-		for i := range reasonRuns {
-			r.flowID = api.FlowID(strconv.Itoa(i))
-			r.begin(goals("parent"), nil)
-			_, token := r.item("parent")
-			child := r.child("parent")
-			for i, sid := range []api.StepID{"a", "b", "c"} {
-				fs, tkn := child.item(sid)
-				attempt := api.Attempt{Token: tkn}
-				out := api.Args{"x": 1, "y": 1}
-				usage := api.Usage{"cost": costs[i]}
-				assert.NoError(t, r.environment.Engine.CompleteWork(fs, attempt, out, usage))
-			}
-			assert.Equal(t,
-				api.Usage{"cost": math.MaxFloat64}, r.step("parent").WorkItems[token].Usage)
-			assert.Empty(t, r.events[api.ChildUsageUpdatedEvent](api.EventTypeChildUsageUpdated))
-			r.settled()
-		}
-	})
-
-	t.Run("work metric", func(t *testing.T) {
-		st := forEach(service("s"), len(costs), "items")
-		st.Attributes["cost"] = &api.AttributeSpec{
-			Role:   api.RoleMetric,
-			Metric: &api.MetricConfig{Selector: helpers.ArgEx("work.usage.cost")},
-		}
-		r := prepare(t, st)
-		for i := range reasonRuns {
-			r.flowID = api.FlowID(strconv.Itoa(i))
-			r.begin(goals("s"), api.InitArgs{"items": {0, 1, 2}})
-			fs := api.FlowStep{
-				FlowID: r.flowID,
-				StepID: "s",
-			}
-			next := 0
-			for tkn := range r.step("s").WorkItems {
-				attempt := api.Attempt{Token: tkn}
-				usage := api.Usage{"cost": costs[next]}
-				assert.NoError(t, r.environment.Engine.CompleteWork(fs, attempt, nil, usage))
-				next++
-			}
-			assert.Equal(t,
-				map[string]any{"step": "s", "value": math.MaxFloat64},
-				r.state().Attributes["cost"][0].Value)
-			r.settled()
-		}
 	})
 }
 

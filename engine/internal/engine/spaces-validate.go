@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
@@ -10,8 +9,7 @@ import (
 
 func (e *Engine) validateSpaceSubFlows(cat *api.CatalogState, newStep *api.Step) error {
 	steps := stepsIncluding(cat, newStep)
-	for _, id := range slices.Sorted(maps.Keys(steps)) {
-		st := steps[id]
+	for _, st := range steps {
 		if st.Flow == nil || st.Flow.SpaceID == api.NoSpace {
 			continue
 		}
@@ -27,8 +25,7 @@ func (e *Engine) validateSpaceSubFlows(cat *api.CatalogState, newStep *api.Step)
 }
 
 func (e *Engine) validateSpaceGoals(cat *api.CatalogState, sp api.Space) error {
-	for _, id := range slices.Sorted(maps.Keys(cat.Steps)) {
-		st := cat.Steps[id]
+	for _, st := range cat.Steps {
 		if st.Flow == nil || st.Flow.SpaceID != sp.ID {
 			continue
 		}
@@ -57,8 +54,8 @@ func (e *Engine) validateSubFlowGoals(steps api.Steps, st *api.Step, sp api.Spac
 }
 
 func spaceSubFlow(cat *api.CatalogState, spaceID api.SpaceID) (api.StepID, bool) {
-	for _, id := range slices.Sorted(maps.Keys(cat.Steps)) {
-		if f := cat.Steps[id].Flow; f != nil && f.SpaceID == spaceID {
+	for id, st := range cat.Steps {
+		if st.Flow != nil && st.Flow.SpaceID == spaceID {
 			return id, true
 		}
 	}
@@ -66,8 +63,8 @@ func spaceSubFlow(cat *api.CatalogState, spaceID api.SpaceID) (api.StepID, bool)
 }
 
 func spaceFeed(cat *api.CatalogState, spaceID api.SpaceID) (api.FeedID, bool) {
-	for _, id := range slices.Sorted(maps.Keys(cat.Feeds)) {
-		if cat.Feeds[id].SpaceID == spaceID {
+	for id, f := range cat.Feeds {
+		if f.SpaceID == spaceID {
 			return id, true
 		}
 	}
@@ -75,9 +72,9 @@ func spaceFeed(cat *api.CatalogState, spaceID api.SpaceID) (api.FeedID, bool) {
 }
 
 func spaceSubFlowGoal(cat *api.CatalogState, goalID api.StepID) (api.StepID, bool) {
-	for _, id := range slices.Sorted(maps.Keys(cat.Steps)) {
-		f := cat.Steps[id].Flow
-		if f != nil && f.SpaceID != api.NoSpace && slices.Contains(f.Goals.AllSteps(), goalID) {
+	for id, st := range cat.Steps {
+		if st.Flow != nil && st.Flow.SpaceID != api.NoSpace &&
+			slices.Contains(st.Flow.Goals.AllSteps(), goalID) {
 			return id, true
 		}
 	}

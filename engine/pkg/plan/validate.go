@@ -2,8 +2,6 @@ package plan
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
@@ -60,11 +58,8 @@ func ValidateDependencies(
 	linked := linkedSteps(pl.Attributes)
 	required := util.SetOf(pl.Required...)
 	consumed := util.Set[api.Name]{}
-	steps := slices.Sorted(maps.Keys(pl.Steps))
-	for _, sid := range steps {
-		st := pl.Steps[sid]
-		for _, name := range slices.Sorted(maps.Keys(st.Attributes)) {
-			attr := st.Attributes[name]
+	for sid, st := range pl.Steps {
+		for name, attr := range st.Attributes {
 			if !attr.IsConsumer() || b.hasInit(name) {
 				continue
 			}
@@ -83,15 +78,13 @@ func ValidateDependencies(
 			}
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(required)) {
+	for name := range required {
 		if deferred != nil && !b.hasInit(name) && !consumed.Contains(name) {
 			return fmt.Errorf("%w: undeclared child input %q", api.ErrInvalidPlan, name)
 		}
 	}
-	for _, sid := range steps {
-		st := pl.Steps[sid]
-		for _, name := range slices.Sorted(maps.Keys(st.Attributes)) {
-			attr := st.Attributes[name]
+	for sid, st := range pl.Steps {
+		for name, attr := range st.Attributes {
 			if !attr.IsProducer() || !consumed.Contains(name) || linked[name].Contains(sid) {
 				continue
 			}

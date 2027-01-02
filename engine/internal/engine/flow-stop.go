@@ -318,7 +318,6 @@ func readParentMeta(fl *api.FlowState, target *parentWork) (bool, error) {
 }
 
 func validateFlowOutputs(st *api.Step, outputs api.Args) error {
-	var missing api.Name
 	for name, attr := range st.Attributes {
 		if !attr.IsOutput() {
 			continue
@@ -328,12 +327,9 @@ func validateFlowOutputs(st *api.Step, outputs api.Args) error {
 			continue
 		}
 
-		if _, ok := outputs[mapped]; !ok && (missing == "" || mapped < missing) {
-			missing = mapped
+		if _, ok := outputs[mapped]; !ok {
+			return fmt.Errorf("%w: %s", ErrFlowOutputMissing, mapped)
 		}
-	}
-	if missing != "" {
-		return fmt.Errorf("%w: %s", ErrFlowOutputMissing, missing)
 	}
 
 	return nil

@@ -3,7 +3,6 @@ package policy_test
 import (
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 
@@ -293,40 +292,6 @@ func TestRuntimeMatchStepGate(t *testing.T) {
 			assert.NoError(t, err)
 			assert.Equal(t, tc.status, gate.Status)
 			assert.Equal(t, tc.unmatched, gate.Unmatched)
-		})
-	}
-}
-
-func TestWaitingMatch(t *testing.T) {
-	values := matchValues("old", "new")
-	values[1].SetAt = time.Unix(1, 0)
-	for _, tt := range []struct {
-		name     string
-		collect  api.InputCollect
-		terminal bool
-		want     int
-	}{
-		{name: "last waiting", collect: api.InputCollectLast, want: 1},
-		{name: "last finished", collect: api.InputCollectLast, terminal: true, want: 2},
-		{name: "first never waits", collect: api.InputCollectFirst, want: 2},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			seen := 0
-			attr := requiredMatch(&api.ScriptConfig{Source: "true"}, tt.collect)
-			_, err := policy.RuntimeMatchStepGate(policy.RequiredMatchStep{
-				Step:   &api.Step{Attributes: api.AttributeSpecs{"key": attr}},
-				Values: func(api.Name) []*api.AttributeValue { return values },
-				Providers: func(api.Name) policy.ProviderSummary {
-					return policy.ProviderSummary{Terminal: tt.terminal}
-				},
-				Match: func(*api.ScriptConfig, any) (bool, error) {
-					seen++
-					return false, nil
-				},
-				Since: time.Unix(1, 0),
-			})
-			assert.NoError(t, err)
-			assert.Equal(t, tt.want, seen)
 		})
 	}
 }

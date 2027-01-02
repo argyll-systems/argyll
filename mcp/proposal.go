@@ -225,7 +225,7 @@ func checkDetachedGate(steps api.Steps, args *validateProposalInput) error {
 	if len(target) == len(words) {
 		return nil
 	}
-	for _, id := range slices.Sorted(maps.Keys(steps)) {
+	for id := range steps {
 		if slices.Equal(searchWords(string(id)), target) {
 			return fmt.Errorf("%w: Step %q would leave %q ungated. Pass gate with id %q to "+
 				"create_agent_step, or call gate_step if the output already exists",
@@ -256,8 +256,7 @@ func checkWiring(
 	cat *api.CatalogState, before api.Steps, pl *api.ExecutionPlan, args *validateProposalInput,
 ) error {
 	prev := outputProviders(before)
-	for _, id := range slices.Sorted(maps.Keys(pl.Steps)) {
-		st := pl.Steps[id]
+	for id, st := range pl.Steps {
 		for _, name := range st.GetRequiredArgs() {
 			attr := st.Attributes[name]
 			if !policy.RequiredInputMissing(attr) {
@@ -329,7 +328,7 @@ func inputHint(fields []string) string {
 }
 
 func checkChildInputs(pl *api.ExecutionPlan) error {
-	for _, id := range slices.Sorted(maps.Keys(pl.Children)) {
+	for id := range pl.Children {
 		st := pl.Steps[id]
 		child, deferred, err := plan.ValidateChild(pl, st, &st.Flow.Goals, evaluateMatch)
 		if err != nil {
@@ -383,8 +382,8 @@ func addProposalStep(cat *api.CatalogState, st *api.Step, space api.SpaceID) err
 			return fmt.Errorf("%w: Step %q", err, st.ID)
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(st.Attributes)) {
-		if err := checkAttribute(st.Attributes[name], cat.Schemas[name]); err != nil {
+	for name, attr := range st.Attributes {
+		if err := checkAttribute(attr, cat.Schemas[name]); err != nil {
 			return fmt.Errorf("%w: %s.%s", err, st.ID, name)
 		}
 	}

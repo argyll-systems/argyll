@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
@@ -16,7 +15,6 @@ type (
 		Values    func(api.Name) []*api.AttributeValue
 		Providers func(api.Name) ProviderSummary
 		Match     api.Matcher
-		Since     time.Time
 	}
 
 	// RequiredMatchSpec carries layer facts needed to evaluate required Match gates for an
@@ -80,7 +78,7 @@ func RequiredMatchStepGate(facts RequiredMatchStep) (MatchGate, error) {
 }
 
 // RuntimeMatchStepGate waits for the providers an input still needs before testing it for a skip.
-// Until then it tests only the values set at or after Since, to report their Match errors
+// Until then it reports only Match errors
 func RuntimeMatchStepGate(facts RequiredMatchStep) (MatchGate, error) {
 	return matchStepGate(facts, true)
 }
@@ -175,15 +173,9 @@ func matchStepGate(facts RequiredMatchStep, terminalOnly bool) (MatchGate, error
 			providers.Terminal = true
 		}
 		waiting := terminalOnly && InputWaiting(collect, providers)
-		values := facts.Values(name)
-		if waiting {
-			values = slices.DeleteFunc(slices.Clone(values), func(v *api.AttributeValue) bool {
-				return v.SetAt.Before(facts.Since)
-			})
-		}
 		decision, err := RequiredMatchStatus(RequiredMatchSpec{
 			Attr:     attr,
-			Values:   values,
+			Values:   facts.Values(name),
 			Provider: providers,
 			Match:    facts.Match,
 		})

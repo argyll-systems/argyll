@@ -1,6 +1,7 @@
 package api
 
 import (
+	"maps"
 	"math"
 	"slices"
 	"time"
@@ -623,35 +624,12 @@ func (w WorkState) AddUsage(u Usage) WorkState {
 }
 
 // Add sums matching usage dimensions as Argyll Expressions would, up to the largest finite value
-func (u Usage) Add(others ...Usage) Usage {
-	values := map[string][]float64{}
-	for _, usage := range slices.Concat([]Usage{u}, others) {
-		for k, v := range usage {
-			values[k] = append(values[k], v)
-		}
-	}
+func (u Usage) Add(other Usage) Usage {
 	res := Usage{}
-	for k, vals := range values {
-		res[k] = sumValues(vals)
+	maps.Copy(res, u)
+	for k, v := range other {
+		sum, _ := argex.Add(res[k], v)
+		res[k] = min(max(sum, -math.MaxFloat64), math.MaxFloat64)
 	}
 	return res
-}
-
-// sumValues adds in sorted order, keeping the running sum near zero so only the total can overflow
-func sumValues(vals []float64) float64 {
-	slices.Sort(vals)
-	sum := 0.0
-	for len(vals) > 0 {
-		next := vals[0]
-		rest := vals[1:]
-		if sum < 0 {
-			last := len(vals) - 1
-			next = vals[last]
-			rest = vals[:last]
-		}
-		sum, _ = argex.Add(sum, next)
-		sum = min(max(sum, -math.MaxFloat64), math.MaxFloat64)
-		vals = rest
-	}
-	return sum
 }

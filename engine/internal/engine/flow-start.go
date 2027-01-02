@@ -3,8 +3,6 @@ package engine
 import (
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/argyll-systems/timebox"
 
@@ -104,13 +102,12 @@ func (e *Engine) validatePlan(
 	if err != nil {
 		return err
 	}
-	for _, id := range slices.Sorted(maps.Keys(pl.Feeds)) {
-		if _, err := e.prepareFeed(pl.Feeds[id].Feed); err != nil {
+	for id, pf := range pl.Feeds {
+		if _, err := e.prepareFeed(pf.Feed); err != nil {
 			return fmt.Errorf("%w: Feed %s: %w", api.ErrInvalidPlan, id, err)
 		}
 	}
-	for _, sid := range slices.Sorted(maps.Keys(pl.Steps)) {
-		st := pl.Steps[sid]
+	for sid, st := range pl.Steps {
 		if err := e.validateStep(st); err != nil {
 			return fmt.Errorf("%w: step %s: %w", api.ErrInvalidPlan, sid, err)
 		}

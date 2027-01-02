@@ -161,14 +161,8 @@ func (e *Engine) inputSatisfiable(
 }
 
 func (e *Engine) matchGate(st *api.Step, fl *api.FlowState) (policy.MatchGate, error) {
-	// A failing candidate settles its Step at once, unless only a fallback Goal still needs it
-	var since time.Time
-	if fl.Plan.Goals.Else == nil {
-		since = fl.LastUpdated
-	}
 	return policy.RuntimeMatchStepGate(policy.RequiredMatchStep{
-		Step:  st,
-		Since: since,
+		Step: st,
 		Values: func(name api.Name) []*api.AttributeValue {
 			if attr := st.Attributes[name]; attr.IsFeed() {
 				return []*api.AttributeValue{{Value: fl.Plan.FeedValues[attr.FeedID()]}}

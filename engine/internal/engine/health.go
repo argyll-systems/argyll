@@ -440,18 +440,14 @@ func (tx *catalogTx) reportHealth(st *api.Step, h api.HealthState) error {
 	return nil
 }
 
-// releaseResource forgets what this node knows of a former Step's Resource once no Step uses it
-func (tx *catalogTx) releaseResource(st *api.Step) error {
-	res, err := tx.steps.Resource(st)
+// releaseResources forgets what this node knows of each Resource no registered Step uses
+func (tx *catalogTx) releaseResources() error {
+	used, err := tx.resourcesOf(tx.ag.Value().Steps)
 	if err != nil {
 		return err
 	}
-	steps, err := tx.stepsUsing(res.ID)
-	if err != nil || len(steps) > 0 {
-		return err
-	}
 	tx.ag.OnSuccess(func(api.CatalogState, []*timebox.Event) {
-		tx.health.forget(res.ID)
+		tx.health.refresh(nil, used)
 	})
 	return nil
 }

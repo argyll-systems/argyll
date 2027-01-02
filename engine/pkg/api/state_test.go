@@ -528,12 +528,7 @@ func TestUsageAdd(t *testing.T) {
 	for _, limit := range []float64{math.MaxFloat64, -math.MaxFloat64} {
 		most := api.Usage{"cost": limit}
 		assert.Equal(t, most, most.Add(most))
-		assert.Equal(t, most, most.Add(most, api.Usage{"cost": -limit}))
 	}
-
-	tiny := api.Usage{"cost": 0.1}
-	huge := api.Usage{"cost": 1e17}
-	assert.Equal(t, tiny, huge.Add(tiny, api.Usage{"cost": -1e17}))
 
 	unpriced := a.Add(api.Usage{
 		"input_tokens":       2,

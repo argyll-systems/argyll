@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/url"
 	"path"
 	"regexp"
@@ -235,8 +234,8 @@ func (s *Step) Validate() error {
 	if err := validateExpression(s.Predicate); err != nil {
 		return fmt.Errorf("%w: predicate", err)
 	}
-	for _, name := range slices.Sorted(maps.Keys(s.Attributes)) {
-		if err := s.Attributes[name].validateExpressions(name); err != nil {
+	for name, attr := range s.Attributes {
+		if err := attr.validateExpressions(name); err != nil {
 			return err
 		}
 	}
@@ -585,8 +584,7 @@ func (s *Step) validateHandling() error {
 		return fmt.Errorf("%w: %s", ErrInvalidHandling, handling)
 	}
 
-	for _, name := range slices.Sorted(maps.Keys(s.Attributes)) {
-		attr := s.Attributes[name]
+	for name, attr := range s.Attributes {
 		if attr != nil && attr.Compensated && handling != HandlingCompensated {
 			return fmt.Errorf("%w: %s", ErrAttributeCompensated, name)
 		}
@@ -656,7 +654,7 @@ func (s *Step) validateEndpointParams() error {
 		required.Add(string(mapped))
 	}
 
-	for _, param := range slices.Sorted(maps.Keys(params)) {
+	for param := range params {
 		if required.Contains(param) {
 			continue
 		}
@@ -672,7 +670,7 @@ func (s *Step) validateCompensateParams() error {
 	}
 
 	params := endpointParams(s.HTTP.Compensate.Endpoint)
-	for _, param := range slices.Sorted(maps.Keys(params)) {
+	for param := range params {
 		if known.Contains(param) {
 			continue
 		}
@@ -683,8 +681,7 @@ func (s *Step) validateCompensateParams() error {
 
 func (s *Step) resolveCompensationNames() (util.Set[string], error) {
 	known := util.Set[string]{}
-	for _, name := range slices.Sorted(maps.Keys(s.Attributes)) {
-		attr := s.Attributes[name]
+	for name, attr := range s.Attributes {
 		if attr == nil || !attr.Compensated {
 			continue
 		}
@@ -743,8 +740,7 @@ func (s *Step) validateScriptConfig() error {
 }
 
 func (s *Step) validateAttributes() error {
-	for _, name := range slices.Sorted(maps.Keys(s.Attributes)) {
-		attr := s.Attributes[name]
+	for name, attr := range s.Attributes {
 		if name == "" {
 			return ErrArgNameEmpty
 		}
@@ -762,8 +758,7 @@ func (s *Step) validateMappingNames() error {
 	inputInnerNames := util.Set[Name]{}
 	outputInnerNames := util.Set[Name]{}
 
-	for _, name := range slices.Sorted(maps.Keys(s.Attributes)) {
-		attr := s.Attributes[name]
+	for name, attr := range s.Attributes {
 		mapped, _ := s.MappedName(name)
 
 		if attr.IsRuntimeInput() {

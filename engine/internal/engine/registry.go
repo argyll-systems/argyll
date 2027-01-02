@@ -161,7 +161,7 @@ func (tx *catalogTx) remove(sid api.StepID) error {
 	); err != nil || !ok {
 		return err
 	}
-	return tx.releaseResource(oldStep)
+	return tx.releaseResources()
 }
 
 func (tx *catalogTx) prepareStep(st *api.Step) (*api.Step, error) {
@@ -217,10 +217,8 @@ func (tx *catalogTx) raiseStepEvent(st *api.Step, raise func([]api.SpaceID) erro
 	if _, ok := steps[st.ID]; ok {
 		return nil
 	}
-	if old, ok := cat.Steps[st.ID]; ok {
-		if err := tx.releaseResource(old); err != nil {
-			return err
-		}
+	if err := tx.releaseResources(); err != nil {
+		return err
 	}
 	return tx.resetStepHealth(st)
 }
