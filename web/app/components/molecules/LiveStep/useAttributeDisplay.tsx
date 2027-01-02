@@ -67,6 +67,12 @@ const pendingBadge = (): React.ReactElement =>
 const progressBadge = (): React.ReactElement =>
   badge("progress", IconAttributeStatusPending);
 
+const awaitedBadge = (context: StatusBadgeContext): React.ReactElement => {
+  if (context.isSatisfied)
+    return badge("satisfied", IconAttributeStatusSatisfied, "ready");
+  return context.isAvailable ? progressBadge() : pendingBadge();
+};
+
 const skippedBadge = (): React.ReactElement =>
   badge("skipped", IconAttributeStatusSkipped);
 
@@ -87,7 +93,7 @@ const optionalStatusBadge = (
   context: StatusBadgeContext
 ): React.ReactElement | null => {
   if (!context.executionStatus || context.executionStatus === "pending") {
-    return context.isAvailable ? progressBadge() : pendingBadge();
+    return awaitedBadge(context);
   }
   if (context.isUnsatisfied) return failedBadge();
   if (context.executionStatus === "skipped" && !context.isSatisfied)
@@ -100,14 +106,14 @@ const flowStartStatusBadge = (
   context: StatusBadgeContext
 ): React.ReactElement | null =>
   context.executionStatus === "skipped"
-    ? badge("skipped", IconAttributeStatusSkipped, "stepSkipped")
+    ? skippedBadge()
     : badge("flowStart", IconAttributeStatusFlowStart);
 
 const requiredStatusBadge = (
   context: StatusBadgeContext
 ): React.ReactElement | null => {
   if (!context.executionStatus || context.executionStatus === "pending") {
-    return context.isAvailable ? progressBadge() : pendingBadge();
+    return awaitedBadge(context);
   }
   if (context.isUnsatisfied) return failedBadge();
   if (context.isSatisfied)

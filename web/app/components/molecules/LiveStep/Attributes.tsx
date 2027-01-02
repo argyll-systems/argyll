@@ -60,8 +60,9 @@ const AttributeItem: React.FC<AttributeItemProps> = ({
   const isConst = arg.argType === "const";
   const isUnsatisfied = execution?.unsatisfied?.includes(arg.name) ?? false;
   const hasExecutionDecision = !!execution && execution.status !== "pending";
-  const isSatisfied =
-    hasExecutionDecision && (isConst ? hasValue : satisfiedArgs.has(arg.name));
+  const isSatisfied = isConst
+    ? hasExecutionDecision && hasValue
+    : satisfiedArgs.has(arg.name);
   const isAvailable =
     !hasExecutionDecision && !isSatisfied && availableArgs.has(arg.name);
 

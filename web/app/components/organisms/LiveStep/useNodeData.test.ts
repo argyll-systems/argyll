@@ -270,4 +270,140 @@ describe("useNodeData", () => {
     expect(result.current.satisfied.has("input2")).toBe(true);
     expect(result.current.satisfied.has("optional1")).toBe(true);
   });
+
+  const match = { language: "ale", source: "true" };
+
+  const finished = (second: number, status = "completed", outputs = {}) => ({
+    status,
+    outputs,
+    completed_at: `2024-01-01T00:00:0${second}Z`,
+  });
+
+  const settledInputs = (
+    attributes: Record<string, any>,
+    providers: Record<string, string[]>,
+    executions: Record<string, any>,
+    state: Record<string, any[]> = {},
+    init: Record<string, any[]> | null = null
+  ) => {
+    const flowData = {
+      state,
+      plan: {
+        init,
+        attributes: Object.fromEntries(
+          Object.entries(providers).map(([name, ids]) => [
+            name,
+            { providers: ids },
+          ])
+        ),
+      },
+    } as any;
+    const executionsByStep = new Map(Object.entries(executions));
+    const { result } = renderHook(() =>
+      useNodeData({ ...mockStep, attributes } as any, {
+        execution: { ...mockExecution, status: "pending" },
+        executionsByStep,
+        flowData,
+      })
+    );
+    return [...result.current.satisfied].sort();
+  };
+
+  const required = (collect?: string, extra = {}) => ({
+    role: AttributeRole.Required,
+    required: { collect },
+    ...extra,
+  });
+  const optional = (collect?: string, extra = {}, deadline = 0) => ({
+    role: AttributeRole.Optional,
+    optional: { collect, deadline },
+    ...extra,
+  });
+
+  it.each([
+    ["first", required(), true],
+    ["first with match", required("first", { match }), false],
+    ["last", required("last"), false],
+    ["any", required("any"), false],
+  ])("handles %s while a producer runs", (_, spec, expected) => {
+    const settled = settledInputs(
+      { input: spec },
+      { input: ["a", "b"] },
+      { a: finished(1, "completed", { input: 1 }), b: { status: "active" } },
+      { input: [{ value: 1, step: "a" }] }
+    );
+    expect(settled).toEqual(expected ? ["input"] : []);
+  });
+
+  it.each([
+    ["first with match", required("first", { match }), true],
+    ["last", required("last"), true],
+    ["some", required("some"), true],
+    ["any with match", required("any", { match }), true],
+    ["all with a failed producer", required("all"), false],
+  ])("handles %s once producers finish", (_, spec, expected) => {
+    const settled = settledInputs(
+      { input: spec },
+      { input: ["a", "b"] },
+      { a: finished(1, "completed", { input: 1 }), b: finished(2, "failed") },
+      { input: [{ value: 1, step: "a" }] }
+    );
+    expect(settled).toEqual(expected ? ["input"] : []);
+  });
+
+  it("settles lists that end up empty", () => {
+    const attributes = {
+      first: required(),
+      last: required("last"),
+      all: required("all"),
+      any: required("any"),
+    };
+    const ids = Object.fromEntries(
+      Object.keys(attributes).map((name) => [name, ["a"]])
+    );
+    const executions = { a: finished(1, "skipped") };
+
+    expect(settledInputs(attributes, ids, executions)).toEqual(["any"]);
+    expect(
+      settledInputs(
+        attributes,
+        {},
+        {},
+        {},
+        {
+          first: [],
+          last: [],
+          all: [],
+          any: [],
+        }
+      )
+    ).toEqual(["all", "any"]);
+  });
+
+  it.each([
+    [
+      "before required inputs are ready",
+      optional(),
+      1,
+      { status: "active" },
+      true,
+    ],
+    ["before the anchor", optional(), 1, finished(3), true],
+    ["after the anchor", optional(), 5, finished(3), false],
+    ["inside the deadline", optional("first", {}, 4000), 5, finished(3), true],
+    ["with a match rule", optional("first", { match }), 1, finished(3), false],
+    ["for last", optional("last"), 1, finished(3), true],
+    ["for any with match", optional("any", { match }), 1, finished(3), true],
+  ])("handles an optional value %s", (_, spec, second, producer, expected) => {
+    const settled = settledInputs(
+      { need: required(), extra: spec },
+      { need: ["a"], extra: ["b"] },
+      { a: producer, b: finished(second, "completed", { extra: 1 }) },
+      {
+        extra: [{ value: 1, step: "b" }],
+        need: producer.status === "completed" ? [{ value: 1, step: "a" }] : [],
+      }
+    );
+    expect(settled.includes("extra")).toBe(expected);
+  });
 });

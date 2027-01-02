@@ -96,6 +96,7 @@ export const useNodeCalculation = ({
           selected: false,
           flowData,
           execution: live?.executionsByStep.get(step.id),
+          executionsByStep: live?.executionsByStep,
           compensationByStep: live?.compensationByStep,
           provenance: live?.provenance,
           resolvedAttributes,

@@ -5,6 +5,7 @@ import {
   Step,
   FlowContext,
   ExecutionResult,
+  InputCollect,
   isProducerRole,
 } from "@/app/api";
 import { getInputName } from "@/app/components/molecules/LiveStep/attributeUtils";
@@ -23,7 +24,91 @@ export interface FlowExecutionData {
   execution?: ExecutionResult;
   compensationByStep?: ReadonlyMap<string, CompensationStatus>;
   resolvedAttributes?: string[];
+  executionsByStep?: ReadonlyMap<string, ExecutionResult>;
 }
+
+interface InputProgress {
+  isDeclared: boolean;
+  isFinished: boolean;
+  fulfilledAt: number;
+}
+
+const completedAt = (execution?: ExecutionResult): number =>
+  Date.parse(execution?.completed_at ?? "");
+
+const getInputProgress = (
+  name: string,
+  collect: InputCollect,
+  { plan, state }: FlowContext,
+  executions?: ReadonlyMap<string, ExecutionResult>
+): InputProgress => {
+  const isDeclared = name in (plan?.init ?? {});
+  const providers = isDeclared ? [] : (plan?.attributes[name]?.providers ?? []);
+  const outcomes = providers.map((id) => executions?.get(id));
+  const isFinished = outcomes.every(
+    (outcome) =>
+      outcome && outcome.status !== "pending" && outcome.status !== "active"
+  );
+  const haveAllSupplied = outcomes.every(
+    (outcome) =>
+      outcome?.status === "completed" && name in (outcome.outputs ?? {})
+  );
+  const values = state?.[name] ?? [];
+  const hasValue = values.length > 0;
+
+  if (collect === "first") {
+    const producer = values[0]?.step;
+    const at = producer ? completedAt(executions?.get(producer)) : 0;
+    return { isDeclared, isFinished, fulfilledAt: hasValue ? at : Infinity };
+  }
+
+  const isFulfilled =
+    isFinished &&
+    (collect === "any" ||
+      (collect === "all"
+        ? haveAllSupplied && (hasValue || isDeclared)
+        : hasValue));
+  const fulfilledAt = isFulfilled
+    ? Math.max(0, ...outcomes.map(completedAt))
+    : Infinity;
+  return { isDeclared, isFinished, fulfilledAt };
+};
+
+const getSettledInputs = (
+  step: Step,
+  flow: FlowContext,
+  executions?: ReadonlyMap<string, ExecutionResult>
+): Set<string> => {
+  const settled = new Set<string>();
+  const specs = Object.entries(step.attributes);
+  let readyAt = 0;
+
+  for (const [name, spec] of specs) {
+    if (spec.role !== AttributeRole.Required) continue;
+    const collect = spec.required?.collect || "first";
+    const progress = getInputProgress(name, collect, flow, executions);
+    readyAt = Math.max(readyAt, progress.fulfilledAt);
+    const isMatchUnknown =
+      !!spec.match && collect === "first" && !progress.isFinished;
+    if (Number.isFinite(progress.fulfilledAt) && !isMatchUnknown) {
+      settled.add(name);
+    }
+  }
+
+  for (const [name, spec] of specs) {
+    if (spec.role !== AttributeRole.Optional) continue;
+    const collect = spec.optional?.collect || "first";
+    const progress = getInputProgress(name, collect, flow, executions);
+    const acceptsNoMatch =
+      collect === "any" || (collect === "all" && progress.isDeclared);
+    const isInTime =
+      Number.isFinite(progress.fulfilledAt) &&
+      progress.fulfilledAt <= readyAt + (spec.optional?.deadline ?? 0);
+    if (isInTime && (!spec.match || acceptsNoMatch)) settled.add(name);
+  }
+
+  return settled;
+};
 
 const sourceCompensation = (
   steps: string[] = [],
@@ -47,6 +132,8 @@ export const useNodeData = (
     execution,
     compensationByStep,
     resolvedAttributes = [],
+    executionsByStep,
+    flowData,
   } = flowExecution;
 
   const resolved = useMemo(
@@ -55,8 +142,14 @@ export const useNodeData = (
   );
 
   const satisfied = useMemo(() => {
-    if (!execution || execution.status === "pending") {
+    if (!execution) {
       return new Set<string>();
+    }
+
+    if (execution.status === "pending") {
+      return flowData?.plan
+        ? getSettledInputs(step, flowData, executionsByStep)
+        : new Set<string>();
     }
 
     const inputs = new Set(Object.keys(execution.inputs || {}));
@@ -70,7 +163,7 @@ export const useNodeData = (
         )
         .map(([name]) => name)
     );
-  }, [execution?.status, execution?.inputs, step.attributes]);
+  }, [execution?.status, execution?.inputs, step, flowData, executionsByStep]);
 
   const { compensationByAttribute, defaulted } = useMemo(() => {
     const compensationByAttribute = new Map<string, CompensationStatus>();
