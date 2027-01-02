@@ -207,14 +207,14 @@ func (tx *catalogTx) raiseStepEvent(st *api.Step, raise func([]api.SpaceID) erro
 	if err != nil {
 		return err
 	}
-	steps, err := tx.stepsUsing(res.ID)
+	used, err := tx.resourcesOf(cat.Steps)
 	if err != nil {
 		return err
 	}
 	if err := raise(spaces); err != nil {
 		return err
 	}
-	if _, ok := steps[st.ID]; ok {
+	if used[st.ID] == res.ID {
 		return nil
 	}
 	if err := tx.releaseResources(); err != nil {

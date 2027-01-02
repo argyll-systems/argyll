@@ -16,8 +16,8 @@ type (
 		mu     sync.RWMutex
 	}
 
-	// resourceSteps holds the Steps whose health belongs to each Resource
-	resourceSteps map[step.ResourceID]api.Steps
+	// stepResources names the Resource each Step's health belongs to
+	stepResources map[api.StepID]step.ResourceID
 )
 
 func newNodeHealth() *nodeHealth {
@@ -54,15 +54,21 @@ func (n *nodeHealth) countRun(id step.ResourceID, failed bool) {
 	n.runs[id] = n.runs[id].Add(failed)
 }
 
-// refresh records the latest checks and drops Resources no longer in use
-func (n *nodeHealth) refresh(checked map[step.ResourceID]api.HealthState, used resourceSteps) {
+// refresh records the latest checks and keeps only the Resources in use
+func (n *nodeHealth) refresh(checked map[step.ResourceID]api.HealthState, used stepResources) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	maps.Copy(n.states, checked)
-	maps.DeleteFunc(n.states, func(id step.ResourceID, _ api.HealthState) bool {
-		return len(used[id]) == 0
-	})
-	maps.DeleteFunc(n.runs, func(id step.ResourceID, _ step.Runs) bool {
-		return len(used[id]) == 0
-	})
+	n.states = copyUsed(n.states, used)
+	n.runs = copyUsed(n.runs, used)
+}
+
+func copyUsed[T any](from map[step.ResourceID]T, used stepResources) map[step.ResourceID]T {
+	res := map[step.ResourceID]T{}
+	for _, id := range used {
+		if v, ok := from[id]; ok {
+			res[id] = v
+		}
+	}
+	return res
 }

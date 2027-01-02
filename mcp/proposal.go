@@ -221,7 +221,7 @@ func checkDetachedGate(steps api.Steps, args *validateProposalInput) error {
 		return nil
 	}
 	words := searchWords(string(args.Agent.ID))
-	target := slices.DeleteFunc(slices.Clone(words), func(w string) bool { return w == "gate" })
+	target := api.Remove(words, func(w string) bool { return w == "gate" })
 	if len(target) == len(words) {
 		return nil
 	}

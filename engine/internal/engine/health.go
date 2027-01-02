@@ -199,17 +199,14 @@ func (e *Engine) ResolveHealth(
 	return resolved
 }
 
-func (e *Engine) resourcesOf(steps api.Steps) (resourceSteps, error) {
-	resources := resourceSteps{}
+func (e *Engine) resourcesOf(steps api.Steps) (stepResources, error) {
+	resources := make(stepResources, len(steps))
 	for sid, st := range steps {
 		res, err := e.steps.Resource(st)
 		if err != nil {
 			return nil, err
 		}
-		if resources[res.ID] == nil {
-			resources[res.ID] = api.Steps{}
-		}
-		resources[res.ID][sid] = st
+		resources[sid] = res.ID
 	}
 	return resources, nil
 }
@@ -276,7 +273,7 @@ func (e *Engine) recordRun(st *api.Step, failed bool) error {
 	}
 	if err := e.catalogTx(func(tx *catalogTx) error {
 		used, err := tx.resourcesOf(tx.ag.Value().Steps)
-		if err != nil || len(used[res.ID]) == 0 {
+		if err != nil {
 			return err
 		}
 		tx.ag.OnSuccess(func(api.CatalogState, []*timebox.Event) {
@@ -288,13 +285,17 @@ func (e *Engine) recordRun(st *api.Step, failed bool) error {
 		return err
 	}
 	return e.settleHealth(func(tx *catalogTx) (bool, error) {
-		steps, err := tx.stepsUsing(res.ID)
+		steps := tx.ag.Value().Steps
+		used, err := tx.resourcesOf(steps)
 		if err != nil {
 			return false, err
 		}
 		changed := false
-		for sid, st := range steps {
-			h, err := tx.localHealth(st)
+		for sid, id := range used {
+			if id != res.ID {
+				continue
+			}
+			h, err := tx.localHealth(steps[sid])
 			if err != nil {
 				return false, err
 			}
@@ -413,26 +414,23 @@ func (r *healthResolver) resolveStepHealth(st *api.Step, sid api.StepID) api.Hea
 	return h
 }
 
-// stepsUsing returns the registered Steps whose health belongs to a Resource
-func (tx *catalogTx) stepsUsing(id step.ResourceID) (api.Steps, error) {
-	used, err := tx.resourcesOf(tx.ag.Value().Steps)
-	return used[id], err
-}
-
 func (tx *catalogTx) reportHealth(st *api.Step, h api.HealthState) error {
 	res, err := tx.steps.Resource(st)
 	if err != nil {
 		return err
 	}
 	used, err := tx.resourcesOf(tx.ag.Value().Steps)
-	if err != nil || len(used[res.ID]) == 0 {
+	if err != nil {
 		return err
 	}
 	tx.ag.OnSuccess(func(api.CatalogState, []*timebox.Event) {
 		tx.health.report(res.ID, h)
 		tx.health.refresh(nil, used)
 	})
-	for sid := range used[res.ID] {
+	for sid, id := range used {
+		if id != res.ID {
+			continue
+		}
 		if _, err := tx.setStepHealth(tx.LocalNodeID(), sid, h); err != nil {
 			return err
 		}
