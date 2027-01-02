@@ -115,4 +115,61 @@ describe("FlowSelector integration", () => {
       "wf-2",
     ]);
   });
+
+  it("fades the list edge that has more rows", () => {
+    const height = jest
+      .spyOn(Element.prototype, "clientHeight", "get")
+      .mockReturnValue(100);
+    const content = jest
+      .spyOn(Element.prototype, "scrollHeight", "get")
+      .mockReturnValue(300);
+    render(
+      <UIProvider>
+        <FlowSelector />
+      </UIProvider>
+    );
+
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("button", { name: t("flowSelector.selectFlow") })
+      );
+    });
+
+    const list = document.querySelector("[data-flow-id]")!.parentElement;
+    expect(list).toHaveClass("fadeBottom");
+    expect(list).not.toHaveClass("fadeTop");
+    height.mockRestore();
+    content.mockRestore();
+  });
+
+  it("tracks only the rows inside the list", () => {
+    const flowStore = require("@/app/store/flowStore");
+    const height = jest
+      .spyOn(Element.prototype, "clientHeight", "get")
+      .mockReturnValue(100);
+    const rect = jest
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        const top = this.getAttribute("data-flow-id") === "wf-2" ? 100 : 0;
+        return { top, bottom: top + 36, height: 36 } as DOMRect;
+      });
+    render(
+      <UIProvider>
+        <FlowSelector />
+      </UIProvider>
+    );
+
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("button", { name: t("flowSelector.selectFlow") })
+      );
+    });
+    act(() => {
+      jest.advanceTimersByTime(150);
+    });
+
+    expect(flowStore.__setVisibleFlowIDs).toHaveBeenLastCalledWith(["wf-1"]);
+    height.mockRestore();
+    rect.mockRestore();
+  });
 });

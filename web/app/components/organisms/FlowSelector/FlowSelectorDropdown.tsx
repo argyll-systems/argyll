@@ -6,21 +6,22 @@ import { useT } from "@/app/i18n";
 import dropdownStyles from "@/app/styles/components/dropdown.module.css";
 import { useFlowDropdownManagement } from "./useFlowDropdownManagement";
 import { useFlowSelectorDropdown } from "./useFlowSelectorDropdown";
-import styles from "./FlowSelector.module.css";
+import styles from "./FlowSelectorDropdown.module.css";
 
 const BLUR_CLOSE_DELAY_MS = 100;
 
 type FlowSelectorDropdownProps = ReturnType<
   typeof useFlowDropdownManagement
 > & {
-  flowsHasMore: boolean;
-  flowsLoading: boolean;
+  menuHost: HTMLElement | null;
+  hasMoreFlows: boolean;
+  isLoadingFlows: boolean;
   loadMoreFlows: () => Promise<void>;
 };
 
 const FlowSelectorDropdown: React.FC<FlowSelectorDropdownProps> = ({
-  showDropdown,
-  setShowDropdown,
+  isDropdownOpen,
+  setIsDropdownOpen,
   searchTerm,
   selectedIndex,
   setSelectedIndex,
@@ -34,56 +35,52 @@ const FlowSelectorDropdown: React.FC<FlowSelectorDropdownProps> = ({
   selectFlow,
   flows,
   closeDropdown,
-  flowsHasMore,
-  flowsLoading,
+  menuHost,
+  hasMoreFlows,
+  isLoadingFlows,
   loadMoreFlows,
 }) => {
   const t = useT();
   const {
     handleDropdownScroll,
-    triggerRef,
-    menuRef,
+    setListRef,
+    listClassName,
     flowRows,
     selectedProgressStatus,
     SelectedStatusIcon,
   } = useFlowSelectorDropdown({
-    showDropdown,
     selectedIndex,
     selectedFlow,
     filteredFlows,
     flows,
     setScrollTop,
-    flowsHasMore,
-    flowsLoading,
+    hasMoreFlows,
+    isLoadingFlows,
     loadMoreFlows,
+    isDropdownOpen,
+    dropdownRef,
   });
 
-  const dropdownMenu = showDropdown ? (
-    <div
-      className={styles.dropdownMenuPortal}
-      ref={menuRef}
-      data-ui-overlay="dropdown"
-    >
+  const dropdownMenu = isDropdownOpen ? (
+    <div className={styles.dropdownPanel} data-ui-overlay="dropdown">
+      <div className={styles.dropdownSearch}>
+        <TextField
+          ref={searchInputRef}
+          icon={<IconSearch />}
+          placeholder={t("flowSelector.searchPlaceholder")}
+          value={searchTerm}
+          onChange={handleSearchChange}
+          onKeyDown={handleKeyDown}
+          onBlur={() => setTimeout(() => closeDropdown(), BLUR_CLOSE_DELAY_MS)}
+          className={styles.dropdownSearchField}
+          autoFocus
+        />
+      </div>
       <div
-        className={styles.dropdownMenu}
-        ref={dropdownRef}
+        className={listClassName}
+        ref={setListRef}
         onScroll={handleDropdownScroll}
       >
-        <div className={styles.dropdownSearch}>
-          <TextField
-            ref={searchInputRef}
-            icon={<IconSearch />}
-            placeholder={t("flowSelector.searchPlaceholder")}
-            value={searchTerm}
-            onChange={handleSearchChange}
-            onKeyDown={handleKeyDown}
-            onBlur={() =>
-              setTimeout(() => closeDropdown(), BLUR_CLOSE_DELAY_MS)
-            }
-            className={styles.dropdownSearchField}
-            autoFocus
-          />
-        </div>
         {flowRows.map(
           ({ flow, index, className, progressStatus, StatusIcon }) => (
             <button
@@ -112,14 +109,14 @@ const FlowSelectorDropdown: React.FC<FlowSelectorDropdownProps> = ({
             {t("flowSelector.noFlowsFound")}
           </div>
         )}
-        {flowsLoading && (
+        {isLoadingFlows && (
           <div
             className={`${dropdownStyles.item} ${styles.dropdownItem} ${styles.noResults}`}
           >
             {t("flowSelector.loadingMore")}
           </div>
         )}
-        {!flowsLoading && flowsHasMore && (
+        {!isLoadingFlows && hasMoreFlows && (
           <button
             type="button"
             className={`${dropdownStyles.item} ${styles.dropdownItem} ${styles.loadMore}`}
@@ -136,9 +133,9 @@ const FlowSelectorDropdown: React.FC<FlowSelectorDropdownProps> = ({
   ) : null;
 
   return (
-    <div className={styles.dropdown} ref={triggerRef}>
+    <div className={styles.dropdown}>
       <button
-        onClick={() => setShowDropdown(!showDropdown)}
+        onClick={() => setIsDropdownOpen(!isDropdownOpen)}
         className={styles.select}
       >
         {selectedFlow ? (
@@ -152,7 +149,7 @@ const FlowSelectorDropdown: React.FC<FlowSelectorDropdownProps> = ({
           t("flowSelector.selectFlow")
         )}
       </button>
-      {dropdownMenu && createPortal(dropdownMenu, document.body)}
+      {menuHost && dropdownMenu && createPortal(dropdownMenu, menuHost)}
     </div>
   );
 };

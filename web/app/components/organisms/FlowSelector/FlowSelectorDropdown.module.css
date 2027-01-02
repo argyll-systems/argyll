@@ -1,0 +1,110 @@
+/* Dropdown Search */
+.dropdownSearch {
+  padding: var(--spacing-sm);
+}
+
+.dropdownSearchField {
+  --field-radius: var(--spacing-xs);
+  --field-text: var(--text-sm);
+}
+
+/* Dropdown Menu */
+.dropdownMenu {
+  max-height: round(
+    down,
+    min(var(--dropdown-max-height), 100vh - var(--dropdown-reserved-height)),
+    var(--dropdown-row-height)
+  );
+  scroll-padding-block: var(--dropdown-row-height);
+  overflow-y: auto;
+}
+
+.dropdownSearch:has(+ .dropdownMenu:not(:empty)) {
+  border-bottom: 1px solid var(--color-neutral-border);
+}
+
+.dropdownPanel {
+  --dropdown-row-height: 36px;
+  --dropdown-max-height: calc(8 * var(--dropdown-row-height));
+  --dropdown-reserved-height: 8rem;
+  width: 0;
+  min-width: 100%;
+}
+
+.dropdownItem {
+  --control-hover-border: transparent;
+  --control-focus-border: transparent;
+  height: var(--dropdown-row-height);
+  border-left: 3px solid transparent;
+  padding-left: var(--spacing-md);
+  padding-right: var(--spacing-md);
+  font-size: var(--text-sm);
+  color: var(--color-neutral-text);
+}
+
+.dropdownItemHighlighted {
+  background-color: color-mix(
+    in srgb,
+    var(--color-neutral-text) 10%,
+    transparent
+  );
+}
+
+.dropdownItem :global(.progress-icon) {
+  flex-shrink: 0;
+  width: var(--control-icon-size);
+  height: var(--control-icon-size);
+  margin-right: var(--spacing-sm);
+  filter: brightness(0.8);
+}
+
+.dropdownItemSelected {
+  border-left-color: var(--color-primary-dark) !important;
+}
+
+.noResults {
+  color: var(--color-pending);
+  font-style: italic;
+  cursor: default !important;
+}
+
+.noResults:hover {
+  background-color: transparent !important;
+}
+
+.loadMore {
+  justify-content: center;
+  font-weight: var(--font-semibold);
+}
+
+.dropdown {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.select {
+  background: transparent;
+  display: flex;
+  align-items: center;
+  border: 0;
+  padding: 0 var(--control-inset);
+  font-size: var(--text-sm);
+  color: var(--color-neutral-text);
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  text-align: left;
+  appearance: none;
+  box-sizing: border-box;
+}
+
+.select :global(.progress-icon) {
+  flex-shrink: 0;
+  width: var(--control-icon-size);
+  height: var(--control-icon-size);
+  margin-right: var(--spacing-sm);
+  filter: brightness(0.8);
+}

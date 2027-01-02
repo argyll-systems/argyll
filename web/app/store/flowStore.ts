@@ -71,8 +71,8 @@ interface FlowState {
   flows: FlowSummary[];
   visibleFlowIDs: string[];
   flowsCursor: string | null;
-  flowsHasMore: boolean;
-  flowsLoading: boolean;
+  hasMoreFlows: boolean;
+  isLoadingFlows: boolean;
   selectedFlow: string | null;
   selectedSpaceId: string | null;
   flowData: FlowContext | null;
@@ -147,8 +147,8 @@ export const useFlowStore = create<FlowState>()(
         flows: [],
         visibleFlowIDs: [],
         flowsCursor: null,
-        flowsHasMore: false,
-        flowsLoading: false,
+        hasMoreFlows: false,
+        isLoadingFlows: false,
         selectedFlow: null,
         selectedSpaceId: null,
         flowData: null,
@@ -162,13 +162,13 @@ export const useFlowStore = create<FlowState>()(
         engineReconnectRequest: 0,
 
         loadFlows: async () => {
-          if (get().flowsLoading) return;
+          if (get().isLoadingFlows) return;
           await loadFlowsImpl((update) => set(update));
         },
 
         loadMoreFlows: async () => {
-          const { flowsLoading, flowsHasMore, flowsCursor, flows } = get();
-          if (flowsLoading || !flowsHasMore) return;
+          const { isLoadingFlows, hasMoreFlows, flowsCursor, flows } = get();
+          if (isLoadingFlows || !hasMoreFlows) return;
           await loadMoreFlowsImpl((update) => set(update), flowsCursor, flows);
         },
 
@@ -533,9 +533,9 @@ export const useSpaceSelection = () =>
   useFlowStore((state) => state.spaceSelection);
 export const useFlows = () => useFlowStore((state) => state.flows);
 export const useFlowsHasMore = () =>
-  useFlowStore((state) => state.flowsHasMore);
+  useFlowStore((state) => state.hasMoreFlows);
 export const useFlowsLoading = () =>
-  useFlowStore((state) => state.flowsLoading);
+  useFlowStore((state) => state.isLoadingFlows);
 export const useSelectedFlow = () =>
   useFlowStore((state) => state.selectedFlow);
 export const useSelectedSpaceId = () =>

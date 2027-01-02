@@ -7,20 +7,21 @@ const scrollEvent = (scrollTop: number) =>
     currentTarget: { scrollTop, clientHeight: 100, scrollHeight: 300 },
   }) as unknown as React.UIEvent<HTMLDivElement>;
 
-const renderDropdown = (flowsHasMore: boolean) => {
+const renderDropdown = (hasMoreFlows: boolean) => {
   const loadMoreFlows = jest.fn().mockResolvedValue(undefined);
   const setScrollTop = jest.fn();
   const { result } = renderHook(() =>
     useFlowSelectorDropdown({
-      showDropdown: true,
       selectedIndex: 0,
       selectedFlow: null,
       filteredFlows: [],
       flows: [],
       setScrollTop,
-      flowsHasMore,
-      flowsLoading: false,
+      hasMoreFlows,
+      isLoadingFlows: false,
       loadMoreFlows,
+      isDropdownOpen: false,
+      dropdownRef: { current: null },
     })
   );
   return { result, loadMoreFlows, setScrollTop };

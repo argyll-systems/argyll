@@ -53,7 +53,7 @@ describe("useFlowDropdownManagement", () => {
     const { result } = renderHook(() => useFlowDropdownManagement(flows, null));
 
     act(() => {
-      result.current.setShowDropdown(true);
+      result.current.setIsDropdownOpen(true);
     });
 
     act(() => {
@@ -83,7 +83,7 @@ describe("useFlowDropdownManagement", () => {
     const { result } = renderHook(() => useFlowDropdownManagement(flows, null));
 
     act(() => {
-      result.current.setShowDropdown(true);
+      result.current.setIsDropdownOpen(true);
       result.current.handleSearchChange({
         target: { value: "flow-1" },
       } as React.ChangeEvent<HTMLInputElement>);
@@ -103,7 +103,7 @@ describe("useFlowDropdownManagement", () => {
     const { result } = renderHook(() => useFlowDropdownManagement(flows, null));
 
     act(() => {
-      result.current.setShowDropdown(true);
+      result.current.setIsDropdownOpen(true);
     });
 
     act(() => {
@@ -129,7 +129,7 @@ describe("useFlowDropdownManagement", () => {
     const { result } = renderHook(() => useFlowDropdownManagement(flows, null));
 
     act(() => {
-      result.current.setShowDropdown(true);
+      result.current.setIsDropdownOpen(true);
       result.current.handleSearchChange({
         target: { value: "flow" },
       } as React.ChangeEvent<HTMLInputElement>);
@@ -143,7 +143,7 @@ describe("useFlowDropdownManagement", () => {
       result.current.closeDropdown();
     });
 
-    expect(result.current.showDropdown).toBe(false);
+    expect(result.current.isDropdownOpen).toBe(false);
     expect(result.current.searchTerm).toBe("");
     expect(result.current.selectedIndex).toBe(-1);
   });
@@ -155,7 +155,7 @@ describe("useFlowDropdownManagement", () => {
       );
 
       act(() => {
-        result.current.setShowDropdown(true);
+        result.current.setIsDropdownOpen(true);
       });
 
       act(() => {
@@ -174,7 +174,7 @@ describe("useFlowDropdownManagement", () => {
       );
 
       act(() => {
-        result.current.setShowDropdown(true);
+        result.current.setIsDropdownOpen(true);
       });
 
       act(() => {
@@ -204,7 +204,7 @@ describe("useFlowDropdownManagement", () => {
       );
 
       act(() => {
-        result.current.setShowDropdown(true);
+        result.current.setIsDropdownOpen(true);
       });
 
       act(() => {
@@ -233,7 +233,7 @@ describe("useFlowDropdownManagement", () => {
       );
 
       act(() => {
-        result.current.setShowDropdown(true);
+        result.current.setIsDropdownOpen(true);
       });
 
       act(() => {
@@ -265,7 +265,7 @@ describe("useFlowDropdownManagement", () => {
       );
 
       act(() => {
-        result.current.setShowDropdown(true);
+        result.current.setIsDropdownOpen(true);
       });
 
       act(() => {
@@ -286,7 +286,7 @@ describe("useFlowDropdownManagement", () => {
       );
 
       act(() => {
-        result.current.setShowDropdown(false);
+        result.current.setIsDropdownOpen(false);
       });
 
       act(() => {
@@ -305,7 +305,7 @@ describe("useFlowDropdownManagement", () => {
       );
 
       act(() => {
-        result.current.setShowDropdown(true);
+        result.current.setIsDropdownOpen(true);
       });
 
       act(() => {
@@ -325,14 +325,14 @@ describe("useFlowDropdownManagement", () => {
         useFlowDropdownManagement(flows, null)
       );
 
-      const mockChildren = [null, mockElement] as any[];
+      const mockChildren = [mockElement] as any[];
       Object.defineProperty(result.current.dropdownRef, "current", {
         value: { children: mockChildren },
         writable: true,
       });
 
       act(() => {
-        result.current.setShowDropdown(true);
+        result.current.setIsDropdownOpen(true);
       });
 
       act(() => {
@@ -348,13 +348,35 @@ describe("useFlowDropdownManagement", () => {
       });
     });
 
+    it("scrolls the selected Flow into view on open", () => {
+      const items = [
+        { scrollIntoView: jest.fn() },
+        { scrollIntoView: jest.fn() },
+      ];
+      const { result } = renderHook(() =>
+        useFlowDropdownManagement(flows, "flow-1")
+      );
+      Object.defineProperty(result.current.dropdownRef, "current", {
+        value: { children: items },
+        writable: true,
+      });
+
+      act(() => {
+        result.current.setIsDropdownOpen(true);
+      });
+
+      expect(items[1].scrollIntoView).toHaveBeenCalledWith({
+        block: "nearest",
+      });
+    });
+
     it("does not scroll when dropdownRef is null", () => {
       const { result } = renderHook(() =>
         useFlowDropdownManagement(flows, null)
       );
 
       act(() => {
-        result.current.setShowDropdown(true);
+        result.current.setIsDropdownOpen(true);
         result.current.handleKeyDown({
           key: "ArrowDown",
           preventDefault: jest.fn(),
@@ -377,7 +399,7 @@ describe("useFlowDropdownManagement", () => {
       });
 
       act(() => {
-        result.current.setShowDropdown(true);
+        result.current.setIsDropdownOpen(true);
         result.current.handleKeyDown({
           key: "ArrowDown",
           preventDefault: jest.fn(),

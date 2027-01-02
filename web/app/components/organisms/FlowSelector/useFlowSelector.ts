@@ -19,7 +19,7 @@ const VISIBLE_FLOW_ID_SELECTOR = "[data-flow-id]";
 const SEARCH_FOCUS_DELAY_MS = 100;
 
 const visibleFlowIDs = (menu: HTMLDivElement): string[] => {
-  const top = menu.scrollTop;
+  const top = menu.getBoundingClientRect().top + menu.clientTop;
   const bottom = top + menu.clientHeight;
   const items = Array.from(
     menu.querySelectorAll<HTMLElement>(VISIBLE_FLOW_ID_SELECTOR)
@@ -27,13 +27,12 @@ const visibleFlowIDs = (menu: HTMLDivElement): string[] => {
 
   return items
     .filter((item) => {
-      if (item.offsetHeight === 0) {
+      const rect = item.getBoundingClientRect();
+      if (rect.height === 0) {
         return true;
       }
 
-      const itemTop = item.offsetTop;
-      const itemBottom = itemTop + item.offsetHeight;
-      return itemBottom > top && itemTop < bottom;
+      return rect.bottom > top && rect.top < bottom;
     })
     .map((item) => item.dataset.flowId)
     .filter((flowID): flowID is string => !!flowID);
@@ -45,26 +44,26 @@ export const useFlowSelector = () => {
   useFlowFromUrl();
   const flows = useFlows();
   const selectedFlow = useSelectedFlow();
-  const flowsHasMore = useFlowsHasMore();
-  const flowsLoading = useFlowsLoading();
+  const hasMoreFlows = useFlowsHasMore();
+  const isLoadingFlows = useFlowsLoading();
   const loadFlows = useLoadFlows();
   const loadMoreFlows = useLoadMoreFlows();
   const setVisibleFlowIDs = useSetVisibleFlowIDs();
 
   const dropdown = useFlowDropdownManagement(flows, selectedFlow);
   const {
-    showDropdown,
-    setShowDropdown,
+    isDropdownOpen,
+    setIsDropdownOpen,
     scrollTop,
     searchInputRef,
     dropdownRef,
     filteredFlows,
   } = dropdown;
 
-  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState(false);
 
   React.useEffect(() => {
-    if (!showDropdown) {
+    if (!isDropdownOpen) {
       setVisibleFlowIDs([]);
       return () => {
         setVisibleFlowIDs([]);
@@ -84,14 +83,20 @@ export const useFlowSelector = () => {
     return () => {
       clearTimeout(timeout);
     };
-  }, [dropdownRef, filteredFlows, scrollTop, setVisibleFlowIDs, showDropdown]);
+  }, [
+    dropdownRef,
+    filteredFlows,
+    scrollTop,
+    setVisibleFlowIDs,
+    isDropdownOpen,
+  ]);
 
   React.useEffect(() => {
-    if (!showDropdown) {
+    if (!isDropdownOpen) {
       return;
     }
     void loadFlows();
-  }, [loadFlows, showDropdown]);
+  }, [loadFlows, isDropdownOpen]);
 
   useKeyboardShortcuts(
     [
@@ -99,8 +104,8 @@ export const useFlowSelector = () => {
         key: "/",
         description: t("flowSelector.focusSearch"),
         handler: () => {
-          if (!showDropdown) {
-            setShowDropdown(true);
+          if (!isDropdownOpen) {
+            setIsDropdownOpen(true);
             setTimeout(
               () => searchInputRef.current?.focus(),
               SEARCH_FOCUS_DELAY_MS
@@ -112,21 +117,21 @@ export const useFlowSelector = () => {
         key: "?",
         description: t("flowSelector.showShortcuts"),
         handler: () => {
-          setShowShortcutsModal(true);
+          setIsShortcutsModalOpen(true);
         },
       },
     ],
-    !showShortcutsModal
+    !isShortcutsModalOpen
   );
 
   return {
     dropdown,
     selectedFlow,
-    flowsHasMore,
-    flowsLoading,
+    hasMoreFlows,
+    isLoadingFlows,
     loadMoreFlows,
-    showShortcutsModal,
-    closeShortcutsModal: () => setShowShortcutsModal(false),
+    isShortcutsModalOpen,
+    closeShortcutsModal: () => setIsShortcutsModalOpen(false),
     navigateToOverview: () => navigate("/"),
   };
 };

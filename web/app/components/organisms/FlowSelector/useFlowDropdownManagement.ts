@@ -16,7 +16,7 @@ export function useFlowDropdownManagement(
   selectedFlow: string | null
 ) {
   const navigate = useNavigate();
-  const [showDropdown, setShowDropdown] = useState(false);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [scrollTop, setScrollTop] = useState(0);
@@ -28,7 +28,7 @@ export function useFlowDropdownManagement(
   const currentIndex = selectableItems.findIndex((id) => id === selectedFlow);
 
   const closeDropdown = () => {
-    setShowDropdown(false);
+    setIsDropdownOpen(false);
     setSearchTerm("");
     setSelectedIndex(-1);
     setScrollTop(0);
@@ -45,13 +45,13 @@ export function useFlowDropdownManagement(
     } else {
       navigate(`/flow/${flowId}`);
     }
-    setShowDropdown(false);
+    setIsDropdownOpen(false);
     setSearchTerm("");
     setSelectedIndex(-1);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!showDropdown) return;
+    if (!isDropdownOpen) return;
 
     const direction = KEY_DIRECTIONS[e.key];
     if (direction) {
@@ -79,23 +79,23 @@ export function useFlowDropdownManagement(
 
   useEffect(() => {
     const list = dropdownRef.current;
-    if (!showDropdown || searchTerm || !list || currentIndex < 0) return;
-    list.children[currentIndex + 1]?.scrollIntoView({ block: "nearest" });
-  }, [showDropdown, searchTerm, currentIndex]);
+    if (!isDropdownOpen || searchTerm || !list || currentIndex < 0) return;
+    list.children[currentIndex]?.scrollIntoView({ block: "nearest" });
+  }, [isDropdownOpen, searchTerm, currentIndex]);
 
   useEffect(() => {
     if (selectedIndex < 0) return;
-    dropdownRef.current?.children[selectedIndex + 1]?.scrollIntoView({
+    dropdownRef.current?.children[selectedIndex]?.scrollIntoView({
       behavior: "smooth",
       block: "nearest",
     });
   }, [selectedIndex]);
 
-  useEscapeKey(showDropdown, closeDropdown);
+  useEscapeKey(isDropdownOpen, closeDropdown);
 
   return {
-    showDropdown,
-    setShowDropdown,
+    isDropdownOpen,
+    setIsDropdownOpen,
     searchTerm,
     selectedIndex,
     setSelectedIndex,

@@ -1,43 +1,61 @@
 import React from "react";
 import { FlowSummary } from "@/app/api";
-import { useAnchoredList } from "@/app/hooks/useAnchoredList";
 import { useFlowCompensating } from "@/app/store/flowStore";
+import { useScrollFade } from "@/app/hooks/useScrollFade";
 import dropdownStyles from "@/app/styles/components/dropdown.module.css";
+import fadeStyles from "@/app/styles/components/scrollFade.module.css";
 import { getProgressIcon } from "@/utils/progressUtils";
 import { mapFlowStatusToProgressStatus } from "./flowSelectorUtils";
-import styles from "./FlowSelector.module.css";
+import styles from "./FlowSelectorDropdown.module.css";
 
 const LOAD_MORE_THRESHOLD_PX = 40;
 
 export interface FlowSelectorDropdownOptions {
-  showDropdown: boolean;
   selectedIndex: number;
   selectedFlow: string | null;
   filteredFlows: FlowSummary[];
   flows: FlowSummary[];
   setScrollTop: (scrollTop: number) => void;
-  flowsHasMore: boolean;
-  flowsLoading: boolean;
+  hasMoreFlows: boolean;
+  isLoadingFlows: boolean;
   loadMoreFlows: () => Promise<void>;
+  isDropdownOpen: boolean;
+  dropdownRef: React.RefObject<HTMLDivElement | null>;
 }
 
 export const useFlowSelectorDropdown = ({
-  showDropdown,
   selectedIndex,
   selectedFlow,
   filteredFlows,
   flows,
   setScrollTop,
-  flowsHasMore,
-  flowsLoading,
+  hasMoreFlows,
+  isLoadingFlows,
   loadMoreFlows,
+  isDropdownOpen,
+  dropdownRef,
 }: FlowSelectorDropdownOptions) => {
   const isCompensating = useFlowCompensating();
+  const { scrollRef, showTopFade, showBottomFade } =
+    useScrollFade(isDropdownOpen);
+
+  const setListRef = (node: HTMLDivElement | null) => {
+    dropdownRef.current = node;
+    scrollRef.current = node;
+  };
+
+  const listClassName = [
+    styles.dropdownMenu,
+    showTopFade && fadeStyles.fadeTop,
+    showBottomFade && fadeStyles.fadeBottom,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const handleDropdownScroll = (e: React.UIEvent<HTMLDivElement>) => {
     setScrollTop(e.currentTarget.scrollTop);
 
-    if (!flowsHasMore || flowsLoading) {
+    if (!hasMoreFlows || isLoadingFlows) {
       return;
     }
     const target = e.currentTarget;
@@ -48,15 +66,6 @@ export const useFlowSelectorDropdown = ({
       void loadMoreFlows();
     }
   };
-
-  const triggerRef = React.useRef<HTMLDivElement>(null);
-  const menuRef = React.useRef<HTMLDivElement>(null);
-  useAnchoredList({
-    isOpen: showDropdown,
-    anchorRef: triggerRef,
-    listRef: menuRef,
-    shouldMatchWidth: true,
-  });
 
   const flowRows = filteredFlows.map((flow, index) => {
     const isHighlighted = selectedIndex === index;
@@ -91,8 +100,8 @@ export const useFlowSelectorDropdown = ({
 
   return {
     handleDropdownScroll,
-    triggerRef,
-    menuRef,
+    setListRef,
+    listClassName,
     flowRows,
     selectedProgressStatus,
     SelectedStatusIcon,

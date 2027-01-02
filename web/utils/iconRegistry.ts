@@ -1,7 +1,7 @@
 import {
-  Activity,
   AlertCircle,
   AlertTriangle,
+  ArrowLeft,
   ArrowRightLeft,
   Ban,
   Bot,
@@ -85,7 +85,7 @@ export const IconZoomOut = Minus;
 export const IconRemove = Trash2;
 export const IconSearch = Search;
 export const IconStartFlow = Play;
-export const IconNavigateOverview = Activity;
+export const IconNavigateOverview = ArrowLeft;
 export const IconThemeDark = Moon;
 export const IconThemeLight = Sun;
 export const IconEmptyState = Server;

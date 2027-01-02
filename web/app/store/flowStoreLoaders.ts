@@ -10,20 +10,20 @@ const FLOW_LIST_PAGE_SIZE = 1000;
 type FlowsSetFn = (update: {
   flows?: FlowSummary[];
   flowsCursor?: string | null;
-  flowsHasMore?: boolean;
-  flowsLoading?: boolean;
+  hasMoreFlows?: boolean;
+  isLoadingFlows?: boolean;
   error?: string | null;
 }) => void;
 
 export async function loadFlowsImpl(set: FlowsSetFn): Promise<void> {
   try {
-    set({ flowsLoading: true });
+    set({ isLoadingFlows: true });
     const resp = await api.listFlowsPage({ limit: FLOW_LIST_PAGE_SIZE });
     const flows = (resp.flows || []).map(toFlowSummary);
     set({
       flows: flows.sort(compareFlows),
       flowsCursor: resp.next_cursor ?? null,
-      flowsHasMore: resp.has_more ?? false,
+      hasMoreFlows: resp.has_more ?? false,
     });
   } catch (error) {
     console.error("Failed to load flows:", error);
@@ -31,7 +31,7 @@ export async function loadFlowsImpl(set: FlowsSetFn): Promise<void> {
       error: error instanceof Error ? error.message : "Failed to load flows",
     });
   } finally {
-    set({ flowsLoading: false });
+    set({ isLoadingFlows: false });
   }
 }
 
@@ -41,7 +41,7 @@ export async function loadMoreFlowsImpl(
   existing: FlowSummary[]
 ): Promise<void> {
   try {
-    set({ flowsLoading: true });
+    set({ isLoadingFlows: true });
     const resp = await api.listFlowsPage({
       limit: FLOW_LIST_PAGE_SIZE,
       cursor: cursor ?? undefined,
@@ -50,7 +50,7 @@ export async function loadMoreFlowsImpl(
     set({
       flows: mergeFlowLists(existing, moreFlows),
       flowsCursor: resp.next_cursor ?? cursor,
-      flowsHasMore: resp.has_more ?? false,
+      hasMoreFlows: resp.has_more ?? false,
     });
   } catch (error) {
     console.error("Failed to load more flows:", error);
@@ -58,6 +58,6 @@ export async function loadMoreFlowsImpl(
       error: error instanceof Error ? error.message : "Failed to load flows",
     });
   } finally {
-    set({ flowsLoading: false });
+    set({ isLoadingFlows: false });
   }
 }
