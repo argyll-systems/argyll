@@ -15,16 +15,23 @@ import (
 	"github.com/argyll-systems/argyll/engine/pkg/util/call"
 )
 
-// HandleCommitted requests reconciliation for Flows whose committed work this node could not
-// dispatch, so a replica able to run the Step picks it up
+// HandleCommitted drops unused local health and requests reconciliation for deferred work
 func (e *Engine) HandleCommitted(evs ...*timebox.Event) {
 	requested := util.Set[api.FlowID]{}
+	prune := false
 	for _, ev := range evs {
-		if api.EventType(ev.Type) != api.EventTypeDispatchDeferred {
-			continue
+		switch api.EventType(ev.Type) {
+		case api.EventTypeStepUnregistered, api.EventTypeStepUpdated:
+			prune = true
+		case api.EventTypeDispatchDeferred:
+			if fid, ok := events.ParseFlowID(ev.AggregateID); ok {
+				requested.Add(fid)
+			}
 		}
-		if fid, ok := events.ParseFlowID(ev.AggregateID); ok {
-			requested.Add(fid)
+	}
+	if prune && !e.health.empty() {
+		if err := e.refreshResources(nil); err != nil {
+			slog.Error("Failed to prune resource health", log.Error(err))
 		}
 	}
 

@@ -238,6 +238,25 @@ func TestResolvedValues(t *testing.T) {
 	}
 }
 
+func TestProviderDemandReadsValues(t *testing.T) {
+	for _, collect := range []api.InputCollect{
+		api.InputCollectFirst, api.InputCollectLast, api.InputCollectAll, api.InputCollectSome,
+		api.InputCollectAny,
+	} {
+		required := &api.AttributeSpec{
+			Role:     api.RoleRequired,
+			Required: &api.RequiredConfig{Collect: collect},
+		}
+		optional := &api.AttributeSpec{
+			Role:     api.RoleOptional,
+			Optional: &api.OptionalConfig{Collect: collect},
+		}
+		first := collect == api.InputCollectFirst
+		assert.Equal(t, first, policy.ProviderDemandReadsValues(required))
+		assert.True(t, policy.ProviderDemandReadsValues(optional))
+	}
+}
+
 func TestProviderOutputNeeded(t *testing.T) {
 	assert.False(t, policy.ProviderOutputNeeded(api.InputCollectFirst, policy.InputOutlook{
 		HasValue:       true,

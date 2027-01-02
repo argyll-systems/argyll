@@ -235,6 +235,8 @@ CLOSED_MATCH_INPUTS(step):
 
 A Feed input's gate tests the one value the plan captured, so the planner decides it. An evaluation error takes precedence over gate decisions, including the decision to wait for more providers. The planner keeps every candidate and the Step fails with the error at runtime. Once a closed gate has skipped its Step, later candidates leave that outcome alone, even ones whose evaluation would fail.
 
+While a gate waits for providers, the engine can check just the candidates from the current advance for errors. It includes every candidate tied at the same timestamp. A fallback Goal can become active after its candidates arrive, so Flows with fallbacks check all candidates. The engine also checks all candidates for `first` and for the final decision.
+
 An empty init list has these results:
 
 | Input | `first`, `last`, `some` | `all` | `any` |
@@ -501,6 +503,8 @@ The latest results stay in memory on that node. Dispatch looks up the Step in th
 
 The node publishes `step_health_changed` for each registered Step whose status or error changes. A Script run can change that report immediately after commit. Resource checks and Script counts produce no separate events. Registering a Step or changing its Resource publishes what this node already knows of that Resource, or unknown until the next pass checks it, and resets the Step's health on other nodes. Any other edit keeps its health.
 
+On a Step update or removal, each node drops local reports and Script run counts for Resources the catalog no longer uses. Steps that still share a Resource keep its history.
+
 A retryable handler error calls `RETRY_WORK`, or `RETRY_COMPENSATION` for a compensator. A stale settlement is ignored. Every other handler error is permanent, and calls `FAIL_WORK` or `SETTLE_COMPENSATION`.
 
 ### Callbacks
@@ -640,7 +644,7 @@ COMPLETE_PARENT_WORK(child):
     IF the parent item no longer accepts a result: REPORT_USAGE(parent item, usage)
     ELSE IF child COMPLETED with every child attribute the parent step's outputs map by name:
         COMPLETE_WORK(parent item, first recorded value of each child attribute, usage)
-    ELSE: FAIL_WORK(parent item, the missing output or child error, usage)
+    ELSE: FAIL_WORK(parent item, all missing mapped outputs in name order or child error, usage)
 
 REPORT_USAGE(item, usage):
     IF item still accepts a result or already has this usage: RETURN
@@ -651,7 +655,7 @@ REPORT_USAGE(item, usage):
 
 Parent work start and child creation commit together, as do child outcome and parent settlement. The child Flow controls when its parent item completes.
 
-Usage rolls up level by level, since a Flow Step's Work Item already holds its child's total. A settlement that carries usage in a terminal Flow, and a child settling a parent item, also report upward, so usage that arrives after a child's outcome still reaches every ancestor. A recorded total stops at the largest finite number.
+Usage rolls up level by level, since a Flow Step's Work Item already holds its child's total. A settlement that carries usage in a terminal Flow, and a child settling a parent item, also report upward, so usage that arrives after a child's outcome still reaches every ancestor. For each usage dimension a Flow or Metric sums the recorded decimal values of all its Work Items and rounds once. A recorded total stops at the largest finite magnitude.
 
 A Flow Step gets its health from the Steps in its current catalog preview, leaving out Steps behind a closed gate. `UpdateStepHealth` rejects direct reports for Flow Steps. The periodic refresh publishes each node's result for subscribers. `GetStepHealth` recomputes Flow health recursively from the latest child reports across nodes. Dispatch uses the saved child plan, whose Space and Feed snapshots may differ from the preview, and each handler in that plan checks local availability when its work is due.
 

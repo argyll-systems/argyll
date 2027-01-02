@@ -89,15 +89,9 @@ func (e *Engine) CheckStepHealth(ctx context.Context) error {
 
 // RefreshStepHealth records this node's Resource checks and publishes the Step health that changed
 func (e *Engine) RefreshStepHealth(checked map[step.ResourceID]api.HealthState) error {
-	cat, err := e.GetCatalogState()
-	if err != nil {
+	if err := e.refreshResources(checked); err != nil {
 		return err
 	}
-	used, err := e.resourcesOf(cat.Steps)
-	if err != nil {
-		return err
-	}
-	e.health.refresh(checked, used)
 	return e.settleHealth(func(tx *catalogTx) (bool, error) {
 		cat := tx.ag.Value()
 		cluster, err := tx.clusterState()
@@ -199,16 +193,28 @@ func (e *Engine) ResolveHealth(
 	return resolved
 }
 
-func (e *Engine) resourcesOf(steps api.Steps) (stepResources, error) {
-	resources := make(stepResources, len(steps))
-	for sid, st := range steps {
-		res, err := e.steps.Resource(st)
+func (e *Engine) refreshResources(checked map[step.ResourceID]api.HealthState) error {
+	for {
+		cat, seq, err := e.GetCatalogStateSeq()
 		if err != nil {
-			return nil, err
+			return err
 		}
-		resources[sid] = res.ID
+		used := util.Set[step.ResourceID]{}
+		for _, st := range cat.Steps {
+			res, err := e.steps.Resource(st)
+			if err != nil {
+				return err
+			}
+			used.Add(res.ID)
+		}
+		refreshed, err := e.health.refresh(checked, used, func() (bool, error) {
+			_, next, err := e.GetCatalogStateSeq()
+			return next == seq, err
+		})
+		if err != nil || refreshed {
+			return err
+		}
 	}
-	return resources, nil
 }
 
 func (e *Engine) canDispatchLocally(st *api.Step) (bool, error) {
@@ -230,7 +236,10 @@ func (e *Engine) localHealth(st *api.Step) (api.HealthState, error) {
 	if err == nil && h.Status != api.HealthUnknown {
 		return h, nil
 	}
-	return e.health.state(res.ID), nil
+	if h, ok := e.health.state(res.ID); ok {
+		return h, nil
+	}
+	return api.HealthState{Status: api.HealthUnknown}, nil
 }
 
 // restoreStepHealth resumes from the health this node last published
@@ -271,45 +280,56 @@ func (e *Engine) recordRun(st *api.Step, failed bool) error {
 	if err != nil {
 		return err
 	}
-	if err := e.catalogTx(func(tx *catalogTx) error {
-		used, err := tx.resourcesOf(tx.ag.Value().Steps)
-		if err != nil {
-			return err
-		}
-		tx.ag.OnSuccess(func(api.CatalogState, []*timebox.Event) {
-			tx.health.countRun(res.ID, failed)
-			tx.health.refresh(nil, used)
-		})
-		return nil
-	}); err != nil {
+	cat, err := e.GetCatalogState()
+	if err != nil {
 		return err
 	}
+	current, err := e.resourceUser(cat.Steps, st.ID, res.ID)
+	if err != nil || current == nil {
+		return err
+	}
+	e.health.countRun(res.ID, failed)
 	return e.settleHealth(func(tx *catalogTx) (bool, error) {
-		steps := tx.ag.Value().Steps
-		used, err := tx.resourcesOf(steps)
+		h, err := tx.localHealth(current)
+		if err != nil || h.Status == api.HealthUnknown {
+			return false, err
+		}
+		cluster, err := tx.clusterState()
 		if err != nil {
 			return false, err
 		}
-		changed := false
-		for sid, id := range used {
-			if id != res.ID {
-				continue
-			}
-			h, err := tx.localHealth(steps[sid])
-			if err != nil {
-				return false, err
-			}
-			if h.Status == api.HealthUnknown {
-				continue
-			}
-			set, err := tx.setStepHealth(tx.LocalNodeID(), sid, h)
-			if err != nil {
-				return false, err
-			}
-			changed = changed || set
+		last, ok := tx.health.state(res.ID)
+		agreed := !ok || last == h
+		if agreed && cluster.Nodes[tx.LocalNodeID()].Health[current.ID] == h {
+			return false, nil
 		}
-		return changed, nil
+		return tx.publishResourceHealth(res.ID, h)
 	})
+}
+
+// resourceUser finds a registered Step that still uses the planned Step's Resource
+func (e *Engine) resourceUser(
+	steps api.Steps, sid api.StepID, id step.ResourceID,
+) (*api.Step, error) {
+	if st, ok := steps[sid]; ok {
+		res, err := e.steps.Resource(st)
+		if err != nil {
+			return nil, err
+		}
+		if res.ID == id {
+			return st, nil
+		}
+	}
+	for _, st := range steps {
+		res, err := e.steps.Resource(st)
+		if err != nil {
+			return nil, err
+		}
+		if res.ID == id {
+			return st, nil
+		}
+	}
+	return nil, nil
 }
 
 // settleHealth repeats fn until it changes nothing, since scripts can run while a change commits
@@ -419,35 +439,34 @@ func (tx *catalogTx) reportHealth(st *api.Step, h api.HealthState) error {
 	if err != nil {
 		return err
 	}
-	used, err := tx.resourcesOf(tx.ag.Value().Steps)
-	if err != nil {
-		return err
-	}
-	tx.ag.OnSuccess(func(api.CatalogState, []*timebox.Event) {
-		tx.health.report(res.ID, h)
-		tx.health.refresh(nil, used)
-	})
-	for sid, id := range used {
-		if id != res.ID {
-			continue
-		}
-		if _, err := tx.setStepHealth(tx.LocalNodeID(), sid, h); err != nil {
-			return err
-		}
-	}
-	return nil
+	_, err = tx.publishResourceHealth(res.ID, h)
+	return err
 }
 
-// releaseResources forgets what this node knows of each Resource no registered Step uses
-func (tx *catalogTx) releaseResources() error {
-	used, err := tx.resourcesOf(tx.ag.Value().Steps)
-	if err != nil {
-		return err
+func (tx *catalogTx) publishResourceHealth(id step.ResourceID, h api.HealthState) (bool, error) {
+	used := false
+	changed := false
+	for sid, st := range tx.ag.Value().Steps {
+		res, err := tx.steps.Resource(st)
+		if err != nil {
+			return false, err
+		}
+		if res.ID != id {
+			continue
+		}
+		used = true
+		set, err := tx.setStepHealth(tx.LocalNodeID(), sid, h)
+		if err != nil {
+			return false, err
+		}
+		changed = changed || set
 	}
-	tx.ag.OnSuccess(func(api.CatalogState, []*timebox.Event) {
-		tx.health.refresh(nil, used)
-	})
-	return nil
+	if used {
+		tx.ag.OnSuccess(func(api.CatalogState, []*timebox.Event) {
+			tx.health.report(id, h)
+		})
+	}
+	return changed, nil
 }
 
 func (tx storeTx) clusterState() (api.ClusterState, error) {

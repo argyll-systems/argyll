@@ -3,6 +3,7 @@ package policy_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
@@ -294,6 +295,39 @@ func TestRuntimeMatchStepGate(t *testing.T) {
 			assert.Equal(t, tc.unmatched, gate.Unmatched)
 		})
 	}
+}
+
+// TestWaitingMatch checks tied arrivals while waiting and all candidates at the final decision
+func TestWaitingMatch(t *testing.T) {
+	values := matchValues("old", "new", "also new")
+	now := time.Unix(1, 0)
+	values[1].SetAt = now
+	values[2].SetAt = now
+	attr := requiredMatch(&api.ScriptConfig{Source: "true"}, api.InputCollectLast)
+	var seen []any
+	facts := policy.RequiredMatchStep{
+		Step:   &api.Step{Attributes: api.AttributeSpecs{"key": attr}},
+		Values: func(api.Name) []*api.AttributeValue { return values },
+		Providers: func(api.Name) policy.ProviderSummary {
+			return policy.ProviderSummary{}
+		},
+		Match: func(_ *api.ScriptConfig, value any) (bool, error) {
+			seen = append(seen, value)
+			return value == "old", nil
+		},
+		Since: now,
+	}
+	gate, err := policy.RuntimeMatchStepGate(facts)
+	assert.NoError(t, err)
+	assert.Equal(t, policy.MatchUnknown, gate.Status)
+	assert.Equal(t, []any{"new", "also new"}, seen)
+
+	seen = nil
+	facts.Providers = func(api.Name) policy.ProviderSummary { return terminalProvider() }
+	gate, err = policy.RuntimeMatchStepGate(facts)
+	assert.NoError(t, err)
+	assert.Equal(t, policy.MatchMatched, gate.Status)
+	assert.Equal(t, []any{"old", "new", "also new"}, seen)
 }
 
 func TestRequiredMatchStepGate(t *testing.T) {

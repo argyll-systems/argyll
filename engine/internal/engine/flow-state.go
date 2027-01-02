@@ -161,8 +161,13 @@ func (e *Engine) inputSatisfiable(
 }
 
 func (e *Engine) matchGate(st *api.Step, fl *api.FlowState) (policy.MatchGate, error) {
+	var since time.Time
+	if fl.Plan.Goals.Else == nil {
+		since = fl.LastUpdated
+	}
 	return policy.RuntimeMatchStepGate(policy.RequiredMatchStep{
-		Step: st,
+		Step:  st,
+		Since: since,
 		Values: func(name api.Name) []*api.AttributeValue {
 			if attr := st.Attributes[name]; attr.IsFeed() {
 				return []*api.AttributeValue{{Value: fl.Plan.FeedValues[attr.FeedID()]}}
@@ -220,9 +225,12 @@ func (e *Engine) needsOutput(
 		if input.IsOptional() && s.hasOptionalDecision(name, input) {
 			continue
 		}
-		hasValue, err := e.inputHasValue(name, input, fl)
-		if err != nil {
-			continue
+		hasValue := false
+		if policy.ProviderDemandReadsValues(input) {
+			hasValue, err = e.inputHasValue(name, input, fl)
+			if err != nil {
+				continue
+			}
 		}
 		providers, _ := policy.Providers(fl, name)
 		if policy.ProviderOutputNeeded(input.Collect(), policy.InputOutlook{

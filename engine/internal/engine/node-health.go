@@ -6,19 +6,15 @@ import (
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/step"
+	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
-type (
-	// nodeHealth holds what this node last learned about each Resource
-	nodeHealth struct {
-		states map[step.ResourceID]api.HealthState
-		runs   map[step.ResourceID]step.Runs
-		mu     sync.RWMutex
-	}
-
-	// stepResources names the Resource each Step's health belongs to
-	stepResources map[api.StepID]step.ResourceID
-)
+// nodeHealth holds what this node last learned about each Resource
+type nodeHealth struct {
+	states map[step.ResourceID]api.HealthState
+	runs   map[step.ResourceID]step.Runs
+	mu     sync.RWMutex
+}
 
 func newNodeHealth() *nodeHealth {
 	return &nodeHealth{
@@ -27,13 +23,17 @@ func newNodeHealth() *nodeHealth {
 	}
 }
 
-func (n *nodeHealth) state(id step.ResourceID) api.HealthState {
+func (n *nodeHealth) empty() bool {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
-	if h, ok := n.states[id]; ok {
-		return h
-	}
-	return api.HealthState{Status: api.HealthUnknown}
+	return len(n.states) == 0 && len(n.runs) == 0
+}
+
+func (n *nodeHealth) state(id step.ResourceID) (api.HealthState, bool) {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	h, ok := n.states[id]
+	return h, ok
 }
 
 func (n *nodeHealth) recentRuns(id step.ResourceID) step.Runs {
@@ -54,21 +54,22 @@ func (n *nodeHealth) countRun(id step.ResourceID, failed bool) {
 	n.runs[id] = n.runs[id].Add(failed)
 }
 
-// refresh records the latest checks and keeps only the Resources in use
-func (n *nodeHealth) refresh(checked map[step.ResourceID]api.HealthState, used stepResources) {
+// refresh records the latest checks and keeps only the Resources in use, unless used is out of date
+func (n *nodeHealth) refresh(
+	checked map[step.ResourceID]api.HealthState, used util.Set[step.ResourceID],
+	current func() (bool, error),
+) (bool, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	maps.Copy(n.states, checked)
-	n.states = copyUsed(n.states, used)
-	n.runs = copyUsed(n.runs, used)
-}
-
-func copyUsed[T any](from map[step.ResourceID]T, used stepResources) map[step.ResourceID]T {
-	res := map[step.ResourceID]T{}
-	for _, id := range used {
-		if v, ok := from[id]; ok {
-			res[id] = v
-		}
+	if ok, err := current(); err != nil || !ok {
+		return false, err
 	}
-	return res
+	maps.Copy(n.states, checked)
+	maps.DeleteFunc(n.states, func(id step.ResourceID, _ api.HealthState) bool {
+		return !used.Contains(id)
+	})
+	maps.DeleteFunc(n.runs, func(id step.ResourceID, _ step.Runs) bool {
+		return !used.Contains(id)
+	})
+	return true, nil
 }

@@ -93,6 +93,12 @@ func StepInputGuaranteed(attr *api.AttributeSpec) bool {
 	return attr.IsOptional() && attr.OptionalDefault() != ""
 }
 
+// ProviderDemandReadsValues reports whether an input's candidates can change its demand for more
+// provider outputs
+func ProviderDemandReadsValues(attr *api.AttributeSpec) bool {
+	return attr.IsOptional() || attr.Collect() == api.InputCollectFirst
+}
+
 // ProviderOutputNeeded reports whether a provider should still run for a pending consumer of this
 // Attribute. An init declaration always answers for it. Without one, collect:first stops at the
 // first value and others continue

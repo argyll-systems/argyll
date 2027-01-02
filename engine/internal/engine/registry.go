@@ -153,15 +153,12 @@ func (tx *catalogTx) remove(sid api.StepID) error {
 			return err
 		}
 	}
-	if err := events.Raise(tx.ag, api.EventTypeStepUnregistered,
+	return events.Raise(tx.ag, api.EventTypeStepUnregistered,
 		api.StepUnregisteredEvent{
 			StepID: sid,
 			Spaces: spaces,
 		},
-	); err != nil || !ok {
-		return err
-	}
-	return tx.releaseResources()
+	)
 }
 
 func (tx *catalogTx) prepareStep(st *api.Step) (*api.Step, error) {
@@ -203,22 +200,23 @@ func (tx *catalogTx) raiseStepEvent(st *api.Step, raise func([]api.SpaceID) erro
 	if err != nil {
 		return err
 	}
-	res, err := tx.steps.Resource(st)
-	if err != nil {
-		return err
-	}
-	used, err := tx.resourcesOf(cat.Steps)
-	if err != nil {
-		return err
-	}
+	old, ok := cat.Steps[st.ID]
 	if err := raise(spaces); err != nil {
 		return err
 	}
-	if used[st.ID] == res.ID {
-		return nil
+	if !ok {
+		return tx.resetStepHealth(st)
 	}
-	if err := tx.releaseResources(); err != nil {
+	before, err := tx.steps.Resource(old)
+	if err != nil {
 		return err
+	}
+	after, err := tx.steps.Resource(st)
+	if err != nil {
+		return err
+	}
+	if before.ID == after.ID {
+		return nil
 	}
 	return tx.resetStepHealth(st)
 }

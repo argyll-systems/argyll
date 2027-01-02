@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 )
@@ -15,6 +16,7 @@ type (
 		Values    func(api.Name) []*api.AttributeValue
 		Providers func(api.Name) ProviderSummary
 		Match     api.Matcher
+		Since     time.Time
 	}
 
 	// RequiredMatchSpec carries layer facts needed to evaluate required Match gates for an
@@ -173,9 +175,17 @@ func matchStepGate(facts RequiredMatchStep, terminalOnly bool) (MatchGate, error
 			providers.Terminal = true
 		}
 		waiting := terminalOnly && InputWaiting(collect, providers)
+		values := facts.Values(name)
+		if waiting && !facts.Since.IsZero() {
+			i := len(values)
+			for i > 0 && !values[i-1].SetAt.Before(facts.Since) {
+				i--
+			}
+			values = values[i:]
+		}
 		decision, err := RequiredMatchStatus(RequiredMatchSpec{
 			Attr:     attr,
-			Values:   facts.Values(name),
+			Values:   values,
 			Provider: providers,
 			Match:    facts.Match,
 		})

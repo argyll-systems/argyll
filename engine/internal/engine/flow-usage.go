@@ -2,11 +2,16 @@ package engine
 
 import (
 	"maps"
+	"math"
+
+	"github.com/argyll-systems/argex"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/events"
 	"github.com/argyll-systems/argyll/engine/pkg/policy"
 )
+
+type usageValues map[string][]float64
 
 func (tx *flowTx) forwardUsage(usage api.Usage) error {
 	if usage == nil {
@@ -52,12 +57,29 @@ func (tx *flowTx) reportUsage(target *parentWork, usage api.Usage) error {
 	return tx.reportParentUsage()
 }
 
+func (u usageValues) collect(items api.WorkItems) {
+	for _, work := range items {
+		for name, value := range work.Usage {
+			u[name] = append(u[name], value)
+		}
+	}
+}
+
+func sumUsage(values []float64) float64 {
+	sum, _ := argex.Sum(values)
+	return min(max(sum, -math.MaxFloat64), math.MaxFloat64)
+}
+
 // flowUsage sums the usage every Work Item of a Flow reported, which for a Flow Step's Work Item
 // already holds its own child Flow's usage
 func flowUsage(fl *api.FlowState) api.Usage {
-	res := api.Usage{}
+	values := usageValues{}
 	for _, ex := range fl.Executions {
-		res = res.Add(sumUsage(ex.WorkItems))
+		values.collect(ex.WorkItems)
+	}
+	res := make(api.Usage, len(values))
+	for name, amounts := range values {
+		res[name] = sumUsage(amounts)
 	}
 	return res
 }

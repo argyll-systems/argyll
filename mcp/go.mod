@@ -3,7 +3,7 @@ module github.com/argyll-systems/argyll/mcp
 go 1.27.4
 
 require (
-	github.com/argyll-systems/argex v0.2.1-0.20261214133930-7d0715a3c6cb
+	github.com/argyll-systems/argex v0.2.1-0.20270102124249-ea2321217e55
 	github.com/argyll-systems/argyll/engine v0.0.0-20261214084029-22126abc77d5
 	github.com/getkin/kin-openapi v0.153.0
 	github.com/google/jsonschema-go v0.4.3

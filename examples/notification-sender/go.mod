@@ -3,13 +3,13 @@ module github.com/argyll-systems/argyll/examples/notification-sender
 go 1.27.4
 
 require (
-	github.com/argyll-systems/argyll/engine v0.0.0-20261225111033-9ddc25bee911
+	github.com/argyll-systems/argyll/engine v0.0.0-20270101144901-e16992ec26b3
 	github.com/argyll-systems/argyll/sdk/go v0.0.0-20261214084029-22126abc77d5
 )
 
 require (
 	github.com/BurntSushi/toml v1.6.0 // indirect
-	github.com/argyll-systems/argex v0.2.1-0.20261214133930-7d0715a3c6cb // indirect
+	github.com/argyll-systems/argex v0.2.1-0.20270102124249-ea2321217e55 // indirect
 	golang.org/x/exp/typeparams v0.0.0-20260824195058-e88cd73687aa // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect

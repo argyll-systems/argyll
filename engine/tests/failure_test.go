@@ -20,6 +20,22 @@ const (
 	minScriptRuns = 10
 )
 
+// TestChildMissingOutputs checks the full list of missing mapped outputs
+func TestChildMissingOutputs(t *testing.T) {
+	s := helpers.NewScriptStep("s", helpers.Lua("return {z = 1}"), "x", "y", "z")
+	p := nested("p", "s")
+	for name, mapped := range map[api.Name]string{"a": "y", "b": "x", "c": "z"} {
+		p.Attributes[name] = &api.AttributeSpec{
+			Role:   api.RoleOutput,
+			Output: &api.OutputConfig{Mapping: &api.MappingConfig{Name: mapped}},
+		}
+	}
+	r := prepare(t, s, p)
+	r.begin(goals("p"), nil)
+	assert.Equal(t, api.FlowFailed, r.state().Status)
+	assert.Equal(t, "step p failed: flow output missing: x, y", r.state().Error)
+}
+
 // TestPartialFlowFailure tests that when one Step in a Flow fails, independent Steps complete
 // successfully while dependent Steps fail
 func TestPartialFlowFailure(t *testing.T) {
@@ -760,6 +776,55 @@ func TestScriptHealth(t *testing.T) {
 		r.runScript(api.FlowCompleted, 2*minScriptRuns)
 		assert.Equal(t, api.HealthUnhealthy, r.scriptHealth().Status)
 	})
+}
+
+// TestChildUsageTotal checks that a child reports the same total at settlement and deactivation
+func TestChildUsageTotal(t *testing.T) {
+	r := prepare(t,
+		service("a", "x"), requires(service("b", "y"), "x"), requires(service("c"), "y"),
+		nested("parent", "c"))
+	costs := map[api.StepID]float64{"a": 1e17, "b": 0.1, "c": -1e17}
+	for range orderRuns {
+		r.flowID += "+"
+		r.begin(goals("parent"), nil)
+		_, token := r.item("parent")
+		child := r.child("parent")
+		for _, sid := range []api.StepID{"a", "b", "c"} {
+			fs, tkn := child.item(sid)
+			attempt := api.Attempt{Token: tkn}
+			usage := api.Usage{"cost": costs[sid]}
+			assert.NoError(t,
+				r.environment.Engine.CompleteWork(fs, attempt, api.Args{"x": 1, "y": 1}, usage))
+		}
+		assert.Equal(t, api.Usage{"cost": 0.1}, r.step("parent").WorkItems[token].Usage)
+		assert.Empty(t, r.events[api.ChildUsageUpdatedEvent](api.EventTypeChildUsageUpdated))
+	}
+}
+
+// TestUsageMetricTotal checks that a Metric keeps small charges alongside a large one
+func TestUsageMetricTotal(t *testing.T) {
+	costs := []float64{1e16, 1, 1}
+	st := forEach(service("s"), len(costs), "items")
+	st.Attributes["cost"] = &api.AttributeSpec{
+		Role:   api.RoleMetric,
+		Metric: &api.MetricConfig{Selector: helpers.ArgEx("work.usage.cost")},
+	}
+	r := prepare(t, st)
+	for range orderRuns {
+		r.flowID += "+"
+		r.begin(goals("s"), api.InitArgs{"items": {1, 2, 3}})
+		fs := api.FlowStep{
+			FlowID: r.flowID,
+			StepID: "s",
+		}
+		for _, cost := range costs {
+			attempt := api.Attempt{Token: r.activeItem("s")}
+			assert.NoError(t,
+				r.environment.Engine.CompleteWork(fs, attempt, nil, api.Usage{"cost": cost}))
+		}
+		want := map[string]any{"step": "s", "value": 1e16 + 2}
+		assert.Equal(t, want, r.state().Attributes["cost"][0].Value)
+	}
 }
 
 func TestUsageOverflow(t *testing.T) {

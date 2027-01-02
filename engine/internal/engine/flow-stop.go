@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
+	"strings"
 
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/events"
@@ -318,6 +320,7 @@ func readParentMeta(fl *api.FlowState, target *parentWork) (bool, error) {
 }
 
 func validateFlowOutputs(st *api.Step, outputs api.Args) error {
+	var missing []string
 	for name, attr := range st.Attributes {
 		if !attr.IsOutput() {
 			continue
@@ -326,12 +329,14 @@ func validateFlowOutputs(st *api.Step, outputs api.Args) error {
 		if !ok {
 			continue
 		}
-
 		if _, ok := outputs[mapped]; !ok {
-			return fmt.Errorf("%w: %s", ErrFlowOutputMissing, mapped)
+			missing = append(missing, string(mapped))
 		}
 	}
-
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		return fmt.Errorf("%w: %s", ErrFlowOutputMissing, strings.Join(missing, ", "))
+	}
 	return nil
 }
 

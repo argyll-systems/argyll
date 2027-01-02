@@ -88,21 +88,14 @@ func workMetric(items api.WorkItems) map[string]any {
 }
 
 func workUsage(items api.WorkItems) map[string]any {
-	sum := sumUsage(items)
-	if len(sum) == 0 {
+	values := usageValues{}
+	values.collect(items)
+	if len(values) == 0 {
 		return nil
 	}
-	res := make(map[string]any, len(sum))
-	for k, v := range sum {
-		res[k] = v
-	}
-	return res
-}
-
-func sumUsage(items api.WorkItems) api.Usage {
-	res := api.Usage{}
-	for _, work := range items {
-		res = res.Add(work.Usage)
+	res := make(map[string]any, len(values))
+	for name, amounts := range values {
+		res[name] = sumUsage(amounts)
 	}
 	return res
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/argyll-systems/argyll/engine/internal/engine"
 	"github.com/argyll-systems/argyll/engine/pkg/api"
 	"github.com/argyll-systems/argyll/engine/pkg/step"
+	"github.com/argyll-systems/argyll/engine/pkg/step/builtins"
 	"github.com/argyll-systems/argyll/engine/pkg/util"
 )
 
@@ -257,14 +258,163 @@ func TestEditedHealth(t *testing.T) {
 func TestReregisteredHealth(t *testing.T) {
 	r := prepare(t, healthStep())
 	eng := r.environment.Engine
+	peer := r.peer()
+	peer.flowID = "peer"
 	r.runScript(api.FlowFailed, minScriptRuns)
+	peer.runScript(api.FlowFailed, minScriptRuns)
 	assert.Equal(t, api.HealthUnhealthy, r.health("s"))
 
 	assert.NoError(t, eng.UnregisterStep("s"))
 	assert.NoError(t, eng.RegisterStep(healthStep()))
 	assert.Equal(t, api.HealthHealthy, r.health("s"))
 	r.runScript(api.FlowFailed, minScriptRuns-1)
+	peer.runScript(api.FlowFailed, minScriptRuns-1)
 	assert.Equal(t, api.HealthHealthy, r.health("s"))
+}
+
+// TestPeerReportRemoved checks that a peer forgets the last report for a removed Resource
+func TestPeerReportRemoved(t *testing.T) {
+	st := service("s")
+	st.HTTP.Health = string(oldEndpoint)
+	r := prepare(t, st)
+	peer := r.peer()
+	e := r.environment.Engine
+	other := peer.environment.Engine
+	assert.NoError(t, other.UpdateStepHealth("s", api.HealthUnhealthy, "offline"))
+	assert.NoError(t, e.UnregisterStep("s"))
+	assert.NoError(t, e.RegisterStep(st))
+	assert.NoError(t, other.RefreshStepHealth(nil))
+	assert.Equal(t, api.HealthUnknown, peer.health("s"))
+	peer.begin(goals("s"), nil)
+	peer.check("s", api.WorkActive)
+}
+
+// TestResourceLookups checks that registration and an unchanged run leave other Resources alone
+func TestResourceLookups(t *testing.T) {
+	var calls atomic.Int32
+	other := &step.Handler{Resource: func(st *api.Step) (step.Resource, error) {
+		calls.Add(1)
+		return step.HashResource(st)
+	}}
+	steps := step.NewRegistry(step.Handlers{
+		api.StepTypeService: other,
+		api.StepTypeScript:  builtins.Script(),
+	})
+	helpers.WithEngineDeps(t, engine.Dependencies{Steps: steps}, func(e *engine.Engine) {
+		assert.NoError(t, e.RegisterStep(service("other")))
+		calls.Store(0)
+		assert.NoError(t, e.RegisterStep(healthStep()))
+		assert.NoError(t, e.StartFlow(api.CreateFlowRequest{
+			ID:    "run",
+			Goals: goals("s"),
+			Init:  api.InitArgs{"x": {1}},
+		}))
+		assert.Zero(t, calls.Load())
+	})
+}
+
+// TestReportDuringRefresh checks that a refresh keeps a report made while it reads the catalog
+func TestReportDuringRefresh(t *testing.T) {
+	var armed atomic.Bool
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	handler := &step.Handler{Resource: func(st *api.Step) (step.Resource, error) {
+		if st.ID == "slow" && armed.CompareAndSwap(true, false) {
+			close(entered)
+			<-release
+		}
+		return step.Resource{ID: step.ResourceID(st.HTTP.Health)}, nil
+	}}
+	steps := step.NewRegistry(step.Handlers{api.StepTypeService: handler})
+	slow := service("slow")
+	slow.HTTP.Health = string(oldEndpoint)
+	late := service("late")
+	late.HTTP.Health = string(newEndpoint)
+	shared := service("shared")
+	shared.HTTP.Health = string(newEndpoint)
+	helpers.WithEngineDeps(t, engine.Dependencies{Steps: steps}, func(e *engine.Engine) {
+		assert.NoError(t, e.RegisterStep(slow))
+		armed.Store(true)
+		refreshed := make(chan error, 1)
+		go func() { refreshed <- e.RefreshStepHealth(nil) }()
+		<-entered
+
+		assert.NoError(t, e.RegisterStep(late))
+		assert.NoError(t, e.UpdateStepHealth("late", api.HealthUnhealthy, "offline"))
+		close(release)
+		assert.NoError(t, <-refreshed)
+
+		assert.NoError(t, e.RegisterStep(shared))
+		h, err := e.GetStepHealth("shared")
+		assert.NoError(t, err)
+		assert.Equal(t, api.HealthUnhealthy, h.Status)
+	})
+}
+
+// TestReportFromResource checks that a handler can report health while a refresh resolves Resources
+func TestReportFromResource(t *testing.T) {
+	var eng *engine.Engine
+	var armed atomic.Bool
+	handler := &step.Handler{Resource: func(st *api.Step) (step.Resource, error) {
+		if armed.CompareAndSwap(true, false) {
+			assert.NoError(t, eng.UpdateStepHealth("s", api.HealthUnhealthy, "offline"))
+		}
+		return step.HashResource(st)
+	}}
+	steps := step.NewRegistry(step.Handlers{api.StepTypeService: handler})
+	helpers.WithEngineDeps(t, engine.Dependencies{Steps: steps}, func(e *engine.Engine) {
+		eng = e
+		assert.NoError(t, e.RegisterStep(service("s")))
+		armed.Store(true)
+		refreshed := make(chan error, 1)
+		go func() { refreshed <- e.RefreshStepHealth(nil) }()
+		select {
+		case err := <-refreshed:
+			assert.NoError(t, err)
+		case <-time.After(wait.DefaultTimeout):
+			t.Fatal("refresh did not finish")
+		}
+		h, err := e.GetStepHealth("s")
+		assert.NoError(t, err)
+		assert.Equal(t, api.HealthUnhealthy, h.Status)
+	})
+}
+
+// TestUpdateDuringOpen checks that an engine can open its backend while another updates a Step
+func TestUpdateDuringOpen(t *testing.T) {
+	r := prepare(t, service("s"))
+	env := r.environment
+	deps := env.Dependencies()
+	t.Cleanup(deps.EventHub.Close)
+	cfg := util.MutableCopy(env.Config)
+	cfg.NodeID = "peer"
+	open := func(pub timebox.Publisher) (timebox.Backend, error) {
+		backend, err := env.OpenBackend(pub)
+		next := service("s")
+		next.Description = "edited"
+		assert.NoError(t, env.Engine.UpdateStep(next))
+		return backend, err
+	}
+	peer, err := engine.New(cfg, deps, open)
+	if assert.NoError(t, err) {
+		assert.NoError(t, peer.Stop())
+	}
+}
+
+// TestReportedScript checks that a run replaces a direct report for every Step sharing the Script
+func TestReportedScript(t *testing.T) {
+	for _, status := range []api.HealthStatus{api.HealthUnhealthy, api.HealthUnknown} {
+		t.Run(string(status), func(t *testing.T) {
+			r := prepare(t, healthStep())
+			e := r.environment.Engine
+			assert.NoError(t, e.UpdateStepHealth("s", status, "checking"))
+			other := healthStep()
+			other.ID = "other"
+			assert.NoError(t, e.RegisterStep(other))
+			r.begin(goals("other"), api.InitArgs{"x": {1}})
+			assert.Equal(t, api.HealthHealthy, r.health("s"))
+		})
+	}
 }
 
 // TestSharedHealth tests that changing or removing one Step keeps the check other Steps share
